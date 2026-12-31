@@ -24,9 +24,9 @@ import java.util.concurrent.TimeUnit
  * - Unit RFID2 (WS1850S) or PN532
  *
  * Supports:
- * 1. USB-C OTG Serial (Espressif ESP32-S3 VID 0x303A / CH340 / CP210x) -> Bruce CLI & NFC Pulse JSON Bridge
- * 2. Local Wi-Fi / HTTP (Bruce WebUI or NFC Pulse Companion Sketch)
- * 3. Flipper Zero / Bruce `.nfc` file import & export (bidirectional with NFC Pulse & Chameleon Ultra!)
+ * 1. USB-C OTG Serial (Espressif ESP32-S3 VID 0x303A / CH340 / CP210x) -> Bruce CLI & NFCitto JSON Bridge
+ * 2. Local Wi-Fi / HTTP (Bruce WebUI or NFCitto Companion Sketch)
+ * 3. Flipper Zero / Bruce `.nfc` file import & export (bidirectional with NFCitto & Chameleon Ultra!)
  */
 object CardPuterAdvBridge {
 
@@ -127,7 +127,7 @@ object CardPuterAdvBridge {
 
     /**
      * Parses a Flipper Zero / Bruce Firmware / CardPuter `.nfc` dump text into a ChameleonSavedCard
-     * so it can be imported directly into NFC Pulse & Chameleon Ultra slots!
+     * so it can be imported directly into NFCitto & Chameleon Ultra slots!
      */
     fun parseBruceFlipperNfcFile(content: String, fallbackName: String = "CardPuter Tag"): Result<ChameleonSavedCard> = runCatching {
         val map = mutableMapOf<String, String>()
@@ -184,7 +184,7 @@ object CardPuterAdvBridge {
         return buildString {
             appendLine("Filetype: Flipper NFC device")
             appendLine("Version: 4")
-            appendLine("# Exportado pelo NFC Pulse para CardPuter Adv (Bruce / SD)")
+            appendLine("# Exportado pelo NFCitto para CardPuter Adv (Bruce / SD)")
             appendLine("Device type: $devType")
             appendLine("UID: $uidSpaced")
             appendLine("ATQA: $atqaSpaced")

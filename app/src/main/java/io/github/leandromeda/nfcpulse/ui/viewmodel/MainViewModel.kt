@@ -192,12 +192,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         name = "Cartão de Visita Digital",
                         mode = "TYPE4_NDEF",
                         recordKind = RecordKind.TEXT,
-                        primaryValue = "NFC Pulse — Cartão Virtual Type 4 Tag",
+                        primaryValue = "NFCitto — Cartão Virtual Type 4 Tag",
                         isActive = false
                     ),
                     HceProfile(
                         id = "default_custom_aid",
-                        name = "AID Personalizado (NFC Pulse)",
+                        name = "AID Personalizado (NFCitto)",
                         mode = "CUSTOM_AID",
                         recordKind = RecordKind.TEXT,
                         primaryValue = "NFCPULSE-OK-2026",
@@ -961,7 +961,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     AutomationAction(type = AutomationActionType.VIBRATE),
                     AutomationAction(type = AutomationActionType.SET_RINGER_MODE, param1 = "Vibrar"),
                     AutomationAction(type = AutomationActionType.SET_MEDIA_VOLUME, param1 = "25"),
-                    AutomationAction(type = AutomationActionType.SHOW_NOTIFICATION, param1 = "NFC Pulse", param2 = "Modo Escritório ativado!")
+                    AutomationAction(type = AutomationActionType.SHOW_NOTIFICATION, param1 = "NFCitto", param2 = "Modo Escritório ativado!")
                 )
             ),
             AutomationRule(
@@ -973,7 +973,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     AutomationAction(type = AutomationActionType.TOGGLE_DND),
                     AutomationAction(type = AutomationActionType.SET_MEDIA_VOLUME, param1 = "0"),
                     AutomationAction(type = AutomationActionType.SET_ALARM, param1 = "07:00", param2 = "Acordar"),
-                    AutomationAction(type = AutomationActionType.SHOW_NOTIFICATION, param1 = "NFC Pulse", param2 = "Modo Noite ativado — bons sonhos!")
+                    AutomationAction(type = AutomationActionType.SHOW_NOTIFICATION, param1 = "NFCitto", param2 = "Modo Noite ativado — bons sonhos!")
                 )
             ),
             AutomationRule(
@@ -986,7 +986,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     AutomationAction(type = AutomationActionType.SET_MEDIA_VOLUME, param1 = "85"),
                     AutomationAction(type = AutomationActionType.MEDIA_PLAY_PAUSE),
                     AutomationAction(type = AutomationActionType.SPEAK_TTS, param1 = "Modo carro ativado. Boa viagem!"),
-                    AutomationAction(type = AutomationActionType.SHOW_NOTIFICATION, param1 = "NFC Pulse", param2 = "Modo Carro ativado!")
+                    AutomationAction(type = AutomationActionType.SHOW_NOTIFICATION, param1 = "NFCitto", param2 = "Modo Carro ativado!")
                 )
             )
         )

@@ -119,7 +119,7 @@ fun AnimatedSplashScreen(onFinished: () -> Unit) {
         bootProgress.value < 0.34f -> "RF FIELD 13.56 MHz • CALIBRATING..."
         bootProgress.value < 0.68f -> "ISO 14443 / NDEF / HCE / BLE • SYNC"
         bootProgress.value < 0.94f -> "CHAMELEON ULTRA & LF 125 kHz • READY"
-        else -> "NFC PULSE ENGINE • ONLINE [9000]"
+        else -> "NFCITTO ENGINE • ONLINE [9000]"
     }
 
     Box(
@@ -318,7 +318,7 @@ fun AnimatedSplashScreen(onFinished: () -> Unit) {
                 modifier = Modifier.alpha(textAlpha.value)
             ) {
                 Text(
-                    text = "NFC Pulse",
+                    text = "NFCitto",
                     color = Color(0xFFF0FAFC),
                     fontSize = 32.sp,
                     fontWeight = FontWeight.Bold,

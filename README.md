@@ -1,4 +1,4 @@
-# NFC Pulse
+# NFCitto
 
 **Suite Android moderna, completa e open-source de NFC & RFID (HF 13,56 MHz no celular + LF 125 kHz via Chameleon Ultra)** — construída em Kotlin + Jetpack Compose + Material 3 para ir muito além do NFC Tools, sem anúncios e sem plugins pagos.
 
@@ -29,5 +29,5 @@ Este repositório utiliza uma keystore permanente RSA-4096 salva nos **GitHub Ac
 
 Para publicar uma nova versão:
 1. Atualize `versionCode` e `versionName` em `app/build.gradle.kts`.
-2. Crie e envie uma tag semântica (ex: `git tag -a v1.8.2 -m "NFC Pulse v1.8.2" && git push origin v1.8.2`).
+2. Crie e envie uma tag semântica (ex: `git tag -a v1.8.2 -m "NFCitto v1.8.2" && git push origin v1.8.2`).
 3. O workflow `Build & Release Signed APK` compilará, assinará, verificará com `apksigner`, gerará o SHA-256 e publicará a Release automaticamente — pronta para o atualizador interno do aplicativo!

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">NFC Pulse</string>
-    <string name="hce_service_desc">NFC Pulse — Emulador Tag Type 4 &amp; Cartão Virtual</string>
+    <string name="app_name">NFCitto</string>
+    <string name="hce_service_desc">NFCitto — Emulador Tag Type 4 &amp; Cartão Virtual</string>
     <string name="hce_aid_group_desc">Emulação NDEF Type 4 e AID Personalizado</string>
 </resources>

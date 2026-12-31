@@ -200,7 +200,7 @@ fun MoreScreen(
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                "Idealizador & Autor • NFC Pulse v${BuildConfig.VERSION_NAME}",
+                                "Idealizador & Autor • NFCitto v${BuildConfig.VERSION_NAME}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -359,7 +359,7 @@ private fun UpdaterCard(
             when (updateState) {
                 UpdateState.Idle -> {
                     Text(
-                        "Mantenha o NFC Pulse sempre atualizado.",
+                        "Mantenha o NFCitto sempre atualizado.",
                         style = MaterialTheme.typography.bodyMedium,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()

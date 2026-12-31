@@ -213,7 +213,7 @@ class AutomationEngine(private val context: Context) {
                 val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
                     putExtra(AlarmClock.EXTRA_HOUR, hour)
                     putExtra(AlarmClock.EXTRA_MINUTES, minute)
-                    putExtra(AlarmClock.EXTRA_MESSAGE, action.param2.ifBlank { "NFC Pulse" })
+                    putExtra(AlarmClock.EXTRA_MESSAGE, action.param2.ifBlank { "NFCitto" })
                     putExtra(AlarmClock.EXTRA_SKIP_UI, true)
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
@@ -227,7 +227,7 @@ class AutomationEngine(private val context: Context) {
             runCatching {
                 val intent = Intent(AlarmClock.ACTION_SET_TIMER).apply {
                     putExtra(AlarmClock.EXTRA_LENGTH, seconds)
-                    putExtra(AlarmClock.EXTRA_MESSAGE, action.param2.ifBlank { "Timer NFC Pulse" })
+                    putExtra(AlarmClock.EXTRA_MESSAGE, action.param2.ifBlank { "Timer NFCitto" })
                     putExtra(AlarmClock.EXTRA_SKIP_UI, true)
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
@@ -250,7 +250,7 @@ class AutomationEngine(private val context: Context) {
         }
 
         AutomationActionType.SPEAK_TTS -> withContext(Dispatchers.Main) {
-            val text = action.param1.ifBlank { "Automação NFC Pulse executada" }
+            val text = action.param1.ifBlank { "Automação NFCitto executada" }
             if (ttsReady) {
                 tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nfcpulse_${System.currentTimeMillis()}")
                 "Falando: \"$text\""
@@ -261,7 +261,7 @@ class AutomationEngine(private val context: Context) {
 
         AutomationActionType.COPY_CLIPBOARD -> withContext(Dispatchers.Main) {
             val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cb.setPrimaryClip(ClipData.newPlainText("NFC Pulse", action.param1))
+            cb.setPrimaryClip(ClipData.newPlainText("NFCitto", action.param1))
             "Copiado para a área de transferência"
         }
 
@@ -269,11 +269,11 @@ class AutomationEngine(private val context: Context) {
             runCatching {
                 val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 val channelId = "nfc_pulse_automations"
-                val channel = NotificationChannel(channelId, "Automações NFC Pulse", NotificationManager.IMPORTANCE_DEFAULT)
+                val channel = NotificationChannel(channelId, "Automações NFCitto", NotificationManager.IMPORTANCE_DEFAULT)
                 nm.createNotificationChannel(channel)
                 val notif = NotificationCompat.Builder(context, channelId)
                     .setSmallIcon(R.drawable.ic_splash_logo)
-                    .setContentTitle(action.param1.ifBlank { "NFC Pulse" })
+                    .setContentTitle(action.param1.ifBlank { "NFCitto" })
                     .setContentText(action.param2.ifBlank { "Automação disparada com sucesso!" })
                     .setAutoCancel(true)
                     .build()

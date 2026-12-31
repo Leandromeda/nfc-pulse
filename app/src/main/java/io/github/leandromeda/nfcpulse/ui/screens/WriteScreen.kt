@@ -467,7 +467,7 @@ fun WriteScreen(
                     if (exported != null) {
                         pendingExportJson = exported
                         runCatching { createJsonLauncher.launch("nfc-pulse-perfis.json") }
-                            .onFailure { onShareText("NFC Pulse — Perfis Exportados", exported) }
+                            .onFailure { onShareText("NFCitto — Perfis Exportados", exported) }
                     }
                 }
                 WriterOptionRow(
@@ -736,7 +736,7 @@ fun WriteScreen(
                         OutlinedButton(
                             onClick = {
                                 val exported = onExportAllTemplatesJson()
-                                if (exported != null) onShareText("NFC Pulse — Backup de Perfis", exported)
+                                if (exported != null) onShareText("NFCitto — Backup de Perfis", exported)
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -820,7 +820,7 @@ fun WriteScreen(
     // Import CSV Dialog
     if (showImportCsvDialog) {
         var csvInput by remember {
-            mutableStateOf("TEXT,Olá NFC Pulse,pt\nURL,https://github.com/Leandromeda\nWIFI,Casa5G,Senha123,WPA2")
+            mutableStateOf("TEXT,Olá NFCitto,pt\nURL,https://github.com/Leandromeda\nWIFI,Casa5G,Senha123,WPA2")
         }
         AlertDialog(
             onDismissRequest = { showImportCsvDialog = false },
@@ -1335,7 +1335,7 @@ private fun RecordFormDialog(
                                 FilterChip(selected = option == eng, onClick = { option = eng }, label = { SingleLineText(eng) })
                             }
                         }
-                        OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Termo de pesquisa") }, placeholder = { SingleLineText("Ex: NFC Pulse") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Termo de pesquisa") }, placeholder = { SingleLineText("Ex: NFCitto") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
                     RecordKind.CRYPTO_PIX -> {
                         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

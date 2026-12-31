@@ -40,7 +40,7 @@ object HceController {
         private set
 
     @Volatile
-    var customAidPayload: ByteArray = "NFC PULSE HCE".toByteArray(StandardCharsets.UTF_8)
+    var customAidPayload: ByteArray = "NFCITTO HCE".toByteArray(StandardCharsets.UTF_8)
         private set
 
     fun setEnabled(enabled: Boolean) {
@@ -62,7 +62,7 @@ object HceController {
                 secondaryValue = profile.secondaryValue
             )
             val msgBytes = runCatching { NdefCodec.buildMessage(listOf(draft)).toByteArray() }
-                .getOrElse { android.nfc.NdefMessage(arrayOf(NdefCodec.createTextRecord("NFC Pulse"))).toByteArray() }
+                .getOrElse { android.nfc.NdefMessage(arrayOf(NdefCodec.createTextRecord("NFCitto"))).toByteArray() }
             ndefFileBytes = buildNdefFile(msgBytes)
         }
     }
@@ -70,7 +70,7 @@ object HceController {
     fun updateActiveDrafts(label: String, drafts: List<RecordDraft>) {
         if (drafts.isEmpty()) return
         val msgBytes = runCatching { NdefCodec.buildMessage(drafts).toByteArray() }
-            .getOrElse { android.nfc.NdefMessage(arrayOf(NdefCodec.createTextRecord("NFC Pulse"))).toByteArray() }
+            .getOrElse { android.nfc.NdefMessage(arrayOf(NdefCodec.createTextRecord("NFCitto"))).toByteArray() }
         ndefFileBytes = buildNdefFile(msgBytes)
         _activeProfile.value = HceProfile(
             id = "writer_live_emulation",
@@ -157,7 +157,7 @@ class NfcPulseHceService : HostApduService() {
             return SW_OK
         }
 
-        // 2. SELECT Custom NFC Pulse AID
+        // 2. SELECT Custom NFCitto AID
         if (commandApdu.size >= SELECT_CUSTOM_APP.size &&
             commandApdu.copyOfRange(0, SELECT_CUSTOM_APP.size).contentEquals(SELECT_CUSTOM_APP)
         ) {

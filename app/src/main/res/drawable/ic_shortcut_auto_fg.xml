@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Energy sparkles around mascot -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M31,34 L31,41 M27.5,37.5 L34.5,37.5"
+        android:strokeWidth="2.1"
+        android:strokeColor="#34D399"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M78,68 L78,73 M75.5,70.5 L80.5,70.5"
+        android:strokeWidth="1.9"
+        android:strokeColor="#FDE68A"
+        android:strokeLineCap="round" />
+
+    <!-- Soft ground shadow -->
+    <path
+        android:fillColor="#38000000"
+        android:pathData="M34,79 A16,3.2 0 1,0 66,79 A16,3.2 0 1,0 34,79 Z" />
+
+    <!-- Ditto-inspired mascot shifted slightly left-bottom to pair with lightning bolt -->
+    <path
+        android:pathData="M31.5,72.5 C24.5,65.2 27.4,57.0 35.6,55.1 C38.0,44.6 47.0,44.9 49.5,48.2 C52.8,44.6 61.8,45.3 63.4,55.4 C72.4,57.4 74.5,66.0 67.1,72.8 C59.0,77.5 52.8,74.2 49.5,75.8 C45.4,77.5 38.0,76.7 31.5,72.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="49.5"
+                android:endY="77"
+                android:startX="49.5"
+                android:startY="45"
+                android:type="linear">
+                <item android:color="#E6B3FF" android:offset="0.0" />
+                <item android:color="#CE8AFF" android:offset="0.52" />
+                <item android:color="#A462E8" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M31.5,72.5 C24.5,65.2 27.4,57.0 35.6,55.1 C38.0,44.6 47.0,44.9 49.5,48.2 C52.8,44.6 61.8,45.3 63.4,55.4 C72.4,57.4 74.5,66.0 67.1,72.8 C59.0,77.5 52.8,74.2 49.5,75.8 C45.4,77.5 38.0,76.7 31.5,72.5 Z"
+        android:strokeWidth="1.5"
+        android:strokeColor="#66FFFFFF"
+        android:strokeLineJoin="round" />
+
+    <!-- Highlight, cheeks, eyes & smile -->
+    <path
+        android:fillColor="#66FFFFFF"
+        android:pathData="M41.8,50.8 A2.9,2.9 0 1,0 41.8,56.6 A2.9,2.9 0 1,0 41.8,50.8 Z" />
+    <path
+        android:fillColor="#99FF7EB6"
+        android:pathData="M38.2,61.6 A2.8,2.2 0 1,0 38.2,66.0 A2.8,2.2 0 1,0 38.2,61.6 Z" />
+    <path
+        android:fillColor="#99FF7EB6"
+        android:pathData="M60.8,61.6 A2.8,2.2 0 1,0 60.8,66.0 A2.8,2.2 0 1,0 60.8,61.6 Z" />
+    <path
+        android:fillColor="#1A1026"
+        android:pathData="M42.4,58.4 A2.2,2.2 0 1,0 42.4,62.8 A2.2,2.2 0 1,0 42.4,58.4 Z" />
+    <path
+        android:fillColor="#1A1026"
+        android:pathData="M56.6,58.4 A2.2,2.2 0 1,0 56.6,62.8 A2.2,2.2 0 1,0 56.6,58.4 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M40.6,65.2 Q49.5,71.0 58.4,65.2"
+        android:strokeWidth="2.1"
+        android:strokeColor="#1A1026"
+        android:strokeLineCap="round" />
+
+    <!-- Vibrant golden-amber automation lightning bolt badge on top-right -->
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M70,26 A13,13 0 1,0 70,52 A13,13 0 1,0 70,26 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M70,26 A13,13 0 1,0 70,52 A13,13 0 1,0 70,26 Z"
+        android:strokeWidth="1.5"
+        android:strokeColor="#99FFFFFF" />
+    <path
+        android:pathData="M71.5,30 L64.5,40.2 L69.5,40.2 L67.8,48.5 L75.8,37.8 L70.6,37.8 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="70"
+                android:endY="48.5"
+                android:startX="70"
+                android:startY="30"
+                android:type="linear">
+                <item android:color="#FEF08A" android:offset="0.0" />
+                <item android:color="#F59E0B" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

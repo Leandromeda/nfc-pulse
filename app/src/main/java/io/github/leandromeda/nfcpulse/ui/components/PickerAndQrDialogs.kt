@@ -115,7 +115,7 @@ fun QrCodeDialog(
             if (bitmap != null) {
                 Button(
                     onClick = {
-                        val shared = QrCodeHelper.shareQrBitmap(context, bitmap, "NFC Pulse — $title")
+                        val shared = QrCodeHelper.shareQrBitmap(context, bitmap, "NFCitto — $title")
                         if (!shared) {
                             Toast.makeText(context, "Falha ao compartilhar imagem QR.", Toast.LENGTH_SHORT).show()
                         }

@@ -126,7 +126,7 @@ object NdefCodec {
                     tnfName = tnfName,
                     typeString = typeStr,
                     idString = idStr,
-                    title = "Automação NFC Pulse",
+                    title = "Automação NFCitto",
                     content = String(payload, StandardCharsets.UTF_8),
                     payloadSize = payload.size,
                     payloadHex = hex
@@ -761,7 +761,7 @@ object NdefCodec {
             val uriRec = createUriRecord(draft.primaryValue.trim().let {
                 if (it.contains("://")) it else "https://$it"
             })
-            val titleRec = createTextRecord(draft.secondaryValue.ifBlank { "NFC Pulse" }, "pt")
+            val titleRec = createTextRecord(draft.secondaryValue.ifBlank { "NFCitto" }, "pt")
             val nestedBytes = NdefMessage(arrayOf(uriRec, titleRec)).toByteArray()
             NdefRecord(NdefRecord.TNF_WELL_KNOWN, NdefRecord.RTD_SMART_POSTER, ByteArray(0), nestedBytes)
         }

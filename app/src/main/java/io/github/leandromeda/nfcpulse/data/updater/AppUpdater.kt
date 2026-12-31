@@ -98,7 +98,7 @@ class AppUpdater(private val context: Context) {
                 ReleaseInfo(
                     tagName = dto.tagName,
                     versionName = VersionComparator.normalize(dto.tagName),
-                    title = dto.name.ifBlank { "NFC Pulse ${dto.tagName}" },
+                    title = dto.name.ifBlank { "NFCitto ${dto.tagName}" },
                     changelog = dto.body.ifBlank { "Melhorias gerais de desempenho e estabilidade." },
                     publishedAt = dto.publishedAt.take(10),
                     apkName = apkAsset.name,
@@ -210,7 +210,7 @@ class AppUpdater(private val context: Context) {
             }
             if (archiveInfo == null || archiveInfo.packageName != context.packageName.removeSuffix(".debug")) {
                 partFile.delete()
-                throw IOException("Pacote APK inválido ou incompatível com NFC Pulse.")
+                throw IOException("Pacote APK inválido ou incompatível com NFCitto.")
             }
 
             if (finalFile.exists()) finalFile.delete()

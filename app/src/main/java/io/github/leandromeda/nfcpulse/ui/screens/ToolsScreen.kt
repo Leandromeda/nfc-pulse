@@ -733,7 +733,7 @@ fun ToolsScreen(
             "PPSE (EMV)" to "00A404000E325041592E5359532E444446303100",
             "NDEF Type 4" to "00A4040007D276000085010100",
             "DESFire Ver" to "9060000000",
-            "NFC Pulse AID" to "00A4040009F04E464350554C5345"
+            "NFCitto AID" to "00A4040009F04E464350554C5345"
         )
         AlertDialog(
             onDismissRequest = { showApduDialog = false },

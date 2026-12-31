@@ -113,7 +113,7 @@ class MainActivity : ComponentActivity() {
                                     onNeedPermission = {
                                         Toast.makeText(
                                             this@MainActivity,
-                                            "Permita instalar atualizações do NFC Pulse e toque novamente em Instalar.",
+                                            "Permita instalar atualizações do NFCitto e toque novamente em Instalar.",
                                             Toast.LENGTH_LONG
                                         ).show()
                                         startActivity(viewModel.getUnknownSourcesIntent())
@@ -316,7 +316,7 @@ private fun NfcPulseMainScaffold(
             TopAppBar(
                 title = {
                     Column {
-                        Text("NFC Pulse", fontWeight = FontWeight.Bold)
+                        Text("NFCitto", fontWeight = FontWeight.Bold)
                         Text(
                             text = when (currentTab) {
                                 0 -> "Leitor & Inspetor NFC"
@@ -425,7 +425,7 @@ private fun NfcPulseMainScaffold(
                         },
                         onShareJson = {
                             viewModel.exportLastTagJson()?.let { json ->
-                                onShareText("NFC Pulse — Tag ${scannedTag?.uidColonHex ?: ""}", json)
+                                onShareText("NFCitto — Tag ${scannedTag?.uidColonHex ?: ""}", json)
                             }
                         }
                     )

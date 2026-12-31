@@ -19,7 +19,7 @@ object AutomationShortcutHelper {
     const val EXTRA_HCE_PROFILE_ID = "extra_hce_profile_id"
 
     fun sanitizeShortcutLabel(customLabel: String, fallback: String): String {
-        val cleaned = customLabel.trim().ifBlank { fallback.trim() }.ifBlank { "NFC Pulse" }
+        val cleaned = customLabel.trim().ifBlank { fallback.trim() }.ifBlank { "NFCitto" }
         return cleaned.take(28)
     }
 
@@ -44,7 +44,7 @@ object AutomationShortcutHelper {
             val shortcut = ShortcutInfoCompat.Builder(context, shortcutId)
                 .setShortLabel(label)
                 .setLongLabel("Executar: $label")
-                .setIcon(IconCompat.createWithResource(context, R.mipmap.ic_launcher))
+                .setIcon(IconCompat.createWithResource(context, R.mipmap.ic_shortcut_auto))
                 .setIntent(intent)
                 .build()
 
@@ -78,7 +78,7 @@ object AutomationShortcutHelper {
             val shortcut = ShortcutInfoCompat.Builder(context, shortcutId)
                 .setShortLabel(label)
                 .setLongLabel("Emular cartão: $label")
-                .setIcon(IconCompat.createWithResource(context, R.mipmap.ic_launcher))
+                .setIcon(IconCompat.createWithResource(context, R.mipmap.ic_shortcut_hce))
                 .setIntent(intent)
                 .build()
 

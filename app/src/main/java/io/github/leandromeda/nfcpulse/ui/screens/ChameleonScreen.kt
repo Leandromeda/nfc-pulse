@@ -1425,7 +1425,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "O NFC Pulse vai reiniciar seu ${info.modelName} em Modo Bootloader (DFU) e gravar o pacote oficial ${release.assetName} (${release.sizeBytes / 1024} KB) via $transportHint.",
+                        "O NFCitto vai reiniciar seu ${info.modelName} em Modo Bootloader (DFU) e gravar o pacote oficial ${release.assetName} (${release.sizeBytes / 1024} KB) via $transportHint.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(

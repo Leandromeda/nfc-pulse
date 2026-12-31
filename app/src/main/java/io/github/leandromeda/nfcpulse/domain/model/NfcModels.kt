@@ -267,7 +267,7 @@ data class ProfileExportItem(
 
 @Serializable
 data class ProfileExportBundle(
-    val app: String = "NFC Pulse",
+    val app: String = "NFCitto",
     val version: Int = 1,
     val exportedAtMillis: Long = System.currentTimeMillis(),
     val profiles: List<ProfileExportItem> = emptyList()

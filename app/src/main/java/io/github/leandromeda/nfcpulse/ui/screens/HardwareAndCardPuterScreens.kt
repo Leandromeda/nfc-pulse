@@ -364,7 +364,7 @@ fun CardPuterAdvScreen(
                         SingleLineText("USB-C Serial (Bruce)", style = MaterialTheme.typography.titleMedium)
                     }
                     Text(
-                        "Na prática: funciona como um cabo de controle remoto — envie comandos do NFC Pulse direto para o CardPuter Adv (ESP32-S3 / Bruce).",
+                        "Na prática: funciona como um cabo de controle remoto — envie comandos do NFCitto direto para o CardPuter Adv (ESP32-S3 / Bruce).",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -502,7 +502,7 @@ fun CardPuterAdvScreen(
                         SingleLineText("Importar / Exportar .nfc", style = MaterialTheme.typography.titleMedium)
                     }
                     Text(
-                        "Na prática: como trocar arquivos de cartão entre o microSD do CardPuter Adv, o NFC Pulse e os 8 slots do Chameleon Ultra.",
+                        "Na prática: como trocar arquivos de cartão entre o microSD do CardPuter Adv, o NFCitto e os 8 slots do Chameleon Ultra.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
