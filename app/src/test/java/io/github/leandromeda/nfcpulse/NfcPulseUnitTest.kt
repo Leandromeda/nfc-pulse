@@ -196,4 +196,19 @@ class NfcPulseUnitTest {
         )
         assertEquals("Bela Vista, São Paulo", fallbackShort)
     }
+
+    @Test
+    fun contactPickerHelperNormalizesPhoneNumbersForSmsAndWhatsApp() {
+        val helper = io.github.leandromeda.nfcpulse.data.contacts.ContactPickerHelper
+        assertEquals("+5511999998888", helper.normalizePhoneNumber("\u200E+55 (11) 99999-8888\u202C"))
+        assertEquals("11999998888", helper.normalizePhoneNumber("(11) 99999-8888"))
+
+        // WhatsApp digits-only with DDI
+        assertEquals("5511999998888", helper.normalizePhoneNumber("+55 (11) 99999-8888", forWhatsApp = true))
+        assertEquals("5511999998888", helper.normalizePhoneNumber("(11) 99999-8888", forWhatsApp = true))
+        assertEquals("5511999998888", helper.normalizePhoneNumber("011 99999-8888", forWhatsApp = true))
+        assertEquals("5511999998888", helper.normalizePhoneNumber("0055 11 99999-8888", forWhatsApp = true))
+        // Brazilian DDD 55 (RS) must still get DDI 55 prepended
+        assertEquals("5555999998888", helper.normalizePhoneNumber("(55) 99999-8888", forWhatsApp = true))
+    }
 }

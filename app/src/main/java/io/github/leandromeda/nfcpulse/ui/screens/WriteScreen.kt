@@ -1,5 +1,7 @@
 package io.github.leandromeda.nfcpulse.ui.screens
 
+import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.provider.Settings
 import android.widget.Toast
@@ -29,6 +31,7 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Contactless
+import androidx.compose.material.icons.rounded.Contacts
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteSweep
@@ -71,6 +74,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import io.github.leandromeda.nfcpulse.data.contacts.ContactPickerHelper
 import io.github.leandromeda.nfcpulse.data.local.NdefTemplateEntity
 import io.github.leandromeda.nfcpulse.data.location.DeviceLocationFix
 import io.github.leandromeda.nfcpulse.data.location.DeviceLocationHelper
@@ -936,6 +940,125 @@ private fun RecordFormDialog(
         }
     }
 
+    var pickedContactLabel by remember { mutableStateOf<String?>(null) }
+    var contactPickError by remember { mutableStateOf<String?>(null) }
+
+    val phonePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        val uri = res.data?.data
+        if (res.resultCode == Activity.RESULT_OK && uri != null) {
+            val picked = ContactPickerHelper.readPhoneFromPickerUri(context, uri)
+            if (picked != null && picked.phoneNumber.isNotBlank()) {
+                val forWhatsApp = kind == RecordKind.SOCIAL && option == "WhatsApp"
+                val normalized = ContactPickerHelper.normalizePhoneNumber(
+                    raw = picked.phoneNumber,
+                    forWhatsApp = forWhatsApp
+                )
+                when (kind) {
+                    RecordKind.SMS, RecordKind.PHONE, RecordKind.SOCIAL -> f1 = normalized
+                    RecordKind.EMERGENCY_ICE -> f2 = normalized
+                    RecordKind.CONTACT -> {
+                        if (picked.displayName.isNotBlank()) f1 = picked.displayName
+                        f2 = normalized
+                    }
+                    else -> Unit
+                }
+                pickedContactLabel = if (picked.displayName.isNotBlank()) {
+                    "${picked.displayName} • $normalized"
+                } else {
+                    normalized
+                }
+                contactPickError = null
+            } else {
+                contactPickError = "Este contato não possui número de telefone válido."
+            }
+        }
+    }
+
+    val emailPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        val uri = res.data?.data
+        if (res.resultCode == Activity.RESULT_OK && uri != null) {
+            val picked = ContactPickerHelper.readEmailFromPickerUri(context, uri)
+            if (picked != null && picked.email.isNotBlank()) {
+                f1 = picked.email
+                pickedContactLabel = if (picked.displayName.isNotBlank()) {
+                    "${picked.displayName} • ${picked.email}"
+                } else {
+                    picked.email
+                }
+                contactPickError = null
+            } else {
+                contactPickError = "Este contato não possui e-mail cadastrado."
+            }
+        }
+    }
+
+    val fullContactPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        val uri = res.data?.data
+        if (res.resultCode == Activity.RESULT_OK && uri != null) {
+            val picked = ContactPickerHelper.readFullContactFromUri(context, uri)
+            if (picked != null) {
+                if (picked.displayName.isNotBlank()) f1 = picked.displayName
+                if (picked.phoneNumber.isNotBlank()) {
+                    f2 = ContactPickerHelper.normalizePhoneNumber(picked.phoneNumber)
+                }
+                if (picked.email.isNotBlank()) f3 = picked.email
+                if (picked.organization.isNotBlank()) f4 = picked.organization
+                pickedContactLabel = picked.displayName.ifBlank { picked.phoneNumber }
+                contactPickError = null
+            } else {
+                contactPickError = "Não foi possível ler os dados do contato."
+            }
+        }
+    }
+
+    val readContactsPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            runCatching { fullContactPickerLauncher.launch(ContactPickerHelper.buildFullContactPickIntent()) }
+                .onFailure { contactPickError = "Nenhum app de Contatos encontrado no aparelho." }
+        } else {
+            // Privacy-friendly fallback: system phone picker works without READ_CONTACTS
+            runCatching { phonePickerLauncher.launch(ContactPickerHelper.buildPhonePickIntent()) }
+                .onFailure { contactPickError = "Nenhum app de Contatos encontrado no aparelho." }
+        }
+    }
+
+    fun launchContactPicker() {
+        contactPickError = null
+        when (kind) {
+            RecordKind.EMAIL -> {
+                runCatching { emailPickerLauncher.launch(ContactPickerHelper.buildEmailPickIntent()) }
+                    .onFailure { contactPickError = "Nenhum app de Contatos encontrado no aparelho." }
+            }
+            RecordKind.CONTACT -> {
+                if (ContactPickerHelper.hasReadContactsPermission(context)) {
+                    runCatching { fullContactPickerLauncher.launch(ContactPickerHelper.buildFullContactPickIntent()) }
+                        .onFailure { contactPickError = "Nenhum app de Contatos encontrado no aparelho." }
+                } else {
+                    readContactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                }
+            }
+            else -> {
+                runCatching { phonePickerLauncher.launch(ContactPickerHelper.buildPhonePickIntent()) }
+                    .onFailure { contactPickError = "Nenhum app de Contatos encontrado no aparelho." }
+            }
+        }
+    }
+
+    val topContactPickerLabel: String? = when (kind) {
+        RecordKind.SMS, RecordKind.PHONE, RecordKind.EMAIL -> "Escolher Contato"
+        RecordKind.EMERGENCY_ICE -> "Escolher Contato ICE"
+        RecordKind.CONTACT -> "Importar da Agenda"
+        else -> null
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { SingleLineText(kind.titlePt) },
@@ -962,6 +1085,15 @@ private fun RecordFormDialog(
                         onSelectAddressMode = { useCoords ->
                             lastGpsFix?.let { applyLocationFix(it, preferCoords = useCoords) }
                         }
+                    )
+                }
+
+                if (topContactPickerLabel != null) {
+                    ContactPickerActionSection(
+                        buttonLabel = topContactPickerLabel,
+                        selectedLabel = pickedContactLabel,
+                        errorMessage = contactPickError,
+                        onPickContact = { launchContactPicker() }
                     )
                 }
 
@@ -1041,6 +1173,14 @@ private fun RecordFormDialog(
                             listOf("YouTube", "TikTok", "X / Twitter", "Facebook", "Discord").forEach { net ->
                                 FilterChip(selected = option == net, onClick = { option = net }, label = { SingleLineText(net) })
                             }
+                        }
+                        if (option == "WhatsApp") {
+                            ContactPickerActionSection(
+                                buttonLabel = "Escolher Contato",
+                                selectedLabel = pickedContactLabel,
+                                errorMessage = contactPickError,
+                                onPickContact = { launchContactPicker() }
+                            )
                         }
                         OutlinedTextField(
                             value = f1,
@@ -1325,6 +1465,40 @@ private fun GpsLocationActionSection(
             ) {
                 SingleLineText("Ativar GPS do Aparelho")
             }
+        }
+    }
+}
+
+@Composable
+private fun ContactPickerActionSection(
+    buttonLabel: String,
+    selectedLabel: String?,
+    errorMessage: String?,
+    onPickContact: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        OutlinedButton(
+            onClick = onPickContact,
+            contentPadding = CompactButtonPadding,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Rounded.Contacts, contentDescription = null, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(8.dp))
+            SingleLineText(buttonLabel)
+        }
+        if (selectedLabel != null) {
+            SingleLineText(
+                text = "Selecionado: $selectedLabel",
+                style = MaterialTheme.typography.labelSmall,
+                color = PulseEmerald
+            )
+        }
+        if (errorMessage != null) {
+            Text(
+                text = errorMessage,
+                style = MaterialTheme.typography.bodySmall,
+                color = PulseCoral
+            )
         }
     }
 }
