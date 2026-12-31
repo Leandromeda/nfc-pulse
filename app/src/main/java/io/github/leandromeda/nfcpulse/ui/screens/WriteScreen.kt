@@ -1,5 +1,7 @@
 package io.github.leandromeda.nfcpulse.ui.screens
 
+import android.content.Intent
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -35,6 +37,7 @@ import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Nfc
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.TableChart
@@ -43,6 +46,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -59,6 +63,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,13 +72,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import io.github.leandromeda.nfcpulse.data.local.NdefTemplateEntity
+import io.github.leandromeda.nfcpulse.data.location.DeviceLocationFix
+import io.github.leandromeda.nfcpulse.data.location.DeviceLocationHelper
+import io.github.leandromeda.nfcpulse.data.location.DeviceLocationResult
 import io.github.leandromeda.nfcpulse.data.nfc.NdefCodec
 import io.github.leandromeda.nfcpulse.domain.model.RecordDraft
 import io.github.leandromeda.nfcpulse.domain.model.RecordKind
 import io.github.leandromeda.nfcpulse.ui.components.CompactButtonPadding
 import io.github.leandromeda.nfcpulse.ui.components.NfcWriteAnimation
 import io.github.leandromeda.nfcpulse.ui.components.SingleLineText
+import io.github.leandromeda.nfcpulse.ui.theme.PulseCoral
 import io.github.leandromeda.nfcpulse.ui.theme.PulseEmerald
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -814,6 +824,9 @@ private fun RecordFormDialog(
     onDismiss: () -> Unit,
     onSave: (RecordDraft) -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
     var f1 by remember { mutableStateOf("") }
     var f2 by remember { mutableStateOf(if (kind == RecordKind.FILAMENT_3D) "#00D1B2" else "") }
     var f3 by remember { mutableStateOf(if (kind == RecordKind.FILAMENT_3D) "210" else "") }
@@ -838,6 +851,91 @@ private fun RecordFormDialog(
     }
     var option2 by remember { mutableStateOf(if (kind == RecordKind.FILAMENT_3D) "1.75" else "1000") }
 
+    val supportsGps = remember(kind) {
+        kind == RecordKind.LOCATION ||
+            kind == RecordKind.CUSTOM_LOCATION ||
+            kind == RecordKind.ADDRESS ||
+            kind == RecordKind.DESTINATION ||
+            kind == RecordKind.NEARBY_SEARCH ||
+            kind == RecordKind.STREET_VIEW
+    }
+    var isFetchingGps by remember { mutableStateOf(false) }
+    var lastGpsFix by remember { mutableStateOf<DeviceLocationFix?>(null) }
+    var gpsError by remember { mutableStateOf<String?>(null) }
+    var gpsDisabled by remember { mutableStateOf(false) }
+
+    fun applyLocationFix(fix: DeviceLocationFix, preferCoords: Boolean = false) {
+        when (kind) {
+            RecordKind.ADDRESS, RecordKind.DESTINATION -> {
+                f1 = if (preferCoords) fix.coordsText else (fix.formattedAddress ?: fix.coordsText)
+            }
+            RecordKind.LOCATION, RecordKind.CUSTOM_LOCATION -> {
+                f1 = fix.latText
+                f2 = fix.lonText
+                if (f3.isBlank() && !fix.shortLabel.isNullOrBlank()) {
+                    f3 = fix.shortLabel
+                }
+            }
+            RecordKind.NEARBY_SEARCH -> {
+                f2 = fix.latText
+                f3 = fix.lonText
+            }
+            RecordKind.STREET_VIEW -> {
+                f1 = fix.latText
+                f2 = fix.lonText
+            }
+            else -> Unit
+        }
+    }
+
+    fun startGpsFetch() {
+        if (isFetchingGps) return
+        scope.launch {
+            isFetchingGps = true
+            gpsError = null
+            gpsDisabled = false
+            val needsAddress = kind == RecordKind.ADDRESS ||
+                kind == RecordKind.DESTINATION ||
+                kind == RecordKind.LOCATION ||
+                kind == RecordKind.CUSTOM_LOCATION
+            when (val res = DeviceLocationHelper.fetchCurrentLocation(context, resolveAddress = needsAddress)) {
+                is DeviceLocationResult.Success -> {
+                    lastGpsFix = res.fix
+                    applyLocationFix(res.fix, preferCoords = false)
+                }
+                DeviceLocationResult.LocationDisabled -> {
+                    gpsDisabled = true
+                    gpsError = "O GPS / Localização do aparelho está desativado."
+                }
+                DeviceLocationResult.PermissionRequired -> {
+                    gpsError = "Permissão de localização necessária para ler o GPS."
+                }
+                is DeviceLocationResult.Error -> {
+                    gpsError = res.message
+                }
+            }
+            isFetchingGps = false
+        }
+    }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        if (grants.values.any { it }) {
+            startGpsFetch()
+        } else {
+            gpsError = "Permissão de localização negada. Ative nas configurações do app."
+        }
+    }
+
+    fun onRequestCurrentGps() {
+        if (DeviceLocationHelper.hasLocationPermission(context)) {
+            startGpsFetch()
+        } else {
+            locationPermissionLauncher.launch(DeviceLocationHelper.requiredPermissions)
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { SingleLineText(kind.titlePt) },
@@ -846,6 +944,27 @@ private fun RecordFormDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                if (supportsGps) {
+                    GpsLocationActionSection(
+                        isFetching = isFetchingGps,
+                        lastFix = lastGpsFix,
+                        errorMessage = gpsError,
+                        locationDisabled = gpsDisabled,
+                        showAddressModeToggle = (kind == RecordKind.ADDRESS || kind == RecordKind.DESTINATION) &&
+                            !lastGpsFix?.formattedAddress.isNullOrBlank(),
+                        isUsingCoordinates = lastGpsFix != null && f1.trim() == lastGpsFix?.coordsText,
+                        onFetchGps = { onRequestCurrentGps() },
+                        onOpenLocationSettings = {
+                            runCatching {
+                                context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                            }
+                        },
+                        onSelectAddressMode = { useCoords ->
+                            lastGpsFix?.let { applyLocationFix(it, preferCoords = useCoords) }
+                        }
+                    )
+                }
+
                 when (kind) {
                     RecordKind.TEXT -> {
                         OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Mensagem de texto") }, minLines = 3, modifier = Modifier.fillMaxWidth())
@@ -1002,7 +1121,15 @@ private fun RecordFormDialog(
                         OutlinedTextField(option, { option = it.filter(Char::isDigit).take(2) }, label = { SingleLineText("Zoom (1–21)") }, placeholder = { SingleLineText("16") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
                     RecordKind.ADDRESS -> {
-                        OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Endereço completo") }, placeholder = { SingleLineText("Av. Paulista, 1578 - São Paulo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(
+                            value = f1,
+                            onValueChange = { f1 = it },
+                            label = { SingleLineText("Endereço completo") },
+                            placeholder = { SingleLineText("Av. Paulista, 1578 - São Paulo") },
+                            minLines = 1,
+                            maxLines = 3,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                     RecordKind.DESTINATION -> {
                         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1010,7 +1137,15 @@ private fun RecordFormDialog(
                                 FilterChip(selected = option == app, onClick = { option = app }, label = { SingleLineText(app) })
                             }
                         }
-                        OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Destino da rota") }, placeholder = { SingleLineText("Endereço ou lat,lon") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(
+                            value = f1,
+                            onValueChange = { f1 = it },
+                            label = { SingleLineText("Destino da rota") },
+                            placeholder = { SingleLineText("Endereço ou lat,lon") },
+                            minLines = 1,
+                            maxLines = 3,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                     RecordKind.NEARBY_SEARCH -> {
                         OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Ponto de interesse") }, placeholder = { SingleLineText("Ex: Farmácia, Café, Posto") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -1113,4 +1248,83 @@ private fun RecordFormDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { SingleLineText("Cancelar") } }
     )
+}
+
+@Composable
+private fun GpsLocationActionSection(
+    isFetching: Boolean,
+    lastFix: DeviceLocationFix?,
+    errorMessage: String?,
+    locationDisabled: Boolean,
+    showAddressModeToggle: Boolean,
+    isUsingCoordinates: Boolean,
+    onFetchGps: () -> Unit,
+    onOpenLocationSettings: () -> Unit,
+    onSelectAddressMode: (Boolean) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        OutlinedButton(
+            onClick = onFetchGps,
+            enabled = !isFetching,
+            contentPadding = CompactButtonPadding,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            if (isFetching) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp
+                )
+                Spacer(Modifier.width(8.dp))
+                SingleLineText("Obtendo GPS...")
+            } else {
+                Icon(Icons.Rounded.MyLocation, contentDescription = null, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(8.dp))
+                SingleLineText("Usar Localização Atual")
+            }
+        }
+
+        if (lastFix != null) {
+            val acc = if (lastFix.accuracyMeters > 0f) " (±${lastFix.accuracyMeters.toInt()}m)" else ""
+            val prefix = if (lastFix.isLastKnownFallback) "Último GPS" else "GPS atual"
+            Text(
+                text = "$prefix$acc: ${lastFix.coordsText}",
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                color = PulseEmerald
+            )
+            if (showAddressModeToggle) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = !isUsingCoordinates,
+                        onClick = { onSelectAddressMode(false) },
+                        label = { SingleLineText("Endereço") }
+                    )
+                    FilterChip(
+                        selected = isUsingCoordinates,
+                        onClick = { onSelectAddressMode(true) },
+                        label = { SingleLineText("Coordenadas") }
+                    )
+                }
+            }
+        }
+
+        if (errorMessage != null) {
+            Text(
+                text = errorMessage,
+                style = MaterialTheme.typography.bodySmall,
+                color = PulseCoral
+            )
+        }
+
+        if (locationDisabled) {
+            TextButton(
+                onClick = onOpenLocationSettings,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+            ) {
+                SingleLineText("Ativar GPS do Aparelho")
+            }
+        }
+    }
 }

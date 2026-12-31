@@ -160,4 +160,40 @@ class NfcPulseUnitTest {
         assertTrue(drafts[5].summary().contains("PLA"))
         assertTrue(drafts[5].summary().contains("Bambu Lab"))
     }
+
+    @Test
+    fun deviceLocationHelperFormatsCoordsAndAddressCleanly() {
+        val helper = io.github.leandromeda.nfcpulse.data.location.DeviceLocationHelper
+        assertEquals("-23.550520", helper.formatCoordinate(-23.55052))
+        assertEquals("-46.633308", helper.formatCoordinate(-46.6333081))
+
+        val full = helper.formatAddressParts(
+            street = "Av. Paulista",
+            number = "1578",
+            neighborhood = "Bela Vista",
+            city = "São Paulo",
+            state = "SP",
+            postalCode = "01310-200",
+            country = "Brasil"
+        )
+        assertEquals("Av. Paulista, 1578, Bela Vista, São Paulo - SP, 01310-200, Brasil", full)
+
+        val shortLabel = helper.formatShortPlaceLabel(
+            featureName = "MASP",
+            street = "Av. Paulista",
+            number = "1578",
+            neighborhood = "Bela Vista",
+            city = "São Paulo"
+        )
+        assertEquals("Av. Paulista, 1578", shortLabel)
+
+        val fallbackShort = helper.formatShortPlaceLabel(
+            featureName = null,
+            street = null,
+            number = null,
+            neighborhood = "Bela Vista",
+            city = "São Paulo"
+        )
+        assertEquals("Bela Vista, São Paulo", fallbackShort)
+    }
 }
