@@ -106,12 +106,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _multiWriteEnabled = MutableStateFlow(false)
     val multiWriteEnabled = _multiWriteEnabled.asStateFlow()
 
-    // Tools: Raw memory dump & APDU Console
+    // Tools: Raw memory dump, APDU Console, NXP Originality & Tag Diff
     private val _rawMemoryBlocks = MutableStateFlow<List<RawMemoryBlock>>(emptyList())
     val rawMemoryBlocks = _rawMemoryBlocks.asStateFlow()
 
     private val _apduHistory = MutableStateFlow<List<ApduExchange>>(emptyList())
     val apduHistory = _apduHistory.asStateFlow()
+
+    private val _nxpOriginalityReport = MutableStateFlow<io.github.leandromeda.nfcpulse.domain.model.NxpOriginalityReport?>(null)
+    val nxpOriginalityReport = _nxpOriginalityReport.asStateFlow()
+
+    private val _compareTagA = MutableStateFlow<ScannedTagInfo?>(null)
+    val compareTagA = _compareTagA.asStateFlow()
+
+    private val _compareTagB = MutableStateFlow<ScannedTagInfo?>(null)
+    val compareTagB = _compareTagB.asStateFlow()
+
+    private val _compareDiffReport = MutableStateFlow<io.github.leandromeda.nfcpulse.data.nfc.TagDiffReport?>(null)
+    val compareDiffReport = _compareDiffReport.asStateFlow()
 
     // HCE
     val hceEnabled = HceController.isEnabled
@@ -247,6 +259,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 is NfcOperationMode.RawMemoryRead -> handleRawMemoryDump(tag, mode.customMifareKeyHex)
                 is NfcOperationMode.ApduTransceive -> handleApduCommand(tag, mode.commandHex)
                 NfcOperationMode.SignalBenchmark -> handleSimpleOp(NfcTagEngine.runSignalBenchmark(tag), "Benchmark de Sinal RF")
+                NfcOperationMode.VerifyNxpOriginality -> handleVerifyNxpOriginality(tag)
+                NfcOperationMode.CompareCaptureA -> handleCompareCapture(tag, isSlotA = true)
+                NfcOperationMode.CompareCaptureB -> handleCompareCapture(tag, isSlotA = false)
                 is NfcOperationMode.BindAutomationUid -> handleBindAutomationUid(tag, mode.ruleId)
             }
         }
@@ -415,10 +430,73 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun handleVerifyNxpOriginality(tag: Tag) {
+        _operationMode.value = NfcOperationMode.IdleRead
+        NfcRawMemoryEngine.inspectNxpOriginalityAndCounter(tag).fold(
+            onSuccess = { report ->
+                _nxpOriginalityReport.value = report
+                postFeedback(
+                    success = report.isLikelyOriginalNxp,
+                    title = if (report.isLikelyOriginalNxp) "Chip NXP Original!" else "Verificação Concluída",
+                    message = "${report.detectedModel} • ${report.verdictSummary}"
+                )
+            },
+            onFailure = { err ->
+                postFeedback(false, "Erro na Verificação NXP", err.message ?: "Falha ao ler assinatura ECC.")
+            }
+        )
+    }
+
+    private fun handleCompareCapture(tag: Tag, isSlotA: Boolean) {
+        _operationMode.value = NfcOperationMode.IdleRead
+        val info = NfcTagEngine.inspectTag(tag, includeRawMemory = true)
+        if (isSlotA) {
+            _compareTagA.value = info
+            val b = _compareTagB.value
+            _compareDiffReport.value = if (b != null) io.github.leandromeda.nfcpulse.data.nfc.TagDiffHelper.computeDiff(info, b) else null
+            postFeedback(true, "Tag A Capturada", "${info.chipModel} (${info.uidColonHex}). Agora capture a Tag B para comparar.")
+        } else {
+            _compareTagB.value = info
+            val a = _compareTagA.value
+            if (a != null) {
+                val diff = io.github.leandromeda.nfcpulse.data.nfc.TagDiffHelper.computeDiff(a, info)
+                _compareDiffReport.value = diff
+                postFeedback(
+                    true,
+                    "Comparativo Pronto",
+                    if (diff.isNdefIdentical) "Conteúdo NDEF idêntico • ${diff.differenceCount} diferença(s) total."
+                    else "${diff.differenceCount} diferença(s) encontrada(s) entre Tag A e Tag B."
+                )
+            } else {
+                postFeedback(true, "Tag B Capturada", "${info.chipModel} (${info.uidColonHex}). Capture a Tag A para comparar.")
+            }
+        }
+    }
+
+    fun selectCompareTagAFromHistory(item: TagHistoryEntity) {
+        runCatching { json.decodeFromString<ScannedTagInfo>(item.tagInfoJson) }
+            .onSuccess { info ->
+                _compareTagA.value = info
+                val b = _compareTagB.value
+                _compareDiffReport.value = if (b != null) io.github.leandromeda.nfcpulse.data.nfc.TagDiffHelper.computeDiff(info, b) else null
+                postFeedback(true, "Tag A Selecionada", "${info.chipModel} (${info.uidColonHex}) carregada do histórico.")
+            }
+    }
+
+    fun clearComparison() {
+        _compareTagA.value = null
+        _compareTagB.value = null
+        _compareDiffReport.value = null
+    }
+
     // ==================== WRITER & TEMPLATES ====================
 
     fun addDraft(draft: RecordDraft) {
         _writeDrafts.value = _writeDrafts.value + draft
+    }
+
+    fun updateDraft(updated: RecordDraft) {
+        _writeDrafts.value = _writeDrafts.value.map { if (it.id == updated.id) updated else it }
     }
 
     fun removeDraft(id: String) {
@@ -464,6 +542,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             when (rec.kind) {
                 RecordKind.TEXT, RecordKind.EMERGENCY_ICE ->
                     RecordDraft(kind = RecordKind.TEXT, primaryValue = rec.content)
+                RecordKind.ENCRYPTED_NOTE ->
+                    RecordDraft(
+                        kind = RecordKind.ENCRYPTED_NOTE,
+                        primaryValue = rec.content,
+                        secondaryValue = rec.idString.ifBlank { rec.details["Rótulo"].orEmpty() }
+                    )
                 RecordKind.CRYPTO_PIX ->
                     if (rec.content.startsWith("http://", true) || rec.content.startsWith("https://", true))
                         RecordDraft(kind = RecordKind.CRYPTO_PIX, primaryValue = rec.content, extraFields = mapOf("coin" to "Link"))
@@ -484,6 +568,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 RecordKind.NEARBY_SEARCH,
                 RecordKind.STREET_VIEW ->
                     RecordDraft(kind = RecordKind.CUSTOM_URI, primaryValue = rec.content)
+                RecordKind.SMS -> {
+                    val raw = rec.content.removePrefix("sms:").removePrefix("SMSTO:")
+                    val parts = raw.split("?body=", limit = 2)
+                    RecordDraft(kind = RecordKind.SMS, primaryValue = parts[0], secondaryValue = parts.getOrNull(1).orEmpty())
+                }
                 RecordKind.WIFI ->
                     RecordDraft(
                         kind = RecordKind.WIFI,
@@ -743,19 +832,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun testRunAutomation(rule: AutomationRule) {
-        viewModelScope.launch { runAutomationRuleInternal(rule) }
+        viewModelScope.launch { runAutomationRuleInternal(rule, ignoreConditions = true) }
     }
 
-    private suspend fun runAutomationRuleInternal(rule: AutomationRule) {
-        val logs = automationEngine.executeRule(rule) { idx, label ->
+    fun runAutomationById(ruleId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val entities = db.automationRuleDao().observeAll().first()
+            val found = entities.firstOrNull { it.id == ruleId }
+                ?.let { runCatching { json.decodeFromString<AutomationRule>(it.ruleJson) }.getOrNull() }
+            if (found != null) {
+                runAutomationRuleInternal(found, ignoreConditions = false)
+            } else {
+                postFeedback(false, "Atalho Não Encontrado", "A automação vinculada a este atalho foi removida.")
+            }
+        }
+    }
+
+    fun pinAutomationShortcut(rule: AutomationRule) {
+        io.github.leandromeda.nfcpulse.data.nfc.AutomationShortcutHelper.pinAutomationShortcut(app, rule).fold(
+            onSuccess = { msg -> postFeedback(true, "Atalho Criado!", msg) },
+            onFailure = { err -> postFeedback(false, "Atalho Indisponível", err.message ?: "Não foi possível fixar o atalho.") }
+        )
+    }
+
+    private suspend fun runAutomationRuleInternal(rule: AutomationRule, ignoreConditions: Boolean = false) {
+        val logs = automationEngine.executeRule(rule, ignoreConditions = ignoreConditions) { idx, label ->
             _runningAutomationStep.value = idx to label
         }
         _runningAutomationStep.value = null
-        val updated = rule.copy(runCount = rule.runCount + 1)
-        saveAutomationRule(updated)
+        val skipped = logs.firstOrNull()?.startsWith("Ignorada") == true
+        if (!skipped) {
+            val updated = rule.copy(runCount = rule.runCount + 1)
+            saveAutomationRule(updated)
+        }
         postFeedback(
-            true,
-            "Automação \"${rule.name}\" Executada",
+            !skipped,
+            if (skipped) "Condição Não Atendida" else "Automação \"${rule.name}\" Executada",
             logs.joinToString("\n")
         )
     }

@@ -256,6 +256,9 @@ fun ActiveNfcOperationDialog(
         is NfcOperationMode.RawMemoryRead -> "Ler Memória Bruta" to "Mantenha a tag firme para ler todas as páginas/setores em Hex e ASCII."
         is NfcOperationMode.ApduTransceive -> "Enviar Comando APDU" to "Encoste um cartão inteligente (ISO 14443-4 / EMV / DESFire) para transação."
         NfcOperationMode.SignalBenchmark -> "Benchmark de Sinal RF" to "Mantenha a tag parada sobre a antena para medir a latência média em ms."
+        NfcOperationMode.VerifyNxpOriginality -> "Originalidade NXP" to "Encoste uma tag NXP NTAG21x / Ultralight EV1 para ler GET_VERSION, READ_SIG (32B ECC) e Contador."
+        NfcOperationMode.CompareCaptureA -> "Comparar: Tag A" to "Encoste a primeira tag NFC (Tag A) para capturar registros e memória para comparação."
+        NfcOperationMode.CompareCaptureB -> "Comparar: Tag B" to "Encoste a segunda tag NFC (Tag B) para gerar o comparativo visual (Diff)."
         is NfcOperationMode.BindAutomationUid -> "Vincular Tag NFC" to "Encoste qualquer tag NFC (mesmo protegida) para capturar o UID como gatilho."
         NfcOperationMode.IdleRead -> "" to ""
     }
@@ -282,6 +285,9 @@ fun ActiveNfcOperationDialog(
                     is NfcOperationMode.SetNtagPassword, is NfcOperationMode.RemoveNtagPassword -> NfcLockAnimation(isDangerPermanent = false, size = 145.dp)
                     is NfcOperationMode.ApduTransceive, is NfcOperationMode.RawMemoryRead -> NfcApduStreamAnimation()
                     NfcOperationMode.SignalBenchmark -> NfcBenchmarkAnimation()
+                    NfcOperationMode.VerifyNxpOriginality -> NfcScanAnimation(size = 150.dp, isSuccess = false)
+                    NfcOperationMode.CompareCaptureA -> NfcCloneAnimation(isWritingTargetPhase = false, size = 145.dp)
+                    NfcOperationMode.CompareCaptureB -> NfcCloneAnimation(isWritingTargetPhase = true, size = 145.dp)
                     is NfcOperationMode.BindAutomationUid -> NfcAutomationAnimation()
                     NfcOperationMode.IdleRead -> {}
                 }

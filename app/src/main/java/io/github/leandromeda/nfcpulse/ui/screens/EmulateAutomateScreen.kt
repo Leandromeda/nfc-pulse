@@ -19,7 +19,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.AddToHomeScreen
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Contactless
 import androidx.compose.material.icons.rounded.Delete
@@ -31,6 +33,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,13 +60,17 @@ import androidx.compose.ui.unit.dp
 import io.github.leandromeda.nfcpulse.domain.model.ApduExchange
 import io.github.leandromeda.nfcpulse.domain.model.AutomationAction
 import io.github.leandromeda.nfcpulse.domain.model.AutomationActionType
+import io.github.leandromeda.nfcpulse.domain.model.AutomationCondition
+import io.github.leandromeda.nfcpulse.domain.model.AutomationConditionType
 import io.github.leandromeda.nfcpulse.domain.model.AutomationRule
 import io.github.leandromeda.nfcpulse.domain.model.HceProfile
 import io.github.leandromeda.nfcpulse.domain.model.RecordKind
 import io.github.leandromeda.nfcpulse.ui.components.CompactButtonPadding
+import io.github.leandromeda.nfcpulse.ui.components.InstalledAppPickerDialog
 import io.github.leandromeda.nfcpulse.ui.components.NfcAutomationAnimation
 import io.github.leandromeda.nfcpulse.ui.components.NfcHceBroadcastAnimation
 import io.github.leandromeda.nfcpulse.ui.components.SingleLineText
+import io.github.leandromeda.nfcpulse.ui.theme.PulseAmber
 import io.github.leandromeda.nfcpulse.ui.theme.PulseEmerald
 
 @Composable
@@ -84,6 +91,7 @@ fun EmulateAutomateScreen(
     onBindAutomationUid: (String) -> Unit,
     onWriteAutomationToTag: (AutomationRule) -> Unit,
     onTestRunAutomation: (AutomationRule) -> Unit,
+    onPinAutomationShortcut: (AutomationRule) -> Unit,
     onCreateSampleAutomation: () -> Unit
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -338,6 +346,27 @@ fun EmulateAutomateScreen(
                                     onCheckedChange = { onSaveAutomationRule(rule.copy(enabled = it)) }
                                 )
                             }
+                            if (rule.conditions.isNotEmpty()) {
+                                Spacer(Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    rule.conditions.forEach { cond ->
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = PulseAmber.copy(alpha = 0.16f)
+                                        ) {
+                                            SingleLineText(
+                                                text = "SE: ${cond.summaryPt()}",
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = PulseAmber
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                             Spacer(Modifier.height(6.dp))
                             rule.actions.forEachIndexed { idx, act ->
                                 Text(
@@ -373,6 +402,14 @@ fun EmulateAutomateScreen(
                                         Icon(Icons.Rounded.Nfc, null, modifier = Modifier.size(15.dp))
                                         Spacer(Modifier.width(4.dp))
                                         SingleLineText("Gravar")
+                                    }
+                                    OutlinedButton(
+                                        onClick = { onPinAutomationShortcut(rule) },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Rounded.AddToHomeScreen, null, modifier = Modifier.size(15.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        SingleLineText("Fixar")
                                     }
                                     Button(
                                         onClick = { onTestRunAutomation(rule) },
@@ -506,10 +543,15 @@ private fun NewAutomationRuleDialog(
     onSave: (AutomationRule) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
+    var conditions by remember { mutableStateOf(listOf<AutomationCondition>()) }
+    var selectedCondType by remember { mutableStateOf(AutomationConditionType.TIME_WINDOW) }
+    var condValue by remember { mutableStateOf("") }
+
     var actions by remember { mutableStateOf(listOf<AutomationAction>()) }
     var selectedType by remember { mutableStateOf(AutomationActionType.TOGGLE_TORCH) }
     var p1 by remember { mutableStateOf("") }
     var p2 by remember { mutableStateOf("") }
+    var showAppPicker by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -519,22 +561,63 @@ private fun NewAutomationRuleDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(name, { name = it }, label = { SingleLineText("Nome da automação") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Text("Adicionar ação:", style = MaterialTheme.typography.labelMedium)
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { SingleLineText("Nome da automação") },
+                    placeholder = { SingleLineText("Ex: Modo Dormir, Carro") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                // Optional IF Conditions section
+                SingleLineText("Condições SE (opcional):", style = MaterialTheme.typography.labelMedium, color = PulseAmber)
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AutomationConditionType.entries.forEach { ct ->
+                        FilterChip(
+                            selected = selectedCondType == ct,
+                            onClick = { selectedCondType = ct; condValue = "" },
+                            label = { SingleLineText(ct.labelPt) }
+                        )
+                    }
+                }
+                if (selectedCondType != AutomationConditionType.CHARGING_ONLY) {
+                    OutlinedTextField(
+                        value = condValue,
+                        onValueChange = { condValue = it },
+                        label = { SingleLineText(selectedCondType.labelPt) },
+                        placeholder = { SingleLineText(selectedCondType.placeholderPt) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        val valToUse = if (selectedCondType == AutomationConditionType.CHARGING_ONLY) "" else condValue.ifBlank { selectedCondType.placeholderPt }
+                        conditions = conditions + AutomationCondition(type = selectedCondType, value = valToUse)
+                        condValue = ""
+                    },
+                    contentPadding = CompactButtonPadding,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    SingleLineText("Adicionar Condição (${conditions.size})")
+                }
+                conditions.forEachIndexed { idx, c ->
+                    Text("• SE ${c.summaryPt()}", style = MaterialTheme.typography.bodySmall, color = PulseAmber)
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                SingleLineText("Ações ENTÃO:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(
                         AutomationActionType.TOGGLE_TORCH,
-                        AutomationActionType.SPEAK_TTS,
-                        AutomationActionType.OPEN_URL
-                    ).forEach { t ->
-                        FilterChip(selected = selectedType == t, onClick = { selectedType = t }, label = { SingleLineText(t.labelPt) })
-                    }
-                }
-                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(
-                        AutomationActionType.HTTP_WEBHOOK,
-                        AutomationActionType.SET_RINGER_MODE,
-                        AutomationActionType.SET_MEDIA_VOLUME
+                        AutomationActionType.TOGGLE_DND,
+                        AutomationActionType.SET_ALARM,
+                        AutomationActionType.START_TIMER,
+                        AutomationActionType.MEDIA_PLAY_PAUSE,
+                        AutomationActionType.OPEN_NAVIGATION
                     ).forEach { t ->
                         FilterChip(selected = selectedType == t, onClick = { selectedType = t }, label = { SingleLineText(t.labelPt) })
                     }
@@ -542,23 +625,59 @@ private fun NewAutomationRuleDialog(
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(
                         AutomationActionType.LAUNCH_APP,
+                        AutomationActionType.OPEN_URL,
+                        AutomationActionType.SPEAK_TTS,
+                        AutomationActionType.SET_RINGER_MODE,
+                        AutomationActionType.SET_MEDIA_VOLUME,
+                        AutomationActionType.HTTP_WEBHOOK
+                    ).forEach { t ->
+                        FilterChip(selected = selectedType == t, onClick = { selectedType = t }, label = { SingleLineText(t.labelPt) })
+                    }
+                }
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
                         AutomationActionType.SHOW_NOTIFICATION,
-                        AutomationActionType.OPEN_SETTINGS_PANEL
+                        AutomationActionType.COPY_CLIPBOARD,
+                        AutomationActionType.OPEN_SETTINGS_PANEL,
+                        AutomationActionType.DELAY,
+                        AutomationActionType.VIBRATE
                     ).forEach { t ->
                         FilterChip(selected = selectedType == t, onClick = { selectedType = t }, label = { SingleLineText(t.labelPt) })
                     }
                 }
 
-                if (selectedType != AutomationActionType.TOGGLE_TORCH && selectedType != AutomationActionType.VIBRATE) {
+                if (selectedType == AutomationActionType.LAUNCH_APP) {
+                    OutlinedButton(
+                        onClick = { showAppPicker = true },
+                        contentPadding = CompactButtonPadding,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.Apps, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        SingleLineText("Escolher App Instalado")
+                    }
+                }
+
+                val noParamAction = selectedType == AutomationActionType.TOGGLE_TORCH ||
+                    selectedType == AutomationActionType.VIBRATE ||
+                    selectedType == AutomationActionType.TOGGLE_DND ||
+                    selectedType == AutomationActionType.MEDIA_PLAY_PAUSE
+
+                if (!noParamAction) {
                     val (label1, placeholder1) = when (selectedType) {
                         AutomationActionType.OPEN_URL -> "URL" to "https://github.com/Leandromeda"
                         AutomationActionType.LAUNCH_APP -> "Pacote do app" to "com.spotify.music"
                         AutomationActionType.SET_RINGER_MODE -> "Modo de som" to "Normal, Vibrar ou Silencioso"
                         AutomationActionType.SET_MEDIA_VOLUME -> "Volume (0 a 100)" to "Ex: 70"
+                        AutomationActionType.SET_ALARM -> "Horário (HH:MM)" to "Ex: 07:00"
+                        AutomationActionType.START_TIMER -> "Duração (segundos)" to "Ex: 300"
+                        AutomationActionType.OPEN_NAVIGATION -> "Destino GPS" to "Ex: Casa, Av. Paulista 1578"
                         AutomationActionType.SPEAK_TTS -> "Frase para falar" to "Ex: Modo casa ativado"
+                        AutomationActionType.COPY_CLIPBOARD -> "Texto para copiar" to "Ex: SenhaWiFi123"
                         AutomationActionType.HTTP_WEBHOOK -> "URL do Webhook" to "Home Assistant / IoT"
                         AutomationActionType.SHOW_NOTIFICATION -> "Título" to "Ex: Tag detectada"
                         AutomationActionType.OPEN_SETTINGS_PANEL -> "Painel" to "WIFI, BLUETOOTH, NFC"
+                        AutomationActionType.DELAY -> "Segundos (1–30)" to "Ex: 3"
                         else -> "Parâmetro" to ""
                     }
                     OutlinedTextField(
@@ -570,11 +689,20 @@ private fun NewAutomationRuleDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
-                if (selectedType == AutomationActionType.HTTP_WEBHOOK || selectedType == AutomationActionType.SHOW_NOTIFICATION) {
+                if (selectedType == AutomationActionType.HTTP_WEBHOOK ||
+                    selectedType == AutomationActionType.SHOW_NOTIFICATION ||
+                    selectedType == AutomationActionType.SET_ALARM ||
+                    selectedType == AutomationActionType.START_TIMER
+                ) {
+                    val lbl2 = when (selectedType) {
+                        AutomationActionType.HTTP_WEBHOOK -> "Método (GET/POST)"
+                        AutomationActionType.SET_ALARM, AutomationActionType.START_TIMER -> "Rótulo (opcional)"
+                        else -> "Mensagem"
+                    }
                     OutlinedTextField(
                         value = p2,
                         onValueChange = { p2 = it },
-                        label = { SingleLineText(if (selectedType == AutomationActionType.HTTP_WEBHOOK) "Método (GET/POST)" else "Mensagem") },
+                        label = { SingleLineText(lbl2) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -606,6 +734,7 @@ private fun NewAutomationRuleDialog(
                     onSave(
                         AutomationRule(
                             name = name.ifBlank { "Automação #${System.currentTimeMillis() % 100}" },
+                            conditions = conditions,
                             actions = actions
                         )
                     )
@@ -614,4 +743,14 @@ private fun NewAutomationRuleDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { SingleLineText("Cancelar") } }
     )
+
+    if (showAppPicker) {
+        InstalledAppPickerDialog(
+            onDismiss = { showAppPicker = false },
+            onSelect = { app ->
+                p1 = app.packageName
+                showAppPicker = false
+            }
+        )
+    }
 }

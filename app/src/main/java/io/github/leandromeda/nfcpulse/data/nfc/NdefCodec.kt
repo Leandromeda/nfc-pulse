@@ -17,6 +17,7 @@ object NdefCodec {
     const val MIME_VCARD = "text/vcard"
     const val MIME_VCARD_ALT = "text/x-vcard"
     const val MIME_AUTOMATION = "application/vnd.nfcpulse.auto"
+    const val MIME_ENCRYPTED_NOTE = "application/vnd.nfcpulse.vault"
     const val MIME_FILAMENT_3D = "application/vnd.openprinttag+json"
     const val MIME_FILAMENT_3D_ALT = "application/x-filament-3d"
 
@@ -103,6 +104,22 @@ object NdefCodec {
                 MIME_BLUETOOTH_OOB -> parseBluetoothOob(index, tnfName, typeStr, idStr, payload, hex)
                 MIME_VCARD, MIME_VCARD_ALT -> parseVCard(index, tnfName, typeStr, idStr, payload, hex)
                 MIME_FILAMENT_3D, MIME_FILAMENT_3D_ALT -> parseFilament3d(index, tnfName, typeStr, idStr, payload, hex)
+                MIME_ENCRYPTED_NOTE -> {
+                    val raw = String(payload, StandardCharsets.UTF_8)
+                    val label = idStr.ifBlank { "Nota Criptografada (AES-256)" }
+                    ParsedNdefRecord(
+                        index = index,
+                        kind = RecordKind.ENCRYPTED_NOTE,
+                        tnfName = tnfName,
+                        typeString = typeStr,
+                        idString = idStr,
+                        title = "🔒 $label",
+                        content = raw,
+                        details = mapOf("Cifra" to "AES-256-GCM (PBKDF2)", "Rótulo" to label),
+                        payloadSize = payload.size,
+                        payloadHex = hex
+                    )
+                }
                 MIME_AUTOMATION -> ParsedNdefRecord(
                     index = index,
                     kind = RecordKind.AUTOMATION,
@@ -783,6 +800,16 @@ object NdefCodec {
             val weight = (draft.extraFields["weightGrams"] ?: "1000").filter(Char::isDigit).ifBlank { "1000" }
             val jsonPayload = """{"brand":"$brand","material":"$material","color":"$color","diameter_mm":$diameter,"nozzle_c":$nozzle,"bed_c":$bed,"weight_g":$weight}"""
             NdefRecord.createMime(MIME_FILAMENT_3D, jsonPayload.toByteArray(StandardCharsets.UTF_8))
+        }
+
+        RecordKind.ENCRYPTED_NOTE -> {
+            val labelId = draft.secondaryValue.trim().take(32).toByteArray(StandardCharsets.UTF_8)
+            NdefRecord(
+                NdefRecord.TNF_MIME_MEDIA,
+                MIME_ENCRYPTED_NOTE.toByteArray(StandardCharsets.US_ASCII),
+                labelId,
+                draft.primaryValue.toByteArray(StandardCharsets.UTF_8)
+            )
         }
 
         RecordKind.AUTOMATION -> {

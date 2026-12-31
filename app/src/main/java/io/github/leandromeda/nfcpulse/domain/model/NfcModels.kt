@@ -32,6 +32,7 @@ enum class RecordKind(
     BLUETOOTH("Bluetooth", "Emparelhamento OOB por endereço MAC", "Conectividade"),
     WIFI("Rede Wi-Fi", "Conexão automática via WSC binário", "Conectividade"),
     FILAMENT_3D("Impressão 3D", "Configura filamento (material, cor, temps.)", "Maker 3D"),
+    ENCRYPTED_NOTE("Nota Criptografada", "Cofre de texto protegido por senha AES-256", "Segurança"),
     SMART_POSTER("Smart Poster", "Link + título combinados no padrão NFC Forum", "Avançado"),
     AUTOMATION("Gatilho de Automação", "Executa ações no aparelho ao encostar a tag", "Automação"),
     CUSTOM_MIME("Dados / MIME", "Tipo MIME arbitrário com payload livre", "Avançado"),
@@ -88,6 +89,7 @@ data class RecordDraft(
         RecordKind.BLUETOOTH -> "${secondaryValue.ifBlank { "Dispositivo BT" }} • $primaryValue"
         RecordKind.WIFI -> "SSID: ${primaryValue.ifBlank { "(sem nome)" }} (${extraFields["auth"] ?: "WPA2"})"
         RecordKind.FILAMENT_3D -> "${extraFields["material"] ?: "PLA"} ${primaryValue.ifBlank { "Genérico" }} • ${secondaryValue.ifBlank { "#FFFFFF" }} (${tertiaryValue.ifBlank { "210" }}°C)"
+        RecordKind.ENCRYPTED_NOTE -> "🔒 ${secondaryValue.ifBlank { "Nota protegida (AES-256)" }}"
         RecordKind.SMART_POSTER -> "${secondaryValue.ifBlank { "Poster" }} → $primaryValue"
         RecordKind.AUTOMATION -> "Automação: ${primaryValue.ifBlank { "Fluxo" }}"
         RecordKind.CUSTOM_MIME -> "$primaryValue (${secondaryValue.length} chars)"
@@ -133,6 +135,20 @@ data class ScannedTagInfo(
 )
 
 @Serializable
+data class NxpOriginalityReport(
+    val uidColonHex: String,
+    val vendorName: String,
+    val detectedModel: String,
+    val versionHex: String = "",
+    val signatureHex: String = "",
+    val hasValidEccSignature: Boolean = false,
+    val isLikelyOriginalNxp: Boolean = false,
+    val scanCounter: Int? = null,
+    val counterNote: String = "",
+    val verdictSummary: String = ""
+)
+
+@Serializable
 data class ApduExchange(
     val id: String = UUID.randomUUID().toString(),
     val timestamp: Long = System.currentTimeMillis(),
@@ -150,14 +166,43 @@ enum class AutomationActionType(val labelPt: String, val descriptionPt: String) 
     LAUNCH_APP("Abrir Aplicativo", "Inicia um app instalado pelo pacote"),
     TOGGLE_TORCH("Alternar Lanterna", "Liga ou desliga o flash da câmera"),
     SET_RINGER_MODE("Modo de Som", "Define Normal, Vibrar ou Silencioso"),
+    TOGGLE_DND("Não Perturbe", "Alterna o modo Não Perturbe do aparelho"),
     SET_MEDIA_VOLUME("Volume de Mídia", "Ajusta o volume de mídia (0–100%)"),
+    MEDIA_PLAY_PAUSE("Play / Pause Mídia", "Pausa ou retoma música/podcast atual"),
+    SET_ALARM("Definir Alarme", "Cria um alarme no relógio (HH:MM)"),
+    START_TIMER("Iniciar Timer", "Inicia contagem regressiva em segundos"),
+    OPEN_NAVIGATION("Navegação GPS", "Abre rota guiada no Google Maps"),
     SPEAK_TTS("Falar Texto (Voz)", "Lê uma frase em voz alta usando TTS"),
     COPY_CLIPBOARD("Copiar Texto", "Copia texto para a área de transferência"),
-    SHOW_NOTIFICATION("Enviar Notificação", "Exibe um alerta local no celular"),
+    SHOW_NOTIFICATION("Enviar Notificação", "Exibe um alerta local no aparelho"),
     HTTP_WEBHOOK("Webhook HTTP", "Dispara GET ou POST JSON (IoT / Home Assistant)"),
     OPEN_SETTINGS_PANEL("Painel do Sistema", "Abre painel de Wi-Fi, Bluetooth, NFC ou Volume"),
     VIBRATE("Vibrar Padrão", "Executa um pulso tátil de confirmação"),
     DELAY("Aguardar (segundos)", "Pausa o fluxo antes da próxima ação")
+}
+
+@Serializable
+enum class AutomationConditionType(val labelPt: String, val placeholderPt: String) {
+    TIME_WINDOW("Horário", "22:00-07:00"),
+    WEEKDAYS("Dias da Semana", "SEG,TER,QUA,QUI,SEX"),
+    BATTERY_BELOW("Bateria abaixo de %", "30"),
+    CHARGING_ONLY("Apenas Carregando", ""),
+    WIFI_SSID("Conectado ao Wi-Fi", "NomeDaRede")
+}
+
+@Serializable
+data class AutomationCondition(
+    val id: String = UUID.randomUUID().toString(),
+    val type: AutomationConditionType,
+    val value: String = ""
+) {
+    fun summaryPt(): String = when (type) {
+        AutomationConditionType.TIME_WINDOW -> "Horário $value"
+        AutomationConditionType.WEEKDAYS -> "Dias: $value"
+        AutomationConditionType.BATTERY_BELOW -> "Bateria < $value%"
+        AutomationConditionType.CHARGING_ONLY -> "Carregando"
+        AutomationConditionType.WIFI_SSID -> "Wi-Fi: $value"
+    }
 }
 
 @Serializable
@@ -175,6 +220,7 @@ data class AutomationRule(
     val name: String,
     val triggerUid: String = "",
     val enabled: Boolean = true,
+    val conditions: List<AutomationCondition> = emptyList(),
     val actions: List<AutomationAction> = emptyList(),
     val runCount: Int = 0,
     val createdAt: Long = System.currentTimeMillis()
@@ -207,6 +253,9 @@ sealed interface NfcOperationMode {
     data class RawMemoryRead(val customMifareKeyHex: String) : NfcOperationMode
     data class ApduTransceive(val commandHex: String) : NfcOperationMode
     data object SignalBenchmark : NfcOperationMode
+    data object VerifyNxpOriginality : NfcOperationMode
+    data object CompareCaptureA : NfcOperationMode
+    data object CompareCaptureB : NfcOperationMode
     data class BindAutomationUid(val ruleId: String) : NfcOperationMode
 }
 

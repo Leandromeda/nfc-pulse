@@ -3,4 +3,5 @@
     <external-cache-path name="updates" path="updates/" />
     <cache-path name="internal_updates" path="updates/" />
     <cache-path name="exports" path="exports/" />
+    <cache-path name="qr_shares" path="qr_shares/" />
 </paths>

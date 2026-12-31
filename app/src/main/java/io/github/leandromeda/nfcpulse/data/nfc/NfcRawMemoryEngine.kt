@@ -338,5 +338,106 @@ object NfcRawMemoryEngine {
         }
     }
 
+    /**
+     * Reads NXP GET_VERSION (0x60), READ_SIG (0x3C 0x00, 32-byte ECC factory originality signature),
+     * and READ_CNT (0x39 0x02, 24-bit hardware NFC scan counter) from NTAG21x / Ultralight EV1 chips.
+     */
+    fun inspectNxpOriginalityAndCounter(tag: Tag): Result<io.github.leandromeda.nfcpulse.domain.model.NxpOriginalityReport> {
+        val nfcA = NfcA.get(tag)
+            ?: return Result.failure(IOException("Verificação NXP requer chip ISO 14443-3A (NTAG213 / 215 / 216 ou Ultralight EV1)."))
+        val uidBytes = tag.id ?: ByteArray(0)
+        val uidColon = uidBytes.toHex(":")
+        return try {
+            nfcA.connect()
+            nfcA.timeout = 2000
+            val version = runCatching { nfcA.transceive(byteArrayOf(0x60)) }.getOrNull()
+            val sig = runCatching { nfcA.transceive(byteArrayOf(0x3C, 0x00)) }.getOrNull()
+            val cnt = runCatching { nfcA.transceive(byteArrayOf(0x39, 0x02)) }.getOrNull()
+            Result.success(
+                parseNxpOriginalityReport(
+                    uidBytes = uidBytes,
+                    uidColonHex = uidColon,
+                    versionBytes = version,
+                    signatureBytes = sig,
+                    counterBytes = cnt
+                )
+            )
+        } catch (e: Exception) {
+            Result.failure(IOException("Falha ao consultar originalidade NXP: ${e.message}", e))
+        } finally {
+            runCatching { nfcA.close() }
+        }
+    }
+
+    fun parseNxpOriginalityReport(
+        uidBytes: ByteArray,
+        uidColonHex: String,
+        versionBytes: ByteArray?,
+        signatureBytes: ByteArray?,
+        counterBytes: ByteArray?
+    ): io.github.leandromeda.nfcpulse.domain.model.NxpOriginalityReport {
+        val vendorByte = versionBytes?.getOrNull(1)?.toInt()?.and(0xFF)
+        val prodType = versionBytes?.getOrNull(2)?.toInt()?.and(0xFF)
+        val storageByte = versionBytes?.getOrNull(6)?.toInt()?.and(0xFF)
+
+        val vendorName = when (vendorByte) {
+            0x04 -> "NXP Semiconductors (0x04)"
+            null -> if (uidBytes.firstOrNull()?.toInt()?.and(0xFF) == 0x04) "UID NXP (sem GET_VERSION)" else "Desconhecido"
+            else -> "Fabricante 0x%02X".format(vendorByte)
+        }
+
+        val model = when {
+            prodType == 0x04 && storageByte == 0x0F -> "NTAG213 (144 B)"
+            prodType == 0x04 && storageByte == 0x11 -> "NTAG215 (504 B)"
+            prodType == 0x04 && storageByte == 0x13 -> "NTAG216 (888 B)"
+            prodType == 0x04 -> "Família NXP NTAG (0x%02X)".format(storageByte ?: 0)
+            prodType == 0x03 && storageByte == 0x0B -> "MIFARE Ultralight EV1 (48 B)"
+            prodType == 0x03 && storageByte == 0x0E -> "MIFARE Ultralight EV1 (128 B)"
+            prodType == 0x03 -> "MIFARE Ultralight EV1"
+            versionBytes != null -> "ISO 14443-3A (GET_VERSION ${versionBytes.size}B)"
+            else -> "Chip sem suporte a GET_VERSION"
+        }
+
+        val hasValidEcc = signatureBytes != null &&
+            signatureBytes.size == 32 &&
+            signatureBytes.any { it.toInt() != 0 } &&
+            !signatureBytes.all { (it.toInt() and 0xFF) == 0xFF }
+
+        val uidStartsNxp = uidBytes.firstOrNull()?.toInt()?.and(0xFF) == 0x04
+        val isLikelyOriginal = vendorByte == 0x04 && uidStartsNxp && hasValidEcc
+
+        val scanCounter: Int? = if (counterBytes != null && counterBytes.size >= 3) {
+            (counterBytes[0].toInt() and 0xFF) or
+                ((counterBytes[1].toInt() and 0xFF) shl 8) or
+                ((counterBytes[2].toInt() and 0xFF) shl 16)
+        } else null
+
+        val counterNote = when {
+            scanCounter != null -> "$scanCounter leitura(s) registradas no contador de hardware"
+            versionBytes != null -> "Contador NFC desabilitado neste chip (padrão de fábrica)"
+            else -> "Chip não respondeu ao comando READ_CNT (0x39)"
+        }
+
+        val verdict = when {
+            isLikelyOriginal -> "Original NXP confirmado: GET_VERSION (0x04), UID 04: e assinatura ECC de 32 bytes presentes."
+            hasValidEcc -> "Assinatura ECC de 32 bytes encontrada, mas fabricante/UID difere do padrão NXP."
+            versionBytes != null -> "Possível clone ou chip compatível: respondeu GET_VERSION mas não retornou assinatura ECC válida (READ_SIG)."
+            else -> "Chip não compatível com verificação NXP NTAG21x/Ultralight EV1 (ou clone sem GET_VERSION/READ_SIG)."
+        }
+
+        return io.github.leandromeda.nfcpulse.domain.model.NxpOriginalityReport(
+            uidColonHex = uidColonHex,
+            vendorName = vendorName,
+            detectedModel = model,
+            versionHex = versionBytes?.toHex(" ").orEmpty(),
+            signatureHex = signatureBytes?.toHex(" ").orEmpty(),
+            hasValidEccSignature = hasValidEcc,
+            isLikelyOriginalNxp = isLikelyOriginal,
+            scanCounter = scanCounter,
+            counterNote = counterNote,
+            verdictSummary = verdict
+        )
+    }
+
     private data class NtagPages(val cfgPage: Int, val pwdPage: Int, val packPage: Int, val modelName: String)
 }

@@ -31,10 +31,14 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FileCopy
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Nfc
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -46,14 +50,18 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,15 +69,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import io.github.leandromeda.nfcpulse.domain.model.NfcOperationMode
+import io.github.leandromeda.nfcpulse.data.qr.QrCodeHelper
+import io.github.leandromeda.nfcpulse.data.security.TagVaultCrypto
 import io.github.leandromeda.nfcpulse.domain.model.ParsedNdefRecord
 import io.github.leandromeda.nfcpulse.domain.model.RecordKind
 import io.github.leandromeda.nfcpulse.domain.model.ScannedTagInfo
 import io.github.leandromeda.nfcpulse.ui.components.InfoKeyValueRow
 import io.github.leandromeda.nfcpulse.ui.components.NfcScanAnimation
+import io.github.leandromeda.nfcpulse.ui.components.QrCodeDialog
 import io.github.leandromeda.nfcpulse.ui.components.SingleLineText
 import io.github.leandromeda.nfcpulse.ui.theme.PulseAmber
+import io.github.leandromeda.nfcpulse.ui.theme.PulseCoral
 import io.github.leandromeda.nfcpulse.ui.theme.PulseEmerald
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -84,6 +96,7 @@ fun ReadScreen(
 ) {
     val context = LocalContext.current
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var qrDialogData by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -248,6 +261,16 @@ fun ReadScreen(
                                 }
                             }
                             OutlinedButton(
+                                onClick = {
+                                    qrDialogData = "QR Code da Tag" to QrCodeHelper.buildPayloadFromScannedTag(scannedTag)
+                                },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Icon(Icons.Rounded.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                SingleLineText("QR Code")
+                            }
+                            OutlinedButton(
                                 onClick = onRequestDeepDump,
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                             ) {
@@ -318,7 +341,10 @@ fun ReadScreen(
                         }
                     } else {
                         items(scannedTag.records, key = { it.index }) { rec ->
-                            NdefRecordCard(record = rec)
+                            NdefRecordCard(
+                                record = rec,
+                                onShowQr = { title, payload -> qrDialogData = title to payload }
+                            )
                         }
                     }
                 }
@@ -411,11 +437,26 @@ fun ReadScreen(
             }
         }
     }
+
+    qrDialogData?.let { (title, payload) ->
+        QrCodeDialog(
+            title = title,
+            payload = payload,
+            onDismiss = { qrDialogData = null }
+        )
+    }
 }
 
 @Composable
-private fun NdefRecordCard(record: ParsedNdefRecord) {
+private fun NdefRecordCard(
+    record: ParsedNdefRecord,
+    onShowQr: (String, String) -> Unit
+) {
     val context = LocalContext.current
+    val isVault = record.kind == RecordKind.ENCRYPTED_NOTE || TagVaultCrypto.isEncryptedPayload(record.content)
+    var decryptedText by remember(record.index, record.content) { mutableStateOf<String?>(null) }
+    var showDecryptDialog by remember { mutableStateOf(false) }
+
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
@@ -427,7 +468,12 @@ private fun NdefRecordCard(record: ParsedNdefRecord) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Rounded.Verified, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                    Icon(
+                        if (isVault) (if (decryptedText != null) Icons.Rounded.LockOpen else Icons.Rounded.Lock) else Icons.Rounded.Verified,
+                        contentDescription = null,
+                        tint = if (isVault && decryptedText == null) PulseAmber else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
                     Spacer(Modifier.width(8.dp))
                     SingleLineText(
                         text = "#${record.index + 1} • ${record.title}",
@@ -448,11 +494,26 @@ private fun NdefRecordCard(record: ParsedNdefRecord) {
             }
 
             Spacer(Modifier.height(8.dp))
-            Text(
-                text = record.content.ifBlank { "(conteúdo vazio)" },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            if (isVault && decryptedText == null) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = PulseAmber.copy(alpha = 0.12f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Cofre AES-256-GCM bloqueado. Toque em Descriptografar e informe a senha para revelar o conteúdo secreto.",
+                        modifier = Modifier.padding(10.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            } else {
+                Text(
+                    text = (decryptedText ?: record.content).ifBlank { "(conteúdo vazio)" },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (decryptedText != null) PulseEmerald else MaterialTheme.colorScheme.onSurface
+                )
+            }
 
             if (record.details.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
@@ -464,12 +525,37 @@ private fun NdefRecordCard(record: ParsedNdefRecord) {
             }
 
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (isVault) {
+                    AssistChip(
+                        onClick = {
+                            if (decryptedText != null) decryptedText = null else showDecryptDialog = true
+                        },
+                        label = { SingleLineText(if (decryptedText != null) "Bloquear" else "Descriptografar") },
+                        leadingIcon = {
+                            Icon(
+                                if (decryptedText != null) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                                null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    )
+                }
                 AssistChip(
-                    onClick = { copyToClipboard(context, record.title, record.content) },
+                    onClick = { copyToClipboard(context, record.title, decryptedText ?: record.content) },
                     label = { SingleLineText("Copiar") },
                     leadingIcon = { Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp)) }
                 )
+                if (!isVault) {
+                    AssistChip(
+                        onClick = { onShowQr(record.title, QrCodeHelper.buildPayloadFromRecord(record)) },
+                        label = { SingleLineText("QR Code") },
+                        leadingIcon = { Icon(Icons.Rounded.QrCode2, null, modifier = Modifier.size(16.dp)) }
+                    )
+                }
                 val openableUri = when (record.kind) {
                     RecordKind.URL,
                     RecordKind.CUSTOM_URI,
@@ -511,6 +597,52 @@ private fun NdefRecordCard(record: ParsedNdefRecord) {
                 }
             }
         }
+    }
+
+    if (showDecryptDialog) {
+        var password by remember { mutableStateOf("") }
+        var error by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { showDecryptDialog = false },
+            title = { SingleLineText("Descriptografar Nota") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Digite a senha usada ao gravar esta nota AES-256 na tag.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it; error = null },
+                        label = { SingleLineText("Senha") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (error != null) {
+                        Text(error!!, style = MaterialTheme.typography.bodySmall, color = PulseCoral)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = password.isNotEmpty(),
+                    onClick = {
+                        TagVaultCrypto.decrypt(record.content, password).fold(
+                            onSuccess = { plain ->
+                                decryptedText = plain
+                                showDecryptDialog = false
+                            },
+                            onFailure = { err ->
+                                error = err.message ?: "Senha incorreta."
+                            }
+                        )
+                    }
+                ) { SingleLineText("Desbloquear") }
+            },
+            dismissButton = { TextButton(onClick = { showDecryptDialog = false }) { SingleLineText("Cancelar") } }
+        )
     }
 }
 

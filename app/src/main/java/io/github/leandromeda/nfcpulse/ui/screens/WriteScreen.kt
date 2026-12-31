@@ -3,6 +3,7 @@ package io.github.leandromeda.nfcpulse.ui.screens
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -27,12 +28,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Contactless
 import androidx.compose.material.icons.rounded.Contacts
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Edit
@@ -42,9 +46,11 @@ import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Nfc
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -73,6 +79,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import io.github.leandromeda.nfcpulse.data.contacts.ContactPickerHelper
 import io.github.leandromeda.nfcpulse.data.local.NdefTemplateEntity
@@ -80,10 +87,18 @@ import io.github.leandromeda.nfcpulse.data.location.DeviceLocationFix
 import io.github.leandromeda.nfcpulse.data.location.DeviceLocationHelper
 import io.github.leandromeda.nfcpulse.data.location.DeviceLocationResult
 import io.github.leandromeda.nfcpulse.data.nfc.NdefCodec
+import io.github.leandromeda.nfcpulse.data.pickers.DevicePickersHelper
+import io.github.leandromeda.nfcpulse.data.pickers.PairedBluetoothItem
+import io.github.leandromeda.nfcpulse.data.pickers.WifiSsidResult
+import io.github.leandromeda.nfcpulse.data.qr.QrCodeHelper
+import io.github.leandromeda.nfcpulse.data.security.TagVaultCrypto
 import io.github.leandromeda.nfcpulse.domain.model.RecordDraft
 import io.github.leandromeda.nfcpulse.domain.model.RecordKind
 import io.github.leandromeda.nfcpulse.ui.components.CompactButtonPadding
+import io.github.leandromeda.nfcpulse.ui.components.InstalledAppPickerDialog
 import io.github.leandromeda.nfcpulse.ui.components.NfcWriteAnimation
+import io.github.leandromeda.nfcpulse.ui.components.PairedBluetoothPickerDialog
+import io.github.leandromeda.nfcpulse.ui.components.QrCodeDialog
 import io.github.leandromeda.nfcpulse.ui.components.SingleLineText
 import io.github.leandromeda.nfcpulse.ui.theme.PulseCoral
 import io.github.leandromeda.nfcpulse.ui.theme.PulseEmerald
@@ -97,6 +112,7 @@ fun WriteScreen(
     savedTemplates: List<NdefTemplateEntity>,
     isEmulatingWriterDrafts: Boolean,
     onAddDraft: (RecordDraft) -> Unit,
+    onUpdateDraft: (RecordDraft) -> Unit,
     onRemoveDraft: (String) -> Unit,
     onMoveDraft: (Int, Int) -> Unit,
     onClearDrafts: () -> Unit,
@@ -119,6 +135,8 @@ fun WriteScreen(
     var showPickerSheet by remember { mutableStateOf(false) }
     var showOptionsSheet by remember { mutableStateOf(false) }
     var editingKind by remember { mutableStateOf<RecordKind?>(null) }
+    var editingDraft by remember { mutableStateOf<RecordDraft?>(null) }
+    var qrPayloadDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showSaveTemplateDialog by remember { mutableStateOf(false) }
     var showTemplatesDialog by remember { mutableStateOf(false) }
     var showManageTemplatesDialog by remember { mutableStateOf(false) }
@@ -223,7 +241,7 @@ fun WriteScreen(
                     SingleLineText("Construtor NDEF", style = MaterialTheme.typography.titleLarge)
                     Text(
                         text = if (drafts.isEmpty())
-                            "Monte registros (Wi-Fi, Link, Contato, PIX, Mapas, Filamento 3D...), importe CSV ou emule via HCE."
+                            "Monte registros (Wi-Fi, Link, Contato, PIX, Mapas, Filamento 3D, Cofre AES-256...), importe CSV ou gere QR."
                         else
                             "${drafts.size} registro(s) • Estimado: $estimatedBytes B (NTAG213: 144 B | 215: 504 B | 216: 888 B)",
                         style = MaterialTheme.typography.bodySmall,
@@ -256,7 +274,7 @@ fun WriteScreen(
             }
         }
 
-        // Batch / Multi-write option, Save Template & Emulate HCE
+        // Batch / Multi-write option, Save Template, QR Code & Emulate HCE
         if (drafts.isNotEmpty()) {
             item {
                 Card(
@@ -281,7 +299,8 @@ fun WriteScreen(
                         Spacer(Modifier.height(10.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Button(
                                 onClick = onStartWrite,
@@ -300,10 +319,24 @@ fun WriteScreen(
                                 Spacer(Modifier.width(4.dp))
                                 SingleLineText("Emular")
                             }
-                            IconButton(onClick = { showSaveTemplateDialog = true }) {
+                            IconButton(
+                                onClick = {
+                                    qrPayloadDialog = "QR Code dos Registros" to QrCodeHelper.buildPayloadFromDrafts(drafts)
+                                },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(Icons.Rounded.QrCode2, contentDescription = "Gerar QR Code")
+                            }
+                            IconButton(
+                                onClick = { showSaveTemplateDialog = true },
+                                modifier = Modifier.size(36.dp)
+                            ) {
                                 Icon(Icons.Rounded.BookmarkAdd, contentDescription = "Salvar Perfil")
                             }
-                            IconButton(onClick = onClearDrafts) {
+                            IconButton(
+                                onClick = onClearDrafts,
+                                modifier = Modifier.size(36.dp)
+                            ) {
                                 Icon(Icons.Rounded.Delete, contentDescription = "Limpar Tudo")
                             }
                         }
@@ -314,6 +347,7 @@ fun WriteScreen(
 
         itemsIndexed(drafts, key = { _, d -> d.id }) { idx, draft ->
             Card(
+                onClick = { editingDraft = draft },
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -336,6 +370,9 @@ fun WriteScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
+                    IconButton(onClick = { editingDraft = draft }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Rounded.Edit, contentDescription = "Editar", modifier = Modifier.size(18.dp))
+                    }
                     if (idx > 0) {
                         IconButton(onClick = { onMoveDraft(idx, -1) }, modifier = Modifier.size(32.dp)) {
                             Icon(Icons.Rounded.ArrowUpward, contentDescription = "Subir", modifier = Modifier.size(18.dp))
@@ -354,7 +391,7 @@ fun WriteScreen(
         }
     }
 
-    // ==================== BOTTOM SHEET: 9 WRITER & PROFILE OPTIONS ====================
+    // ==================== BOTTOM SHEET: WRITER & PROFILE OPTIONS ====================
     if (showOptionsSheet) {
         ModalBottomSheet(onDismissRequest = { showOptionsSheet = false }) {
             Column(
@@ -366,7 +403,7 @@ fun WriteScreen(
             ) {
                 SingleLineText("Opções da Lista", style = MaterialTheme.typography.headlineMedium)
                 Text(
-                    "Gerencie sua lista atual, importe de tags físicas ou CSV, exporte perfis e emule via HCE.",
+                    "Gerencie sua lista atual, importe de tags físicas ou CSV, gere QR Code, exporte perfis e emule via HCE.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -407,6 +444,18 @@ fun WriteScreen(
                 ) {
                     showOptionsSheet = false
                     showManageTemplatesDialog = true
+                }
+                WriterOptionRow(
+                    icon = Icons.Rounded.QrCode2,
+                    title = "Gerar QR Code de backup",
+                    subtitle = "Cria e compartilha QR Code dos registros atuais (plano B sem NFC)"
+                ) {
+                    showOptionsSheet = false
+                    if (drafts.isEmpty()) {
+                        Toast.makeText(context, "Adicione pelo menos 1 registro para gerar o QR Code.", Toast.LENGTH_SHORT).show()
+                    } else {
+                        qrPayloadDialog = "QR Code dos Registros" to QrCodeHelper.buildPayloadFromDrafts(drafts)
+                    }
                 }
                 WriterOptionRow(
                     icon = Icons.Rounded.FileUpload,
@@ -458,7 +507,7 @@ fun WriteScreen(
         }
     }
 
-    // ==================== BOTTOM SHEET: PICK RECORD TYPE (ALL 27 TYPES) ====================
+    // ==================== BOTTOM SHEET: PICK RECORD TYPE (ALL 28 TYPES) ====================
     if (showPickerSheet) {
         var selectedCategory by remember { mutableStateOf("Todos") }
         val creatableKinds = remember {
@@ -482,7 +531,7 @@ fun WriteScreen(
             ) {
                 SingleLineText("Adicionar Registro (${filteredKinds.size})", style = MaterialTheme.typography.headlineMedium)
                 Text(
-                    "Texto, URLs, Bio, Pagamentos, Mapas, Navegação GPS, Street View, Wi-Fi, Bluetooth, Filamento 3D e mais.",
+                    "Texto, URLs, Bio, Pagamentos, Mapas, GPS, Wi-Fi, Bluetooth, Filamento 3D, Cofre AES-256 e mais.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -539,15 +588,37 @@ fun WriteScreen(
         }
     }
 
-    // Record Form Dialog
+    // Record Form Dialog (Create new)
     editingKind?.let { kind ->
         RecordFormDialog(
             kind = kind,
+            initialDraft = null,
             onDismiss = { editingKind = null },
             onSave = { draft ->
                 onAddDraft(draft)
                 editingKind = null
             }
+        )
+    }
+
+    // Record Form Dialog (Edit existing draft in place)
+    editingDraft?.let { existing ->
+        RecordFormDialog(
+            kind = existing.kind,
+            initialDraft = existing,
+            onDismiss = { editingDraft = null },
+            onSave = { updated ->
+                onUpdateDraft(updated)
+                editingDraft = null
+            }
+        )
+    }
+
+    qrPayloadDialog?.let { (title, payload) ->
+        QrCodeDialog(
+            title = title,
+            payload = payload,
+            onDismiss = { qrPayloadDialog = null }
         )
     }
 
@@ -825,35 +896,129 @@ private fun WriterOptionRow(
 @Composable
 private fun RecordFormDialog(
     kind: RecordKind,
+    initialDraft: RecordDraft? = null,
     onDismiss: () -> Unit,
     onSave: (RecordDraft) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var f1 by remember { mutableStateOf("") }
-    var f2 by remember { mutableStateOf(if (kind == RecordKind.FILAMENT_3D) "#00D1B2" else "") }
-    var f3 by remember { mutableStateOf(if (kind == RecordKind.FILAMENT_3D) "210" else "") }
-    var f4 by remember { mutableStateOf(if (kind == RecordKind.FILAMENT_3D) "60" else "") }
-    var option by remember {
+    var f1 by remember(initialDraft?.id) {
+        mutableStateOf(
+            if (kind == RecordKind.ENCRYPTED_NOTE && initialDraft != null && TagVaultCrypto.isEncryptedPayload(initialDraft.primaryValue)) ""
+            else initialDraft?.primaryValue.orEmpty()
+        )
+    }
+    var f2 by remember(initialDraft?.id) {
+        mutableStateOf(
+            initialDraft?.secondaryValue
+                ?: if (kind == RecordKind.FILAMENT_3D) "#00D1B2" else ""
+        )
+    }
+    var f3 by remember(initialDraft?.id) {
+        mutableStateOf(
+            initialDraft?.tertiaryValue
+                ?: if (kind == RecordKind.FILAMENT_3D) "210" else ""
+        )
+    }
+    var f4 by remember(initialDraft?.id) {
+        mutableStateOf(
+            initialDraft?.quaternaryValue
+                ?: if (kind == RecordKind.FILAMENT_3D) "60" else ""
+        )
+    }
+    var option by remember(initialDraft?.id) {
         mutableStateOf(
             when (kind) {
-                RecordKind.URL -> "https://"
-                RecordKind.LINK_IN_BIO -> "Linktree"
-                RecordKind.SEARCH -> "Google"
-                RecordKind.WIFI -> "WPA2"
-                RecordKind.SOCIAL -> "GitHub"
-                RecordKind.VIDEO -> "YouTube"
-                RecordKind.DESTINATION -> "Google Maps"
-                RecordKind.CUSTOM_LOCATION -> "16"
-                RecordKind.EMERGENCY_ICE -> "O+"
-                RecordKind.CRYPTO_PIX -> "PIX"
-                RecordKind.FILAMENT_3D -> "PLA"
+                RecordKind.TEXT -> initialDraft?.extraFields?.get("lang") ?: "pt"
+                RecordKind.URL -> initialDraft?.extraFields?.get("scheme") ?: "https://"
+                RecordKind.LINK_IN_BIO -> initialDraft?.extraFields?.get("platform") ?: "Linktree"
+                RecordKind.SEARCH -> initialDraft?.extraFields?.get("engine") ?: "Google"
+                RecordKind.WIFI -> initialDraft?.extraFields?.get("auth") ?: "WPA2"
+                RecordKind.SOCIAL -> initialDraft?.extraFields?.get("network") ?: "GitHub"
+                RecordKind.VIDEO -> initialDraft?.extraFields?.get("platform") ?: "YouTube"
+                RecordKind.DESTINATION -> initialDraft?.extraFields?.get("navApp") ?: "Google Maps"
+                RecordKind.CUSTOM_LOCATION -> initialDraft?.extraFields?.get("zoom") ?: "16"
+                RecordKind.EMERGENCY_ICE -> initialDraft?.extraFields?.get("bloodType") ?: "O+"
+                RecordKind.CRYPTO_PIX -> initialDraft?.extraFields?.get("coin") ?: "PIX"
+                RecordKind.FILAMENT_3D -> initialDraft?.extraFields?.get("material") ?: "PLA"
                 else -> "pt"
             }
         )
     }
-    var option2 by remember { mutableStateOf(if (kind == RecordKind.FILAMENT_3D) "1.75" else "1000") }
+    var option2 by remember(initialDraft?.id) {
+        mutableStateOf(
+            initialDraft?.extraFields?.get("diameter")
+                ?: if (kind == RecordKind.FILAMENT_3D) "1.75" else "1000"
+        )
+    }
+
+    // Encrypted note password & error state
+    var vaultPassword by remember { mutableStateOf("") }
+    var vaultError by remember { mutableStateOf<String?>(null) }
+
+    // Installed Apps, Paired Bluetooth, Current Wi-Fi pickers
+    var showAppPicker by remember { mutableStateOf(false) }
+    var showBtPicker by remember { mutableStateOf(false) }
+    var pairedBtDevices by remember { mutableStateOf<List<PairedBluetoothItem>>(emptyList()) }
+    var pickerHintMsg by remember { mutableStateOf<String?>(null) }
+    var pickerErrorMsg by remember { mutableStateOf<String?>(null) }
+
+    val btConnectPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            pairedBtDevices = DevicePickersHelper.loadPairedBluetoothDevices(context)
+            showBtPicker = true
+        } else {
+            pickerErrorMsg = "Permissão Bluetooth necessária para listar dispositivos pareados."
+        }
+    }
+
+    fun openBluetoothPicker() {
+        pickerErrorMsg = null
+        if (DevicePickersHelper.hasBluetoothConnectPermission(context)) {
+            pairedBtDevices = DevicePickersHelper.loadPairedBluetoothDevices(context)
+            showBtPicker = true
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            btConnectPermLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+        }
+    }
+
+    fun fetchCurrentWifiSsid() {
+        pickerErrorMsg = null
+        pickerHintMsg = null
+        when (val res = DevicePickersHelper.getCurrentWifiSsid(context)) {
+            is WifiSsidResult.Found -> {
+                f1 = res.ssid
+                pickerHintMsg = "Wi-Fi atual detectado: ${res.ssid}"
+            }
+            WifiSsidResult.PermissionRequired -> {
+                pickerErrorMsg = "Conceda permissão de localização para detectar o nome do Wi-Fi."
+            }
+            is WifiSsidResult.Unavailable -> {
+                pickerErrorMsg = res.reason
+            }
+        }
+    }
+
+    val wifiLocationPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        if (grants.values.any { it }) {
+            fetchCurrentWifiSsid()
+        } else {
+            pickerErrorMsg = "Permissão de localização negada — digite o SSID manualmente."
+        }
+    }
+
+    fun requestCurrentWifi() {
+        if (DeviceLocationHelper.hasLocationPermission(context)) {
+            fetchCurrentWifiSsid()
+        } else {
+            wifiLocationPermLauncher.launch(DeviceLocationHelper.requiredPermissions)
+        }
+    }
 
     val supportsGps = remember(kind) {
         kind == RecordKind.LOCATION ||
@@ -1024,7 +1189,6 @@ private fun RecordFormDialog(
             runCatching { fullContactPickerLauncher.launch(ContactPickerHelper.buildFullContactPickIntent()) }
                 .onFailure { contactPickError = "Nenhum app de Contatos encontrado no aparelho." }
         } else {
-            // Privacy-friendly fallback: system phone picker works without READ_CONTACTS
             runCatching { phonePickerLauncher.launch(ContactPickerHelper.buildPhonePickIntent()) }
                 .onFailure { contactPickError = "Nenhum app de Contatos encontrado no aparelho." }
         }
@@ -1059,9 +1223,20 @@ private fun RecordFormDialog(
         else -> null
     }
 
+    val supportsQuickPaste = remember(kind) {
+        kind == RecordKind.CRYPTO_PIX ||
+            kind == RecordKind.URL ||
+            kind == RecordKind.CUSTOM_URI ||
+            kind == RecordKind.LINK_IN_BIO ||
+            kind == RecordKind.VIDEO ||
+            kind == RecordKind.FILE_LINK ||
+            kind == RecordKind.TEXT ||
+            kind == RecordKind.SMART_POSTER
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { SingleLineText(kind.titlePt) },
+        title = { SingleLineText(if (initialDraft != null) "Editar • ${kind.titlePt}" else kind.titlePt) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -1095,6 +1270,27 @@ private fun RecordFormDialog(
                         errorMessage = contactPickError,
                         onPickContact = { launchContactPicker() }
                     )
+                }
+
+                if (supportsQuickPaste) {
+                    OutlinedButton(
+                        onClick = {
+                            val clip = DevicePickersHelper.readClipboardText(context)
+                            if (clip != null) {
+                                f1 = clip
+                                pickerHintMsg = "Conteúdo colado da área de transferência."
+                                pickerErrorMsg = null
+                            } else {
+                                pickerErrorMsg = "Área de transferência vazia."
+                            }
+                        },
+                        contentPadding = CompactButtonPadding,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.ContentPaste, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                        SingleLineText("Colar da Área de Transferência")
+                    }
                 }
 
                 when (kind) {
@@ -1217,6 +1413,15 @@ private fun RecordFormDialog(
                         )
                     }
                     RecordKind.WIFI -> {
+                        OutlinedButton(
+                            onClick = { requestCurrentWifi() },
+                            contentPadding = CompactButtonPadding,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.Wifi, null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(8.dp))
+                            SingleLineText("Usar Wi-Fi Atual")
+                        }
                         OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Nome da Rede (SSID)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("WPA2", "WPA", "OPEN").forEach { auth ->
@@ -1228,6 +1433,15 @@ private fun RecordFormDialog(
                         }
                     }
                     RecordKind.BLUETOOTH -> {
+                        OutlinedButton(
+                            onClick = { openBluetoothPicker() },
+                            contentPadding = CompactButtonPadding,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.Bluetooth, null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(8.dp))
+                            SingleLineText("Escolher Pareado")
+                        }
                         OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Endereço MAC") }, placeholder = { SingleLineText("AA:BB:CC:DD:EE:FF") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(f2, { f2 = it }, label = { SingleLineText("Nome (opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
@@ -1297,6 +1511,15 @@ private fun RecordFormDialog(
                         OutlinedTextField(f2, { f2 = it }, label = { SingleLineText("Longitude") }, placeholder = { SingleLineText("-46.655881") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
                     RecordKind.APP_AAR -> {
+                        OutlinedButton(
+                            onClick = { showAppPicker = true },
+                            contentPadding = CompactButtonPadding,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.Apps, null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(8.dp))
+                            SingleLineText("Escolher App Instalado")
+                        }
                         OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Package Name") }, placeholder = { SingleLineText("com.whatsapp") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
                     RecordKind.SMART_POSTER -> {
@@ -1340,6 +1563,40 @@ private fun RecordFormDialog(
                             }
                         }
                     }
+                    RecordKind.ENCRYPTED_NOTE -> {
+                        Text(
+                            "Criptografia AES-256-GCM com PBKDF2: funciona em qualquer tag NFC comum. Só quem tiver a senha consegue ler.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedTextField(
+                            value = f2,
+                            onValueChange = { f2 = it },
+                            label = { SingleLineText("Rótulo público (opcional)") },
+                            placeholder = { SingleLineText("Ex: Senha Cofre, Seed Backup") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = f1,
+                            onValueChange = { f1 = it; vaultError = null },
+                            label = { SingleLineText("Texto secreto") },
+                            placeholder = { SingleLineText("Digite o conteúdo confidencial...") },
+                            minLines = 3,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = vaultPassword,
+                            onValueChange = { vaultPassword = it; vaultError = null },
+                            label = { SingleLineText("Senha (mín. 4 caracteres)") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (vaultError != null) {
+                            Text(vaultError!!, style = MaterialTheme.typography.bodySmall, color = PulseCoral)
+                        }
+                    }
                     RecordKind.CUSTOM_MIME -> {
                         OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Tipo MIME") }, placeholder = { SingleLineText("application/json") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(f2, { f2 = it }, label = { SingleLineText("Conteúdo / Payload") }, minLines = 3, modifier = Modifier.fillMaxWidth())
@@ -1353,11 +1610,34 @@ private fun RecordFormDialog(
                         OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Valor") }, modifier = Modifier.fillMaxWidth())
                     }
                 }
+
+                if (pickerHintMsg != null) {
+                    SingleLineText(pickerHintMsg!!, style = MaterialTheme.typography.labelSmall, color = PulseEmerald)
+                }
+                if (pickerErrorMsg != null) {
+                    Text(pickerErrorMsg!!, style = MaterialTheme.typography.bodySmall, color = PulseCoral)
+                }
             }
         },
         confirmButton = {
             Button(
                 onClick = {
+                    val finalPrimary = if (kind == RecordKind.ENCRYPTED_NOTE) {
+                        if (f1.isBlank() && initialDraft != null && TagVaultCrypto.isEncryptedPayload(initialDraft.primaryValue)) {
+                            initialDraft.primaryValue
+                        } else if (f1.isBlank() || vaultPassword.length < 4) {
+                            vaultError = "Informe o texto secreto e uma senha de pelo menos 4 caracteres."
+                            return@Button
+                        } else {
+                            runCatching { TagVaultCrypto.encrypt(f1, vaultPassword) }.getOrElse { err ->
+                                vaultError = err.message ?: "Erro ao criptografar."
+                                return@Button
+                            }
+                        }
+                    } else {
+                        f1
+                    }
+
                     val extras = when (kind) {
                         RecordKind.TEXT -> mapOf("lang" to option)
                         RecordKind.URL -> mapOf("scheme" to option)
@@ -1373,21 +1653,45 @@ private fun RecordFormDialog(
                         RecordKind.FILAMENT_3D -> mapOf("material" to option, "diameter" to option2, "weightGrams" to "1000")
                         else -> emptyMap()
                     }
-                    onSave(
-                        RecordDraft(
-                            kind = kind,
-                            primaryValue = f1,
-                            secondaryValue = f2,
-                            tertiaryValue = f3,
-                            quaternaryValue = f4,
-                            extraFields = extras
-                        )
+                    val draft = RecordDraft(
+                        id = initialDraft?.id ?: java.util.UUID.randomUUID().toString(),
+                        kind = kind,
+                        primaryValue = finalPrimary,
+                        secondaryValue = f2,
+                        tertiaryValue = f3,
+                        quaternaryValue = f4,
+                        extraFields = extras
                     )
+                    onSave(draft)
                 }
-            ) { SingleLineText("Adicionar") }
+            ) { SingleLineText(if (initialDraft != null) "Salvar" else "Adicionar") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { SingleLineText("Cancelar") } }
     )
+
+    if (showAppPicker) {
+        InstalledAppPickerDialog(
+            onDismiss = { showAppPicker = false },
+            onSelect = { app ->
+                f1 = app.packageName
+                pickerHintMsg = "App selecionado: ${app.label}"
+                showAppPicker = false
+            }
+        )
+    }
+
+    if (showBtPicker) {
+        PairedBluetoothPickerDialog(
+            devices = pairedBtDevices,
+            onDismiss = { showBtPicker = false },
+            onSelect = { dev ->
+                f1 = dev.macAddress
+                f2 = dev.name
+                pickerHintMsg = "Bluetooth: ${dev.name}"
+                showBtPicker = false
+            }
+        )
+    }
 }
 
 @Composable

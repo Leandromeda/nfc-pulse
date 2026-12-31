@@ -13,16 +13,22 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FileCopy
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
@@ -30,6 +36,7 @@ import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -37,6 +44,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -54,10 +62,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.leandromeda.nfcpulse.data.local.TagHistoryEntity
+import io.github.leandromeda.nfcpulse.data.nfc.TagDiffReport
+import io.github.leandromeda.nfcpulse.data.nfc.TagFieldDiff
 import io.github.leandromeda.nfcpulse.domain.model.ApduExchange
 import io.github.leandromeda.nfcpulse.domain.model.NfcOperationMode
+import io.github.leandromeda.nfcpulse.domain.model.NxpOriginalityReport
 import io.github.leandromeda.nfcpulse.domain.model.RawMemoryBlock
+import io.github.leandromeda.nfcpulse.domain.model.ScannedTagInfo
 import io.github.leandromeda.nfcpulse.ui.components.CompactButtonPadding
 import io.github.leandromeda.nfcpulse.ui.components.NfcApduStreamAnimation
 import io.github.leandromeda.nfcpulse.ui.components.NfcBenchmarkAnimation
@@ -72,6 +87,13 @@ import io.github.leandromeda.nfcpulse.ui.theme.PulseEmerald
 fun ToolsScreen(
     rawMemoryBlocks: List<RawMemoryBlock>,
     apduHistory: List<ApduExchange>,
+    nxpOriginalityReport: NxpOriginalityReport? = null,
+    compareTagA: ScannedTagInfo? = null,
+    compareTagB: ScannedTagInfo? = null,
+    compareDiffReport: TagDiffReport? = null,
+    historyItems: List<TagHistoryEntity> = emptyList(),
+    onPickCompareTagAFromHistory: (TagHistoryEntity) -> Unit = {},
+    onClearComparison: () -> Unit = {},
     onStartOperation: (NfcOperationMode) -> Unit
 ) {
     var showLockWarning by remember { mutableStateOf(false) }
@@ -80,6 +102,8 @@ fun ToolsScreen(
     var showRemovePasswordDialog by remember { mutableStateOf(false) }
     var showHexDialog by remember { mutableStateOf(false) }
     var showApduDialog by remember { mutableStateOf(false) }
+    var showHistoryPickerForDiff by remember { mutableStateOf(false) }
+    var showFullEccSig by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -284,6 +308,264 @@ fun ToolsScreen(
                         Icon(Icons.Rounded.Speed, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         SingleLineText("Iniciar Benchmark RF")
+                    }
+                }
+            }
+        }
+
+        // NXP Originality Signature (ECC 32B) & Hardware Scan Counter
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = PulseEmerald.copy(alpha = 0.14f),
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(Icons.Rounded.VerifiedUser, null, tint = PulseEmerald, modifier = Modifier.padding(8.dp))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            SingleLineText("Originalidade NXP & Contador", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Verifica assinatura ECC de fábrica (READ_SIG), GET_VERSION e contador de leituras (NTAG21x / Ultralight EV1).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = { onStartOperation(NfcOperationMode.VerifyNxpOriginality) },
+                        contentPadding = CompactButtonPadding,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.VerifiedUser, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        SingleLineText("Verificar Chip NXP")
+                    }
+
+                    if (nxpOriginalityReport != null) {
+                        val accent = if (nxpOriginalityReport.isLikelyOriginalNxp) PulseEmerald else PulseAmber
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = accent.copy(alpha = 0.12f),
+                            border = BorderStroke(1.dp, accent.copy(alpha = 0.4f))
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        if (nxpOriginalityReport.isLikelyOriginalNxp) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+                                        contentDescription = null,
+                                        tint = accent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    SingleLineText(
+                                        if (nxpOriginalityReport.isLikelyOriginalNxp) "Chip NXP Original Detectado" else "Atenção / Não Verificado",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = accent
+                                    )
+                                }
+                                if (nxpOriginalityReport.verdictSummary.isNotBlank()) {
+                                    Text(
+                                        nxpOriginalityReport.verdictSummary,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = accent.copy(alpha = 0.2f))
+                                NxpDetailLine("UID", nxpOriginalityReport.uidColonHex)
+                                NxpDetailLine("Fabricante", nxpOriginalityReport.vendorName)
+                                NxpDetailLine("Modelo", nxpOriginalityReport.detectedModel)
+                                NxpDetailLine("Contador NFC", nxpOriginalityReport.counterNote)
+                                if (nxpOriginalityReport.versionHex.isNotBlank()) {
+                                    NxpDetailLine("GET_VERSION", nxpOriginalityReport.versionHex, mono = true)
+                                }
+                                if (nxpOriginalityReport.signatureHex.isNotBlank()) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        SingleLineText("Assinatura ECC (32B)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        TextButton(
+                                            onClick = { showFullEccSig = !showFullEccSig },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                        ) {
+                                            SingleLineText(if (showFullEccSig) "Ocultar" else "Ver Hex")
+                                        }
+                                    }
+                                    if (showFullEccSig) {
+                                        Text(
+                                            nxpOriginalityReport.signatureHex,
+                                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Visual Tag Comparator (Diff)
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.CompareArrows, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(8.dp))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            SingleLineText("Comparar Tags (Diff)", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Compare duas tags lado a lado (metadados, registros NDEF e páginas de memória) para validar clones.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        DiffSlotPill(
+                            label = "Tag A",
+                            tag = compareTagA,
+                            modifier = Modifier.weight(1f)
+                        )
+                        DiffSlotPill(
+                            label = "Tag B",
+                            tag = compareTagB,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { onStartOperation(NfcOperationMode.CompareCaptureA) },
+                            contentPadding = CompactButtonPadding,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            SingleLineText("Ler Tag A")
+                        }
+                        OutlinedButton(
+                            onClick = { showHistoryPickerForDiff = true },
+                            enabled = historyItems.isNotEmpty(),
+                            contentPadding = CompactButtonPadding,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.History, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            SingleLineText("Histórico")
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { onStartOperation(NfcOperationMode.CompareCaptureB) },
+                            contentPadding = CompactButtonPadding,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            SingleLineText("Ler Tag B")
+                        }
+                        if (compareTagA != null || compareTagB != null) {
+                            OutlinedButton(
+                                onClick = onClearComparison,
+                                contentPadding = CompactButtonPadding,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Rounded.Close, null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                SingleLineText("Limpar")
+                            }
+                        }
+                    }
+
+                    if (compareDiffReport != null) {
+                        val badgeColor = if (compareDiffReport.isNdefIdentical) PulseEmerald else PulseAmber
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.35f))
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    SingleLineText(
+                                        if (compareDiffReport.isNdefIdentical) "NDEF Idêntico" else "NDEF Diferente",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = badgeColor
+                                    )
+                                    SingleLineText(
+                                        "${compareDiffReport.differenceCount} diferença(s)",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+
+                                HorizontalDivider()
+                                SingleLineText("Metadados do Chip", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                compareDiffReport.metadataDiffs.forEach { diff ->
+                                    DiffFieldRow(diff)
+                                }
+
+                                if (compareDiffReport.recordDiffs.isNotEmpty()) {
+                                    HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+                                    SingleLineText("Registros NDEF", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                    compareDiffReport.recordDiffs.forEach { diff ->
+                                        DiffFieldRow(diff)
+                                    }
+                                }
+
+                                if (compareDiffReport.totalComparedMemoryPages > 0) {
+                                    HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+                                    val memColor = if (compareDiffReport.changedMemoryPages == 0) PulseEmerald else PulseCoral
+                                    SingleLineText(
+                                        "Memória bruta: ${compareDiffReport.changedMemoryPages}/${compareDiffReport.totalComparedMemoryPages} páginas diferem",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = memColor
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -498,6 +780,177 @@ fun ToolsScreen(
             },
             dismissButton = { TextButton(onClick = { showApduDialog = false }) { SingleLineText("Cancelar") } }
         )
+    }
+
+    // Pick Tag A from History Dialog
+    if (showHistoryPickerForDiff) {
+        AlertDialog(
+            onDismissRequest = { showHistoryPickerForDiff = false },
+            title = { SingleLineText("Escolher Tag A do Histórico") },
+            text = {
+                if (historyItems.isEmpty()) {
+                    Text("Nenhuma tag salva no histórico ainda.", style = MaterialTheme.typography.bodySmall)
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(historyItems.take(25), key = { it.id }) { item ->
+                            Surface(
+                                onClick = {
+                                    onPickCompareTagAFromHistory(item)
+                                    showHistoryPickerForDiff = false
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
+                                    SingleLineText(
+                                        item.chipModel.ifBlank { "Tag NFC" },
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                    Text(
+                                        "UID: ${item.uidHex}",
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (item.summary.isNotBlank()) {
+                                        Text(
+                                            item.summary,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showHistoryPickerForDiff = false }) { SingleLineText("Fechar") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun NxpDetailLine(
+    label: String,
+    value: String,
+    mono: Boolean = false
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(
+            "$label:",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(end = 8.dp)
+        )
+        Text(
+            value,
+            style = if (mono) {
+                MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+            } else {
+                MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium)
+            },
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+    }
+}
+
+@Composable
+private fun DiffSlotPill(
+    label: String,
+    tag: ScannedTagInfo?,
+    modifier: Modifier = Modifier
+) {
+    val active = tag != null
+    val borderColor = if (active) PulseEmerald.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, borderColor)
+    ) {
+        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            SingleLineText(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (active) PulseEmerald else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            SingleLineText(
+                tag?.uidColonHex ?: "Aguardando...",
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontFamily = if (active) FontFamily.Monospace else FontFamily.Default
+                ),
+                color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (tag != null) {
+                SingleLineText(
+                    tag.chipModel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiffFieldRow(diff: TagFieldDiff) {
+    val color = if (diff.isEqual) PulseEmerald else PulseCoral
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = color.copy(alpha = 0.08f)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SingleLineText(diff.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+                SingleLineText(
+                    if (diff.isEqual) "Igual" else "Diferente",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = color
+                )
+            }
+            if (diff.isEqual) {
+                Text(
+                    diff.valueA,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            } else {
+                Text(
+                    "A: ${diff.valueA}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    "B: ${diff.valueB}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PulseCoral,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 

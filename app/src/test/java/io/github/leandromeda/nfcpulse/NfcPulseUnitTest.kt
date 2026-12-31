@@ -211,4 +211,172 @@ class NfcPulseUnitTest {
         // Brazilian DDD 55 (RS) must still get DDI 55 prepended
         assertEquals("5555999998888", helper.normalizePhoneNumber("(55) 99999-8888", forWhatsApp = true))
     }
+
+    @Test
+    fun tagVaultCrypto_encryptsAndDecryptsAndRejectsWrongPassword() {
+        val secret = "Chave de backup cofre residencial #2026"
+        val encrypted = io.github.leandromeda.nfcpulse.data.security.TagVaultCrypto.encrypt(secret, "SenhaForte!9")
+        assertTrue(io.github.leandromeda.nfcpulse.data.security.TagVaultCrypto.isEncryptedPayload(encrypted))
+        assertTrue(!encrypted.contains(secret))
+
+        val decrypted = io.github.leandromeda.nfcpulse.data.security.TagVaultCrypto.decrypt(encrypted, "SenhaForte!9")
+        assertTrue(decrypted.isSuccess)
+        assertEquals(secret, decrypted.getOrNull())
+
+        val wrong = io.github.leandromeda.nfcpulse.data.security.TagVaultCrypto.decrypt(encrypted, "SenhaErrada")
+        assertTrue(wrong.isFailure)
+    }
+
+    @Test
+    fun automationConditions_evaluateTimeWeekdaysBatteryChargingAndWifi() {
+        val engine = io.github.leandromeda.nfcpulse.data.nfc.AutomationEngine
+        val nightWindow = io.github.leandromeda.nfcpulse.domain.model.AutomationCondition(
+            type = io.github.leandromeda.nfcpulse.domain.model.AutomationConditionType.TIME_WINDOW,
+            value = "22:00-07:00"
+        )
+        assertTrue(engine.evaluateCondition(nightWindow, 23 * 60 + 30, java.util.Calendar.MONDAY, 80, false, null))
+        assertTrue(engine.evaluateCondition(nightWindow, 6 * 60 + 15, java.util.Calendar.MONDAY, 80, false, null))
+        assertTrue(!engine.evaluateCondition(nightWindow, 14 * 60, java.util.Calendar.MONDAY, 80, false, null))
+
+        val dayWindow = io.github.leandromeda.nfcpulse.domain.model.AutomationCondition(
+            type = io.github.leandromeda.nfcpulse.domain.model.AutomationConditionType.TIME_WINDOW,
+            value = "09:00-18:00"
+        )
+        assertTrue(engine.evaluateCondition(dayWindow, 12 * 60, java.util.Calendar.WEDNESDAY, 80, false, null))
+        assertTrue(!engine.evaluateCondition(dayWindow, 20 * 60, java.util.Calendar.WEDNESDAY, 80, false, null))
+
+        val weekdays = io.github.leandromeda.nfcpulse.domain.model.AutomationCondition(
+            type = io.github.leandromeda.nfcpulse.domain.model.AutomationConditionType.WEEKDAYS,
+            value = "SEG,TER,QUA,QUI,SEX"
+        )
+        assertTrue(engine.evaluateCondition(weekdays, 600, java.util.Calendar.FRIDAY, 80, false, null))
+        assertTrue(!engine.evaluateCondition(weekdays, 600, java.util.Calendar.SUNDAY, 80, false, null))
+
+        val lowBat = io.github.leandromeda.nfcpulse.domain.model.AutomationCondition(
+            type = io.github.leandromeda.nfcpulse.domain.model.AutomationConditionType.BATTERY_BELOW,
+            value = "30"
+        )
+        assertTrue(engine.evaluateCondition(lowBat, 600, java.util.Calendar.MONDAY, 25, false, null))
+        assertTrue(!engine.evaluateCondition(lowBat, 600, java.util.Calendar.MONDAY, 55, false, null))
+
+        val charging = io.github.leandromeda.nfcpulse.domain.model.AutomationCondition(
+            type = io.github.leandromeda.nfcpulse.domain.model.AutomationConditionType.CHARGING_ONLY
+        )
+        assertTrue(engine.evaluateCondition(charging, 600, java.util.Calendar.MONDAY, 50, true, null))
+        assertTrue(!engine.evaluateCondition(charging, 600, java.util.Calendar.MONDAY, 50, false, null))
+
+        val wifi = io.github.leandromeda.nfcpulse.domain.model.AutomationCondition(
+            type = io.github.leandromeda.nfcpulse.domain.model.AutomationConditionType.WIFI_SSID,
+            value = "Casa5G"
+        )
+        assertTrue(engine.evaluateCondition(wifi, 600, java.util.Calendar.MONDAY, 50, false, "casa5g"))
+        assertTrue(!engine.evaluateCondition(wifi, 600, java.util.Calendar.MONDAY, 50, false, "Trabalho"))
+    }
+
+    @Test
+    fun qrCodeHelper_formatsStandardPayloadsFromDrafts() {
+        val qr = io.github.leandromeda.nfcpulse.data.qr.QrCodeHelper
+        val wifi = RecordDraft(kind = RecordKind.WIFI, primaryValue = "Casa;5G", secondaryValue = "1234", extraFields = mapOf("auth" to "WPA2"))
+        assertEquals("WIFI:T:WPA;S:Casa\\;5G;P:1234;;", qr.buildPayloadFromDraft(wifi))
+
+        val sms = RecordDraft(kind = RecordKind.SMS, primaryValue = "+5511999998888", secondaryValue = "Cheguei")
+        assertEquals("SMSTO:+5511999998888:Cheguei", qr.buildPayloadFromDraft(sms))
+
+        val url = RecordDraft(kind = RecordKind.URL, primaryValue = "github.com/Leandromeda")
+        assertEquals("https://github.com/Leandromeda", qr.buildPayloadFromDraft(url))
+
+        val dest = RecordDraft(kind = RecordKind.DESTINATION, primaryValue = "Av Paulista", extraFields = mapOf("navApp" to "Waze"))
+        assertTrue(qr.buildPayloadFromDraft(dest).startsWith("https://waze.com/ul?q="))
+
+        val vcard = RecordDraft(kind = RecordKind.CONTACT, primaryValue = "Leandro", secondaryValue = "+5511999998888", tertiaryValue = "a@b.com")
+        val vcardPayload = qr.buildPayloadFromDraft(vcard)
+        assertTrue(vcardPayload.contains("BEGIN:VCARD"))
+        assertTrue(vcardPayload.contains("FN:Leandro"))
+        assertTrue(vcardPayload.contains("TEL:+5511999998888"))
+    }
+
+    @Test
+    fun tagDiffHelper_detectsIdenticalAndChangedTags() {
+        val baseRec = io.github.leandromeda.nfcpulse.domain.model.ParsedNdefRecord(
+            index = 0,
+            kind = RecordKind.URL,
+            title = "URL",
+            content = "https://github.com/Leandromeda",
+            tnfName = "Well-Known",
+            typeString = "U",
+            payloadSize = 30,
+            payloadHex = "046769746875622E636F6D"
+        )
+        val memA = listOf(
+            io.github.leandromeda.nfcpulse.domain.model.RawMemoryBlock("Page 04", 4, "01 02 03 04", "...."),
+            io.github.leandromeda.nfcpulse.domain.model.RawMemoryBlock("Page 05", 5, "AA BB CC DD", "....")
+        )
+        val memB = listOf(
+            io.github.leandromeda.nfcpulse.domain.model.RawMemoryBlock("Page 04", 4, "01 02 03 04", "...."),
+            io.github.leandromeda.nfcpulse.domain.model.RawMemoryBlock("Page 05", 5, "FF EE DD CC", "....")
+        )
+        val tagA = io.github.leandromeda.nfcpulse.domain.model.ScannedTagInfo(
+            uidHex = "04112233445566",
+            uidColonHex = "04:11:22:33:44:55:66",
+            uidDecimal = "1144201745",
+            uidReversedHex = "66:55:44:33:22:11:04",
+            manufacturer = "NXP Semiconductors",
+            chipModel = "NTAG215",
+            technologies = listOf("NfcA", "Ndef"),
+            records = listOf(baseRec),
+            rawMemory = memA
+        )
+        val tagB = tagA.copy(
+            uidHex = "04998877665544",
+            uidColonHex = "04:99:88:77:66:55:44",
+            rawMemory = memB
+        )
+        val diff = io.github.leandromeda.nfcpulse.data.nfc.TagDiffHelper.computeDiff(tagA, tagB)
+        assertTrue(diff.isNdefIdentical)
+        assertEquals(1, diff.changedMemoryPages)
+        assertEquals(2, diff.totalComparedMemoryPages)
+        assertTrue(diff.metadataDiffs.first { it.label == "UID" }.isEqual.not())
+        assertTrue(diff.metadataDiffs.first { it.label == "Modelo do Chip" }.isEqual)
+    }
+
+    @Test
+    fun nxpOriginalityParser_verifiesAuthenticNtag215AndFlagsClone() {
+        val engine = io.github.leandromeda.nfcpulse.data.nfc.NfcRawMemoryEngine
+        val nxpUid = HexUtils.hexToBytes("04A1B2C3D4E5F6")
+        val versionNtag215 = byteArrayOf(0x00, 0x04, 0x04, 0x02, 0x01, 0x00, 0x11, 0x03)
+        val eccSig = ByteArray(32) { (it + 1).toByte() }
+        val counter = byteArrayOf(0x2A, 0x01, 0x00) // 0x00012A = 298
+
+        val authentic = engine.parseNxpOriginalityReport(
+            uidBytes = nxpUid,
+            uidColonHex = "04:A1:B2:C3:D4:E5:F6",
+            versionBytes = versionNtag215,
+            signatureBytes = eccSig,
+            counterBytes = counter
+        )
+        assertTrue(authentic.isLikelyOriginalNxp)
+        assertTrue(authentic.hasValidEccSignature)
+        assertEquals("NTAG215 (504 B)", authentic.detectedModel)
+        assertEquals(298, authentic.scanCounter)
+
+        val clone = engine.parseNxpOriginalityReport(
+            uidBytes = nxpUid,
+            uidColonHex = "04:A1:B2:C3:D4:E5:F6",
+            versionBytes = versionNtag215,
+            signatureBytes = ByteArray(32), // all zeros = no ECC signature
+            counterBytes = null
+        )
+        assertTrue(!clone.isLikelyOriginalNxp)
+        assertTrue(!clone.hasValidEccSignature)
+        assertEquals(null, clone.scanCounter)
+    }
+
+    @Test
+    fun devicePickersHelper_cleansWifiSsidSafely() {
+        val helper = io.github.leandromeda.nfcpulse.data.pickers.DevicePickersHelper
+        assertEquals("MinhaRede5G", helper.cleanWifiSsid("\"MinhaRede5G\""))
+        assertEquals("LabNFC", helper.cleanWifiSsid("  LabNFC  "))
+        assertEquals(null, helper.cleanWifiSsid("\"<unknown ssid>\""))
+        assertEquals(null, helper.cleanWifiSsid("   "))
+    }
 }

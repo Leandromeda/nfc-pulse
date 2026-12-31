@@ -178,6 +178,15 @@ class MainActivity : ComponentActivity() {
     private fun handleNfcIntent(intent: Intent?) {
         if (intent == null) return
         val action = intent.action
+        if (action == io.github.leandromeda.nfcpulse.data.nfc.AutomationShortcutHelper.ACTION_RUN_AUTOMATION) {
+            val ruleId = intent.getStringExtra(
+                io.github.leandromeda.nfcpulse.data.nfc.AutomationShortcutHelper.EXTRA_RULE_ID
+            )
+            if (!ruleId.isNullOrBlank()) {
+                viewModel.runAutomationById(ruleId)
+            }
+            return
+        }
         if (action == NfcAdapter.ACTION_TAG_DISCOVERED ||
             action == NfcAdapter.ACTION_TECH_DISCOVERED ||
             action == NfcAdapter.ACTION_NDEF_DISCOVERED
@@ -241,6 +250,10 @@ private fun NfcPulseMainScaffold(
     val templates by viewModel.savedTemplates.collectAsState()
     val rawMemory by viewModel.rawMemoryBlocks.collectAsState()
     val apduHistory by viewModel.apduHistory.collectAsState()
+    val nxpOriginality by viewModel.nxpOriginalityReport.collectAsState()
+    val compareTagA by viewModel.compareTagA.collectAsState()
+    val compareTagB by viewModel.compareTagB.collectAsState()
+    val compareDiff by viewModel.compareDiffReport.collectAsState()
     val hceEnabled by viewModel.hceEnabled.collectAsState()
     val hceProfiles by viewModel.hceProfiles.collectAsState()
     val hceActive by viewModel.hceActiveProfile.collectAsState()
@@ -390,6 +403,7 @@ private fun NfcPulseMainScaffold(
                         savedTemplates = templates,
                         isEmulatingWriterDrafts = hceEnabled && hceActive?.id == "writer_live_emulation",
                         onAddDraft = { viewModel.addDraft(it) },
+                        onUpdateDraft = { viewModel.updateDraft(it) },
                         onRemoveDraft = { viewModel.removeDraft(it) },
                         onMoveDraft = { i, d -> viewModel.moveDraft(i, d) },
                         onClearDrafts = { viewModel.clearDrafts() },
@@ -442,6 +456,13 @@ private fun NfcPulseMainScaffold(
                                 0 -> ToolsScreen(
                                     rawMemoryBlocks = rawMemory,
                                     apduHistory = apduHistory,
+                                    nxpOriginalityReport = nxpOriginality,
+                                    compareTagA = compareTagA,
+                                    compareTagB = compareTagB,
+                                    compareDiffReport = compareDiff,
+                                    historyItems = history,
+                                    onPickCompareTagAFromHistory = { viewModel.selectCompareTagAFromHistory(it) },
+                                    onClearComparison = { viewModel.clearComparison() },
                                     onStartOperation = { viewModel.setOperationMode(it) }
                                 )
                                 1 -> EmulateAutomateScreen(
@@ -463,6 +484,7 @@ private fun NfcPulseMainScaffold(
                                     },
                                     onWriteAutomationToTag = { rule -> viewModel.writeAutomationRuleToTag(rule) },
                                     onTestRunAutomation = { rule -> viewModel.testRunAutomation(rule) },
+                                    onPinAutomationShortcut = { rule -> viewModel.pinAutomationShortcut(rule) },
                                     onCreateSampleAutomation = {
                                         viewModel.saveAutomationRule(viewModel.createSampleAutomation())
                                     }
