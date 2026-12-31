@@ -56,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.leandromeda.nfcpulse.BuildConfig
 import io.github.leandromeda.nfcpulse.data.local.TagHistoryEntity
@@ -64,6 +65,7 @@ import io.github.leandromeda.nfcpulse.domain.model.ReleaseInfo
 import io.github.leandromeda.nfcpulse.domain.model.ThemeMode
 import io.github.leandromeda.nfcpulse.domain.model.UpdateState
 import io.github.leandromeda.nfcpulse.ui.components.CompactButtonPadding
+import io.github.leandromeda.nfcpulse.ui.components.DittoUpdateStatusAnimation
 import io.github.leandromeda.nfcpulse.ui.components.SectionHeader
 import io.github.leandromeda.nfcpulse.ui.components.SingleLineText
 import io.github.leandromeda.nfcpulse.ui.components.formatBytes
@@ -115,7 +117,7 @@ fun MoreScreen(
         item {
             SectionHeader(
                 title = "Atualizações",
-                subtitle = "Versão instalada: v${BuildConfig.VERSION_NAME} • Verificação direta via GitHub Releases",
+                subtitle = "Versão instalada: v${BuildConfig.VERSION_NAME}",
                 icon = Icons.Rounded.SystemUpdate
             )
         }
@@ -128,11 +130,43 @@ fun MoreScreen(
             )
         }
 
-        // 2. DEVELOPER CREDITS SECTION (GitHub @Leandromeda)
+        // 2. PREFERENCES SECTION (above Developer)
+        item {
+            SectionHeader(
+                title = "Preferências",
+                subtitle = "Aparência, resposta tátil e comportamento de leitura",
+                icon = Icons.Rounded.Settings
+            )
+        }
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Tema Visual", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThemeMode.entries.forEach { tm ->
+                            FilterChip(
+                                selected = preferences.themeMode == tm,
+                                onClick = { onSetThemeMode(tm) },
+                                label = { SingleLineText(tm.labelPt) }
+                            )
+                        }
+                    }
+                    PrefToggleRow("Vibrar ao detectar tag", "Feedback tátil imediato em cada leitura/gravação", preferences.vibrateOnScan, onSetVibrate)
+                    PrefToggleRow("Salvar histórico automaticamente", "Registra cada tag escaneada no banco local", preferences.autoSaveHistory, onSetAutoHistory)
+                    PrefToggleRow("Executar automações ao ler", "Dispara regras vinculadas ao UID ou tag de automação", preferences.autoRunAutomations, onSetAutoRun)
+                    PrefToggleRow("Dump Hex automático ao ler", "Lê páginas brutas de memória junto com NDEF (mais lento)", preferences.deepMemoryScanOnRead, onSetDeepRead)
+                }
+            }
+        }
+
+        // 3. DEVELOPER CREDITS SECTION (GitHub @Leandromeda)
         item {
             SectionHeader(
                 title = "Desenvolvedor",
-                subtitle = "Projeto open-source com assinatura permanente e updates integrados",
+                subtitle = "Projeto open-source feito por um entusiasta. ❤️",
                 icon = Icons.Rounded.Code
             )
         }
@@ -213,38 +247,6 @@ fun MoreScreen(
                             SingleLineText("Repositório")
                         }
                     }
-                }
-            }
-        }
-
-        // 3. PREFERENCES SECTION
-        item {
-            SectionHeader(
-                title = "Preferências",
-                subtitle = "Aparência, resposta tátil e comportamento de leitura",
-                icon = Icons.Rounded.Settings
-            )
-        }
-        item {
-            Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Tema Visual", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ThemeMode.entries.forEach { tm ->
-                            FilterChip(
-                                selected = preferences.themeMode == tm,
-                                onClick = { onSetThemeMode(tm) },
-                                label = { SingleLineText(tm.labelPt) }
-                            )
-                        }
-                    }
-                    PrefToggleRow("Vibrar ao detectar tag", "Feedback tátil imediato em cada leitura/gravação", preferences.vibrateOnScan, onSetVibrate)
-                    PrefToggleRow("Salvar histórico automaticamente", "Registra cada tag escaneada no banco local", preferences.autoSaveHistory, onSetAutoHistory)
-                    PrefToggleRow("Executar automações ao ler", "Dispara regras vinculadas ao UID ou tag de automação", preferences.autoRunAutomations, onSetAutoRun)
-                    PrefToggleRow("Dump Hex automático ao ler", "Lê páginas brutas de memória junto com NDEF (mais lento)", preferences.deepMemoryScanOnRead, onSetDeepRead)
                 }
             }
         }
@@ -349,10 +351,19 @@ private fun UpdaterCard(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
             when (updateState) {
                 UpdateState.Idle -> {
-                    Text("Mantenha o NFC Pulse sempre atualizado com um toque.", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "Mantenha o NFC Pulse sempre atualizado.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     Button(onClick = onCheck) {
                         Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
@@ -361,15 +372,23 @@ private fun UpdaterCard(
                 }
 
                 UpdateState.Checking -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
                         Spacer(Modifier.width(12.dp))
-                        Text("Consultando GitHub Releases de Leandromeda/nfc-pulse...", style = MaterialTheme.typography.bodyMedium)
+                        Text("Verificando atualizações...", style = MaterialTheme.typography.bodyMedium)
                     }
                 }
 
                 is UpdateState.UpToDate -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    DittoUpdateStatusAnimation(isUpToDate = true)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
                         Icon(Icons.Rounded.Verified, null, tint = PulseEmerald)
                         Spacer(Modifier.width(8.dp))
                         SingleLineText("Atualizado (v${updateState.currentVersion})", style = MaterialTheme.typography.titleMedium, color = PulseEmerald)
@@ -377,14 +396,20 @@ private fun UpdaterCard(
                     OutlinedButton(onClick = onCheck) {
                         Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        SingleLineText("Verificar Novamente")
+                        SingleLineText("Verificar Atualizações")
                     }
                 }
 
                 is UpdateState.Available -> {
                     val rel = updateState.release
+                    DittoUpdateStatusAnimation(isUpToDate = false)
                     SingleLineText("Nova versão: ${rel.tagName}", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                    Text("Publicado em ${rel.publishedAt} • ${formatBytes(rel.apkSizeBytes)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "Publicado em ${rel.publishedAt} • ${formatBytes(rel.apkSizeBytes)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
                     Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                         Text(rel.changelog, modifier = Modifier.fillMaxWidth().padding(10.dp), style = MaterialTheme.typography.bodySmall)
                     }
@@ -407,7 +432,11 @@ private fun UpdaterCard(
                 }
 
                 is UpdateState.Verifying -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
                         Spacer(Modifier.width(12.dp))
                         Text("Verificando integridade SHA-256 e assinatura do APK...", style = MaterialTheme.typography.bodyMedium)
@@ -415,6 +444,7 @@ private fun UpdaterCard(
                 }
 
                 is UpdateState.ReadyToInstall -> {
+                    DittoUpdateStatusAnimation(isUpToDate = false)
                     SingleLineText("APK pronto para instalar!", style = MaterialTheme.typography.titleMedium, color = PulseEmerald)
                     Text(
                         "SHA-256: ${updateState.sha256Actual.take(24)}...",
@@ -430,7 +460,12 @@ private fun UpdaterCard(
 
                 is UpdateState.Error -> {
                     SingleLineText("Erro na atualização", style = MaterialTheme.typography.titleMedium, color = PulseCoral)
-                    Text(updateState.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        updateState.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
                     OutlinedButton(onClick = onCheck) {
                         Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))

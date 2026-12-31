@@ -53,6 +53,7 @@ fun DrawScope.drawMorphMascot(
     outlineColor: Color = MorphBlobLilac,
     happy: Boolean = true,
     determined: Boolean = false,
+    wideEyes: Boolean = false,
     wearingGlasses: Boolean = false,
     morphIntoCardFraction: Float = 0f,
     eyeLookOffset: Offset = Offset.Zero
@@ -151,17 +152,43 @@ fun DrawScope.drawMorphMascot(
         )
     }
 
-    // Signature Ditto-style tiny dot eyes + wide gentle smile
-    val eyeY = center.y - ry * 0.10f + eyeLookOffset.y
+    // Signature Ditto-style eyes (or wide surprised eyes!)
+    val eyeY = center.y - ry * (if (wideEyes) 0.14f else 0.10f) + eyeLookOffset.y
     val eyeSpread = rx * 0.34f
     val eyeR = (radius * 0.085f).coerceAtLeast(2.2.dp.toPx())
     val leftEye = Offset(center.x - eyeSpread + eyeLookOffset.x, eyeY)
     val rightEye = Offset(center.x + eyeSpread + eyeLookOffset.x, eyeY)
 
-    drawCircle(MorphFaceDark, radius = eyeR, center = leftEye)
-    drawCircle(MorphFaceDark, radius = eyeR, center = rightEye)
+    if (wideEyes) {
+        val wideR = eyeR * 2.35f
+        val pupilR = eyeR * 1.15f
+        val shineR = eyeR * 0.45f
+        listOf(leftEye, rightEye).forEach { eye ->
+            // Big surprised white sclera + crisp dark ring
+            drawCircle(Color.White, radius = wideR, center = eye)
+            drawCircle(MorphFaceDark, radius = wideR, center = eye, style = Stroke(2.dp.toPx()))
+            // Alert dark pupil + sparkle highlight
+            drawCircle(MorphFaceDark, radius = pupilR, center = eye)
+            drawCircle(Color.White, radius = shineR, center = eye + Offset(-pupilR * 0.38f, -pupilR * 0.38f))
+        }
+        // Raised surprised eyebrows
+        val browY = eyeY - wideR - 3.dp.toPx()
+        val leftBrow = Path().apply {
+            moveTo(leftEye.x - wideR * 0.75f, browY + 2.dp.toPx())
+            quadraticTo(leftEye.x, browY - 3.5.dp.toPx(), leftEye.x + wideR * 0.75f, browY + 1.dp.toPx())
+        }
+        val rightBrow = Path().apply {
+            moveTo(rightEye.x - wideR * 0.75f, browY + 1.dp.toPx())
+            quadraticTo(rightEye.x, browY - 3.5.dp.toPx(), rightEye.x + wideR * 0.75f, browY + 2.dp.toPx())
+        }
+        drawPath(leftBrow, MorphFaceDark, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(rightBrow, MorphFaceDark, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+    } else {
+        drawCircle(MorphFaceDark, radius = eyeR, center = leftEye)
+        drawCircle(MorphFaceDark, radius = eyeR, center = rightEye)
+    }
 
-    if (determined) {
+    if (determined && !wideEyes) {
         drawLine(MorphFaceDark, leftEye + Offset(-eyeR, -eyeR * 1.4f), leftEye + Offset(eyeR * 1.2f, -eyeR * 0.6f), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
         drawLine(MorphFaceDark, rightEye + Offset(eyeR, -eyeR * 1.4f), rightEye + Offset(-eyeR * 1.2f, -eyeR * 0.6f), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
     }
@@ -174,26 +201,43 @@ fun DrawScope.drawMorphMascot(
     }
 
     // Rosy cheeks
-    drawCircle(MorphBlobCheek.copy(alpha = 0.48f), radius = eyeR * 1.45f, center = Offset(leftEye.x - eyeR * 1.5f, eyeY + eyeR * 1.7f))
-    drawCircle(MorphBlobCheek.copy(alpha = 0.48f), radius = eyeR * 1.45f, center = Offset(rightEye.x + eyeR * 1.5f, eyeY + eyeR * 1.7f))
+    drawCircle(MorphBlobCheek.copy(alpha = 0.48f), radius = eyeR * 1.45f, center = Offset(leftEye.x - eyeR * 1.6f, eyeY + eyeR * (if (wideEyes) 2.5f else 1.7f)))
+    drawCircle(MorphBlobCheek.copy(alpha = 0.48f), radius = eyeR * 1.45f, center = Offset(rightEye.x + eyeR * 1.6f, eyeY + eyeR * (if (wideEyes) 2.5f else 1.7f)))
 
-    // Wide friendly smile
-    val smilePath = Path().apply {
-        val sy = eyeY + ry * 0.24f
-        val sw = rx * 0.44f
-        moveTo(center.x - sw + eyeLookOffset.x * 0.6f, sy)
-        quadraticTo(
-            center.x + eyeLookOffset.x * 0.6f,
-            sy + (if (happy) ry * 0.24f else ry * 0.06f),
-            center.x + sw + eyeLookOffset.x * 0.6f,
-            sy
+    if (wideEyes) {
+        // Cute surprised "O" mouth
+        val mouthCenter = Offset(center.x + eyeLookOffset.x * 0.5f, eyeY + ry * 0.40f)
+        val mw = rx * 0.22f
+        val mh = ry * 0.26f
+        drawOval(
+            color = MorphFaceDark,
+            topLeft = Offset(mouthCenter.x - mw / 2f, mouthCenter.y - mh / 2f),
+            size = Size(mw, mh)
+        )
+        drawOval(
+            color = MorphBlobCheek.copy(alpha = 0.85f),
+            topLeft = Offset(mouthCenter.x - mw * 0.30f, mouthCenter.y + mh * 0.04f),
+            size = Size(mw * 0.60f, mh * 0.36f)
+        )
+    } else {
+        // Wide friendly smile
+        val smilePath = Path().apply {
+            val sy = eyeY + ry * 0.24f
+            val sw = rx * 0.44f
+            moveTo(center.x - sw + eyeLookOffset.x * 0.6f, sy)
+            quadraticTo(
+                center.x + eyeLookOffset.x * 0.6f,
+                sy + (if (happy) ry * 0.24f else ry * 0.06f),
+                center.x + sw + eyeLookOffset.x * 0.6f,
+                sy
+            )
+        }
+        drawPath(
+            path = smilePath,
+            color = MorphFaceDark,
+            style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
         )
     }
-    drawPath(
-        path = smilePath,
-        color = MorphFaceDark,
-        style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
-    )
 }
 
 /**
@@ -692,6 +736,99 @@ fun DittoHardwareHeroAnimation(
             bodyColor = if (externalConnected) PulseTeal else MorphBlobPink,
             outlineColor = if (externalConnected) PulseEmerald else MorphBlobLilac,
             wearingGlasses = true
+        )
+    }
+}
+
+/**
+ * 11. UPDATE STATUS MASCOT:
+ * - isUpToDate = true  -> joyful bouncing Ditto mascot with emerald sparkles & happy smile!
+ * - isUpToDate = false -> wide-eyed excited Ditto mascot with pulsing amber/cyan alert sparks!
+ */
+@Composable
+fun DittoUpdateStatusAnimation(
+    isUpToDate: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val inf = rememberInfiniteTransition(label = "updateMascot")
+    val bounce by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            tween(if (isUpToDate) 850 else 520, easing = FastOutSlowInEasing),
+            RepeatMode.Reverse
+        ),
+        label = "bounce"
+    )
+    val ring by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing)),
+        label = "ring"
+    )
+    val sparklePhase by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing)),
+        label = "sparkle"
+    )
+
+    val accent = if (isUpToDate) PulseEmerald else PulseAmber
+
+    Canvas(modifier = modifier.size(width = 160.dp, height = 104.dp)) {
+        val cx = size.width / 2f
+        val baseCy = size.height * 0.58f
+        val hop = (if (isUpToDate) 7.dp.toPx() else 4.dp.toPx()) * bounce
+        val wobble = if (isUpToDate) (bounce - 0.5f) * 1.4f else sin(sparklePhase * 3f) * 0.9f
+
+        // Soft shadow underneath that shrinks when mascot jumps
+        drawOval(
+            color = accent.copy(alpha = 0.22f * (1f - bounce * 0.35f)),
+            topLeft = Offset(cx - 26.dp.toPx(), baseCy + 24.dp.toPx()),
+            size = Size(52.dp.toPx(), 10.dp.toPx())
+        )
+
+        // Pulsing ring aura behind mascot
+        drawCircle(
+            color = accent.copy(alpha = (1f - ring) * 0.42f),
+            radius = size.height * (0.24f + 0.28f * ring),
+            center = Offset(cx, baseCy - hop * 0.4f),
+            style = Stroke(2.2.dp.toPx())
+        )
+
+        // Floating sparkles (happy stars for UpToDate, or alert "!" sparks for Available)
+        if (isUpToDate) {
+            val starOffsets = listOf(
+                Offset(cx - 46.dp.toPx(), baseCy - 18.dp.toPx() + sin(sparklePhase) * 5.dp.toPx()),
+                Offset(cx + 46.dp.toPx(), baseCy - 14.dp.toPx() + cos(sparklePhase) * 5.dp.toPx()),
+                Offset(cx + 34.dp.toPx(), baseCy - 34.dp.toPx() - sin(sparklePhase) * 4.dp.toPx())
+            )
+            starOffsets.forEachIndexed { idx, pos ->
+                val r = (if (idx == 2) 4.dp else 5.5.dp).toPx() * (0.75f + 0.25f * sin(sparklePhase + idx))
+                val c = if (idx == 1) PulseTeal else PulseEmerald
+                drawLine(c, pos + Offset(-r, 0f), pos + Offset(r, 0f), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(c, pos + Offset(0f, -r), pos + Offset(0f, r), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+            }
+        } else {
+            // Two excited exclamation marks (!) popping on left and right
+            val leftBang = Offset(cx - 46.dp.toPx(), baseCy - 20.dp.toPx() - hop * 0.7f)
+            val rightBang = Offset(cx + 46.dp.toPx(), baseCy - 20.dp.toPx() - hop * 0.7f)
+            listOf(leftBang to PulseAmber, rightBang to PulseSky).forEach { (pos, col) ->
+                drawLine(col, pos + Offset(0f, -10.dp.toPx()), pos + Offset(0f, 1.dp.toPx()), strokeWidth = 3.2.dp.toPx(), cap = StrokeCap.Round)
+                drawCircle(col, radius = 2.2.dp.toPx(), center = pos + Offset(0f, 7.dp.toPx()))
+            }
+        }
+
+        // Expressive Ditto mascot
+        drawMorphMascot(
+            center = Offset(cx, baseCy - hop),
+            radius = 28.dp.toPx(),
+            wobble = wobble,
+            bodyColor = MorphBlobPink,
+            outlineColor = MorphBlobLilac,
+            happy = isUpToDate,
+            wideEyes = !isUpToDate,
+            eyeLookOffset = if (isUpToDate) Offset(0f, -1.dp.toPx() * bounce) else Offset(sin(sparklePhase * 2f) * 1.5.dp.toPx(), -1.5.dp.toPx())
         )
     }
 }
