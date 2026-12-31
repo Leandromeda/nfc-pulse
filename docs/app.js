@@ -68,12 +68,56 @@
     if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lineW; ctx.stroke(); }
   }
 
+  function drawMorphBlob(cx, cy, r, wobble, color = '#d99bff', asCard = false, glasses = false) {
+    const rx = r * (1 + wobble * 0.08);
+    const ry = r * 0.85 * (1 - wobble * 0.07);
+    if (asCard) {
+      roundRect(cx - rx * 1.1, cy - ry * 0.85, rx * 2.2, ry * 1.7, 14, color, 'rgba(255,255,255,0.4)', 2);
+      roundRect(cx - rx * 0.88, cy - ry * 0.55, rx * 0.36, ry * 0.36, 4, '#f59e0b');
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(cx - rx * 0.88, cy + ry * 0.62);
+      ctx.bezierCurveTo(cx - rx * 1.2, cy + ry * 0.18, cx - rx * 1.08, cy - ry * 0.32, cx - rx * 0.68, cy - ry * 0.44);
+      ctx.bezierCurveTo(cx - rx * 0.56, cy - ry * 1.08, cx - rx * 0.12, cy - ry * 1.06, cx, cy - ry * 0.86);
+      ctx.bezierCurveTo(cx + rx * 0.16, cy - ry * 1.08, cx + rx * 0.60, cy - ry * 1.04, cx + rx * 0.68, cy - ry * 0.42);
+      ctx.bezierCurveTo(cx + rx * 1.12, cy - ry * 0.30, cx + rx * 1.2, cy + ry * 0.22, cx + rx * 0.86, cy + ry * 0.64);
+      ctx.bezierCurveTo(cx + rx * 0.44, cy + ry * 0.90, cx + rx * 0.16, cy + ry * 0.72, cx, cy + ry * 0.82);
+      ctx.bezierCurveTo(cx - rx * 0.20, cy + ry * 0.92, cx - rx * 0.56, cy + ry * 0.88, cx - rx * 0.88, cy + ry * 0.62);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    const ey = cy - ry * 0.08;
+    const sp = rx * 0.34;
+    const er = Math.max(2.6, r * 0.09);
+    ctx.fillStyle = '#1a1026';
+    ctx.beginPath(); ctx.arc(cx - sp, ey, er, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + sp, ey, er, 0, Math.PI * 2); ctx.fill();
+    if (glasses) {
+      ctx.strokeStyle = '#00d4c4'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(cx - sp, ey, er * 2.5, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx + sp, ey, er * 2.5, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx - sp + er * 2.5, ey); ctx.lineTo(cx + sp - er * 2.5, ey); ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(255,126,182,0.5)';
+    ctx.beginPath(); ctx.arc(cx - sp - er * 1.5, ey + er * 1.6, er * 1.4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + sp + er * 1.5, ey + er * 1.6, er * 1.4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(cx - rx * 0.42, ey + ry * 0.24);
+    ctx.quadraticCurveTo(cx, ey + ry * 0.48, cx + rx * 0.42, ey + ry * 0.24);
+    ctx.strokeStyle = '#1a1026'; ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.stroke();
+  }
+
   function drawFrame(now) {
     const t = (now / 1000) % 100;
     const w = canvas.width;
     const h = canvas.height;
     const cx = w / 2;
     const cy = h / 2;
+    const wobble = Math.sin(t * 3.2);
 
     ctx.clearRect(0, 0, w, h);
 
@@ -160,7 +204,6 @@
       const ea = Math.sin(t * 2.1) * 0.6;
       ctx.beginPath(); ctx.arc(ex + Math.cos(ea) * 3.5, ey + Math.sin(ea) * 2.5, 4.5, 0, Math.PI * 2); ctx.fillStyle = '#07121a'; ctx.fill();
     } else if (currentMode === 'read') {
-      // Expanding concentric RF field waves
       for (let i = 0; i < 3; i++) {
         const p = (t * 0.55 + i * 0.33) % 1;
         ctx.beginPath();
@@ -169,27 +212,14 @@
         ctx.lineWidth = 2.5;
         ctx.stroke();
       }
-      const hover = Math.sin(t * 2.4) * 8;
-      // Smartphone
-      roundRect(cx - 108 + hover, cy - 62, 68, 124, 14, '#11212e', '#edf4f9', 2.4);
-      ctx.beginPath();
-      ctx.arc(cx - 74 + hover, cy - 28, 7, 0, Math.PI * 2);
-      ctx.fillStyle = '#00d4c4';
-      ctx.fill();
-      // NFC Tag
-      roundRect(cx + 26, cy - 34, 96, 68, 12, '#132635', '#00d4c4', 2.2);
-      ctx.beginPath();
-      ctx.arc(cx + 96, cy, 12, 0, Math.PI * 2);
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 2;
-      ctx.stroke();
+      drawMorphBlob(cx - 82, cy - Math.abs(Math.sin(t * 2.4)) * 8, 46, wobble, '#d99bff');
+      roundRect(cx + 36, cy - 34, 104, 68, 12, '#132635', '#00d4c4', 2.2);
       ctx.fillStyle = '#9bb1c2';
       ctx.font = '600 11px JetBrains Mono, monospace';
-      ctx.fillText('UID 04:A2:F9', cx + 34, cy + 4);
+      ctx.fillText('UID 04:A2:F9', cx + 48, cy + 4);
     } else if (currentMode === 'write') {
-      roundRect(68, cy - 60, 66, 120, 14, '#11212e', '#edf4f9', 2.2);
+      drawMorphBlob(112, cy, 44, wobble, '#d99bff');
       roundRect(w - 160, cy - 42, 102, 84, 12, '#132635', '#00d4c4', 2.2);
-      // Filling bars on tag
       const fillCycle = (t * 0.45) % 1;
       for (let i = 0; i < 3; i++) {
         const by = cy - 20 + i * 20;
@@ -197,10 +227,9 @@
         roundRect(w - 144, by, 70, 7, 4, 'rgba(255,255,255,0.1)');
         if (frac > 0) roundRect(w - 144, by, 70 * frac, 7, 4, frac >= 0.99 ? '#10b981' : '#00d4c4');
       }
-      // Flying data packets
       for (let i = 0; i < 3; i++) {
         const p = (t * 0.8 + i * 0.33) % 1;
-        const px = 148 + (w - 320) * p;
+        const px = 166 + (w - 340) * p;
         const py = cy - Math.sin(p * Math.PI) * 34;
         ctx.beginPath();
         ctx.arc(px, py, 6, 0, Math.PI * 2);
@@ -211,93 +240,73 @@
       const phase2 = Math.floor(t / 2.2) % 2 === 1;
       const p = (t % 2.2) / 2.2;
       roundRect(42, cy - 36, 92, 72, 12, '#132635', phase2 ? '#10b981' : '#00d4c4', 2.2);
-      roundRect(cx - 34, cy - 58, 68, 116, 14, '#11212e', '#edf4f9', 2.2);
+      drawMorphBlob(cx, cy, 44, wobble, phase2 ? '#00d4c4' : '#d99bff');
       roundRect(w - 134, cy - 36, 92, 72, 12, '#132635', phase2 ? '#38bdf8' : 'rgba(155,177,194,0.3)', 2.2);
       ctx.fillStyle = '#9bb1c2';
       ctx.font = '600 11px Inter, sans-serif';
       ctx.fillText('Tag Origem', 56, cy + 54);
       ctx.fillText('Tag Destino', w - 122, cy + 54);
-      const sx = phase2 ? cx + 40 : 140;
-      const ex = phase2 ? w - 140 : cx - 40;
-      ctx.beginPath();
-      ctx.moveTo(sx, cy);
-      ctx.lineTo(ex, cy);
+      const sx = phase2 ? cx + 52 : 140;
+      const ex = phase2 ? w - 140 : cx - 52;
+      ctx.beginPath(); ctx.moveTo(sx, cy); ctx.lineTo(ex, cy);
       ctx.strokeStyle = phase2 ? 'rgba(56,189,248,0.35)' : 'rgba(0,212,196,0.35)';
-      ctx.lineWidth = 3;
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(sx + (ex - sx) * p, cy, 6.5, 0, Math.PI * 2);
-      ctx.fillStyle = phase2 ? '#38bdf8' : '#00d4c4';
-      ctx.fill();
+      ctx.lineWidth = 3; ctx.stroke();
+      ctx.beginPath(); ctx.arc(sx + (ex - sx) * p, cy, 6.5, 0, Math.PI * 2);
+      ctx.fillStyle = phase2 ? '#38bdf8' : '#00d4c4'; ctx.fill();
     } else if (currentMode === 'hce') {
-      // Broadcast waves from virtual card to right
       for (let i = 0; i < 3; i++) {
         const p = (t * 0.65 + i * 0.33) % 1;
         ctx.beginPath();
-        ctx.arc(cx - 36, cy, 34 + p * 110, -0.75, 0.75);
+        ctx.arc(cx - 24, cy, 38 + p * 105, -0.75, 0.75);
         ctx.strokeStyle = `rgba(0, 212, 196, ${(1 - p) * 0.75})`;
-        ctx.lineWidth = 3.2;
-        ctx.stroke();
+        ctx.lineWidth = 3.2; ctx.stroke();
       }
-      roundRect(cx - 140, cy - 48, 128, 96, 14, '#132635', '#00d4c4', 2.4);
-      roundRect(cx - 122, cy - 12, 26, 20, 4, '#f59e0b');
-      ctx.fillStyle = '#edf4f9';
-      ctx.font = '600 11px JetBrains Mono, monospace';
-      ctx.fillText('TYPE 4 HCE', cx - 122, cy + 32);
-      // Terminal receiver
+      drawMorphBlob(cx - 78, cy, 52, wobble * 0.4, '#00d4c4', true);
       roundRect(cx + 96, cy - 44, 74, 88, 12, '#11212e', '#38bdf8', 2);
       ctx.fillStyle = '#10b981';
       ctx.font = '600 11px JetBrains Mono, monospace';
       ctx.fillText('90 00', cx + 114, cy + 4);
     } else if (currentMode === 'auto') {
-      const xs = [84, 198, 312, 426];
-      const labels = ['Tag NFC', 'Lanterna', 'Voz TTS', 'Webhook'];
+      const xs = [88, 200, 312, 424];
+      const labels = ['Mascote', 'Lanterna', 'Voz TTS', 'Webhook'];
       const active = Math.floor(t * 1.4) % 4;
       for (let i = 0; i < 3; i++) {
-        ctx.beginPath();
-        ctx.moveTo(xs[i], cy);
-        ctx.lineTo(xs[i + 1], cy);
+        ctx.beginPath(); ctx.moveTo(xs[i], cy); ctx.lineTo(xs[i + 1], cy);
         ctx.strokeStyle = i < active ? '#00d4c4' : 'rgba(155,177,194,0.25)';
-        ctx.lineWidth = 3.2;
-        ctx.stroke();
+        ctx.lineWidth = 3.2; ctx.stroke();
       }
-      xs.forEach((x, idx) => {
+      drawMorphBlob(xs[0], cy, 30, wobble, '#d99bff');
+      for (let idx = 1; idx < 4; idx++) {
+        const x = xs[idx];
         const lit = idx <= active;
         if (idx === active) {
-          ctx.beginPath();
-          ctx.arc(x, cy, 28, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(0, 212, 196, 0.22)';
-          ctx.fill();
+          ctx.beginPath(); ctx.arc(x, cy, 26, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(0, 212, 196, 0.22)'; ctx.fill();
         }
-        ctx.beginPath();
-        ctx.arc(x, cy, 17, 0, Math.PI * 2);
-        ctx.fillStyle = lit ? (idx === 3 ? '#10b981' : '#00d4c4') : '#1c2f3f';
-        ctx.fill();
-        ctx.fillStyle = '#9bb1c2';
-        ctx.font = '600 12px Inter, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(labels[idx], x, cy + 44);
+        ctx.beginPath(); ctx.arc(x, cy, 16, 0, Math.PI * 2);
+        ctx.fillStyle = lit ? (idx === 3 ? '#10b981' : '#00d4c4') : '#1c2f3f'; ctx.fill();
+      }
+      xs.forEach((x, idx) => {
+        ctx.fillStyle = '#9bb1c2'; ctx.font = '600 12px Inter, sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(labels[idx], x, cy + 48);
       });
       ctx.textAlign = 'left';
     } else if (currentMode === 'apdu') {
-      roundRect(56, cy - 54, 72, 108, 12, '#11212e', '#00d4c4', 2.2);
+      drawMorphBlob(96, cy, 42, wobble, '#d99bff', false, true);
       roundRect(w - 134, cy - 42, 78, 84, 12, '#132635', '#f59e0b', 2.2);
       const p = (t * 0.75) % 1;
-      // TX line
-      ctx.beginPath(); ctx.moveTo(136, cy - 18); ctx.lineTo(w - 142, cy - 18);
+      ctx.beginPath(); ctx.moveTo(150, cy - 18); ctx.lineTo(w - 142, cy - 18);
       ctx.strokeStyle = 'rgba(0,212,196,0.3)'; ctx.lineWidth = 2.5; ctx.stroke();
-      ctx.beginPath(); ctx.arc(136 + (w - 278) * p, cy - 18, 6, 0, Math.PI * 2);
+      ctx.beginPath(); ctx.arc(150 + (w - 292) * p, cy - 18, 6, 0, Math.PI * 2);
       ctx.fillStyle = '#00d4c4'; ctx.fill();
-      // RX line
-      ctx.beginPath(); ctx.moveTo(136, cy + 18); ctx.lineTo(w - 142, cy + 18);
+      ctx.beginPath(); ctx.moveTo(150, cy + 18); ctx.lineTo(w - 142, cy + 18);
       ctx.strokeStyle = 'rgba(245,158,11,0.3)'; ctx.lineWidth = 2.5; ctx.stroke();
-      ctx.beginPath(); ctx.arc((w - 142) - (w - 278) * p, cy + 18, 6, 0, Math.PI * 2);
+      ctx.beginPath(); ctx.arc((w - 142) - (w - 292) * p, cy + 18, 6, 0, Math.PI * 2);
       ctx.fillStyle = '#f59e0b'; ctx.fill();
-      ctx.fillStyle = '#9bb1c2';
-      ctx.font = '600 11px JetBrains Mono, monospace';
-      ctx.fillText('TX: 00 A4 04 00 07 D2 76 ...', 152, cy - 32);
+      ctx.fillStyle = '#9bb1c2'; ctx.font = '600 11px JetBrains Mono, monospace';
+      ctx.fillText('TX: 00 A4 04 00 07 D2 76 ...', 158, cy - 32);
       ctx.fillStyle = '#f59e0b';
-      ctx.fillText('RX: ... 90 00 (OK)', 190, cy + 40);
+      ctx.fillText('RX: ... 90 00 (OK)', 196, cy + 40);
     }
 
     requestAnimationFrame(drawFrame);

@@ -137,7 +137,7 @@ fun EmulateAutomateScreen(
                                         style = MaterialTheme.typography.titleLarge
                                     )
                                     Text(
-                                        text = "Transforma seu celular em uma Tag NFC Forum Type 4 (AID D2760000850101) ou AID personalizado.",
+                                        text = "Na prática: seu aparelho vira um cartão de visitas ou bilhete virtual (Tag Type 4 / AID) que outros leitores leem ao encostar.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -280,7 +280,7 @@ fun EmulateAutomateScreen(
                                 style = MaterialTheme.typography.titleLarge
                             )
                             Text(
-                                "Dispare sequências de ações (Lanterna, Volume, Som, Voz TTS, Apps, Links, Webhooks Home Assistant/IoT) apenas encostando uma tag!",
+                                "Na prática: funciona como um interruptor mágico — encostou na tag da mesa ou do carro, ele liga a lanterna, ajusta som/volume, fala por voz ou aciona sua casa inteligente (Webhook).",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

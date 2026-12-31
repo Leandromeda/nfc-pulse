@@ -730,7 +730,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                     Spacer(Modifier.height(6.dp))
                                     Text("MFKey32, Sniffers & Campo RF", style = MaterialTheme.typography.titleLarge)
                                     Text(
-                                        "Capture nonces de leitores MIFARE sem o cartão original, escute tráfego HF/LF e ative o gerador de campo.",
+                                        "Na prática: como escutar o cumprimento secreto entre uma fechadura e um crachá para descobrir a chave (MFKey32) ou monitorar sinais HF/LF ao vivo.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

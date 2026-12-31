@@ -1,8 +1,11 @@
 package io.github.leandromeda.nfcpulse.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,35 +17,41 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeveloperBoard
 import androidx.compose.material.icons.rounded.FileUpload
-import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.Wifi
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -54,10 +63,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.leandromeda.nfcpulse.data.cardputer.CardPuterAdvBridge
+import io.github.leandromeda.nfcpulse.data.chameleon.ChameleonDeviceInfo
 import io.github.leandromeda.nfcpulse.data.chameleon.ChameleonSavedCard
-import io.github.leandromeda.nfcpulse.data.nfc.CapabilitySupport
 import io.github.leandromeda.nfcpulse.data.nfc.DeviceNfcHardwareReport
+import io.github.leandromeda.nfcpulse.data.nfc.HardwareBadgeState
 import io.github.leandromeda.nfcpulse.data.nfc.NfcHardwareDiagnostics
+import io.github.leandromeda.nfcpulse.ui.components.DittoHardwareHeroAnimation
 import io.github.leandromeda.nfcpulse.ui.components.InfoKeyValueRow
 import io.github.leandromeda.nfcpulse.ui.components.SectionHeader
 import io.github.leandromeda.nfcpulse.ui.theme.PulseAmber
@@ -67,32 +78,141 @@ import io.github.leandromeda.nfcpulse.ui.theme.PulseSky
 import io.github.leandromeda.nfcpulse.ui.theme.PulseTeal
 import kotlinx.coroutines.launch
 
+/**
+ * Full-screen Hardware Diagnostics view (NOT a modal!) inspecting both internal NFC hardware
+ * and connected peripherals (Chameleon Ultra/Lite, M5Stack CardPuter Adv), showing which hardware
+ * handles each action with clear everyday analogies.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun NfcHardwareDiagnosticsDialog(
-    onDismiss: () -> Unit
+fun HardwareDiagnosticsFullScreen(
+    chameleonConnected: Boolean,
+    chameleonInfo: ChameleonDeviceInfo?,
+    onClose: () -> Unit
 ) {
-    val context = LocalContext.current
-    val report: DeviceNfcHardwareReport = remember { NfcHardwareDiagnostics.inspectDevice(context) }
+    BackHandler(onBack = onClose)
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.PhoneAndroid, null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(8.dp))
-                Text("Diagnóstico do Hardware NFC", style = MaterialTheme.typography.titleLarge)
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow
+    val context = LocalContext.current
+    var refreshTick by remember { mutableIntStateOf(0) }
+    val report: DeviceNfcHardwareReport = remember(refreshTick, chameleonConnected, chameleonInfo) {
+        NfcHardwareDiagnostics.inspectSystem(
+            context = context,
+            chameleonConnected = chameleonConnected,
+            chameleonInfo = chameleonInfo
+        )
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text("Análise de Hardware NFC", fontWeight = FontWeight.Bold)
+                        Text(
+                            "Antena interna + dispositivos conectados",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Voltar")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { refreshTick++ }) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Reanalisar hardware")
+                    }
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Fechar análise")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+            )
+        }
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Hero Mascot + Legend
+            item {
+                Card(
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                 ) {
-                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        DittoHardwareHeroAnimation(externalConnected = report.chameleonConnected || report.cardPuterUsbDetected)
+                        Spacer(Modifier.height(6.dp))
+                        Text("Mapa Completo do Seu Hardware", style = MaterialTheme.typography.titleLarge)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Veja abaixo todos os hardwares NFC/RFID detectados e exatamente qual equipamento usar em cada operação.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            LegendPill("Pronto agora", PulseEmerald)
+                            LegendPill("Disponível ao conectar", PulseAmber)
+                            LegendPill("Não suportado", PulseCoral)
+                        }
+                    }
+                }
+            }
+
+            // 1. Detected & Connected Hardware Units
+            item {
+                SectionHeader(
+                    title = "Hardwares Detectados & Conectados",
+                    subtitle = "Antena interna, Chameleon Ultra/Lite e CardPuter Adv",
+                    icon = Icons.Rounded.Memory
+                )
+            }
+
+            items(report.hardwareUnits) { unit ->
+                val accent = if (unit.isReadyNow) PulseEmerald else PulseAmber
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.42f))
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                if (unit.isReadyNow) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(unit.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        }
+                        Text(unit.statusLabel, style = MaterialTheme.typography.labelMedium, color = accent, fontWeight = FontWeight.SemiBold)
+                        Text(unit.details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+
+            // 2. Internal Hardware Technical Telemetry
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+                        Text("Ficha Técnica da Antena Interna", style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(6.dp))
                         InfoKeyValueRow("Aparelho", report.deviceModel)
                         InfoKeyValueRow("Sistema", report.androidVersion)
                         InfoKeyValueRow("Controlador NFC", report.controllerFamily)
@@ -104,45 +224,99 @@ fun NfcHardwareDiagnosticsDialog(
                         InfoKeyValueRow("BLE / USB-C OTG", "${if (report.hasBle) "Sim" else "Não"} / ${if (report.hasUsbHost) "Sim" else "Não"}")
                     }
                 }
+            }
 
-                Text("O que seu celular FAZ e o que NÃO faz:", style = MaterialTheme.typography.titleMedium)
+            // 3. Action-to-Hardware Matrix with Everyday Analogies
+            item {
+                SectionHeader(
+                    title = "Qual Hardware Usar em Cada Ação",
+                    subtitle = "Comparativo direto com analogias simples do dia a dia",
+                    icon = Icons.Rounded.Lightbulb
+                )
+            }
 
-                report.capabilities.forEach { item ->
-                    val (icon, color, badgeText) = when (item.status) {
-                        CapabilitySupport.SUPPORTED -> Triple(Icons.Rounded.CheckCircle, PulseEmerald, "SUPORTADO")
-                        CapabilitySupport.PARTIAL_OR_CONDITIONAL -> Triple(Icons.Rounded.Info, PulseAmber, "PARCIAL")
-                        CapabilitySupport.UNSUPPORTED_HARDWARE_LIMIT -> Triple(Icons.Rounded.Block, PulseCoral, "LIMITAÇÃO HW")
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = color.copy(alpha = 0.09f),
-                        border = BorderStroke(1.dp, color.copy(alpha = 0.35f))
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(icon, null, tint = color, modifier = Modifier.size(18.dp))
+            items(report.capabilities) { item ->
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(item.title, style = MaterialTheme.typography.titleMedium)
+
+                        // Simple Everyday Analogy Callout
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Icon(Icons.Rounded.Lightbulb, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text(item.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                            }
-                            Text(badgeText, style = MaterialTheme.typography.labelMedium, color = color, fontWeight = FontWeight.Bold)
-                            Text(item.explanation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (!item.workaround.isNullOrBlank()) {
                                 Text(
-                                    "Solução: ${item.workaround}",
+                                    text = "Na prática: ${item.analogy}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Medium
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
+                            }
+                        }
+
+                        Text(item.explanation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                        // Hardware Capability Badges
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            item.hardwareBadges.forEach { badge ->
+                                val (bg, fg, prefix) = when (badge.state) {
+                                    HardwareBadgeState.READY_NOW -> Triple(PulseEmerald.copy(alpha = 0.16f), PulseEmerald, "✓ ")
+                                    HardwareBadgeState.AVAILABLE_EXT -> Triple(PulseAmber.copy(alpha = 0.16f), PulseAmber, "○ ")
+                                    HardwareBadgeState.UNSUPPORTED -> Triple(PulseCoral.copy(alpha = 0.14f), PulseCoral, "✕ ")
+                                }
+                                Surface(shape = RoundedCornerShape(50), color = bg) {
+                                    Text(
+                                        text = "$prefix${badge.hardwareName}",
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = fg,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
-            Button(onClick = onDismiss) { Text("Entendi") }
+
+            item {
+                Button(
+                    onClick = onClose,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Fechar Análise e Voltar")
+                }
+                Spacer(Modifier.height(12.dp))
+            }
         }
-    )
+    }
+}
+
+@Composable
+private fun LegendPill(label: String, color: androidx.compose.ui.graphics.Color) {
+    Surface(shape = RoundedCornerShape(50), color = color.copy(alpha = 0.15f)) {
+        Text(
+            text = label,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.labelMedium,
+            color = color,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
 }
 
 @Composable
@@ -190,7 +364,7 @@ fun CardPuterAdvScreen(
                         Text("Conexão USB-C Serial (ESP32-S3 / Bruce)", style = MaterialTheme.typography.titleMedium)
                     }
                     Text(
-                        "Plugue o CardPuter Adv no celular com cabo USB-C OTG para enviar comandos seriais diretamente ao firmware Bruce ou ao sketch NFC Pulse Bridge (ST25R3916 / PN532).",
+                        "Na prática: funciona como um cabo de controle remoto — envie comandos do NFC Pulse direto para o CardPuter Adv (firmware Bruce ou sketch bridge).",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -250,7 +424,7 @@ fun CardPuterAdvScreen(
                         Text("Ponte Wi-Fi / HTTP (Bruce WebUI ou Bridge)", style = MaterialTheme.typography.titleMedium)
                     }
                     Text(
-                        "Conecte o celular ao Wi-Fi do CardPuter Adv (padrão Bruce AP: 192.168.4.1) ou informe o IP local para acionar leitura remota.",
+                        "Conecte ao Wi-Fi do CardPuter Adv (padrão Bruce AP: 192.168.4.1) ou informe o IP local para acionar leitura remota.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -322,7 +496,7 @@ fun CardPuterAdvScreen(
                         Text("Importar / Exportar Formato .nfc (Bruce / Flipper)", style = MaterialTheme.typography.titleMedium)
                     }
                     Text(
-                        "Cole o conteúdo de qualquer arquivo .nfc salvo no microSD do CardPuter Adv para importar na Carteira (compatível com os 8 slots do Chameleon Ultra!), ou copie cartões da carteira no formato .nfc.",
+                        "Na prática: como trocar arquivos de cartão entre o microSD do CardPuter Adv, o NFC Pulse e os 8 slots do Chameleon Ultra.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

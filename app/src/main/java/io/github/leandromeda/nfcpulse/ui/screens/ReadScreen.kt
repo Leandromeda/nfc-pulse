@@ -110,7 +110,7 @@ fun ReadScreen(
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "Aproxime qualquer tag NFC, cartão contactless, chaveiro RFID 13.56 MHz ou outro celular em modo HCE na parte traseira do aparelho.",
+                            text = "Aproxime qualquer tag NFC, cartão contactless ou chaveiro 13,56 MHz na traseira do aparelho.\nNa prática: como ler um post-it digital só de encostar!",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -121,7 +121,7 @@ fun ReadScreen(
                         ) {
                             Icon(Icons.Rounded.Memory, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Analisar Hardware NFC do Meu Celular", maxLines = 1, softWrap = false)
+                            Text("Analisar Hardware NFC", maxLines = 1, softWrap = false)
                         }
                         Spacer(Modifier.height(14.dp))
                         FlowRow(

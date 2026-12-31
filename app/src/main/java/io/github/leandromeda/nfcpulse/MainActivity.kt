@@ -66,7 +66,7 @@ import io.github.leandromeda.nfcpulse.ui.screens.CardPuterAdvScreen
 import io.github.leandromeda.nfcpulse.ui.screens.ChameleonScreen
 import io.github.leandromeda.nfcpulse.ui.screens.EmulateAutomateScreen
 import io.github.leandromeda.nfcpulse.ui.screens.MoreScreen
-import io.github.leandromeda.nfcpulse.ui.screens.NfcHardwareDiagnosticsDialog
+import io.github.leandromeda.nfcpulse.ui.screens.HardwareDiagnosticsFullScreen
 import io.github.leandromeda.nfcpulse.ui.screens.ReadScreen
 import io.github.leandromeda.nfcpulse.ui.screens.ToolsScreen
 import io.github.leandromeda.nfcpulse.ui.screens.WriteScreen
@@ -251,9 +251,19 @@ private fun NfcPulseMainScaffold(
     val prefs by viewModel.preferences.collectAsState()
     val updateState by viewModel.updateState.collectAsState()
     val chameleonConnected by chameleonViewModel.isConnected.collectAsState()
+    val chameleonInfo by chameleonViewModel.deviceInfo.collectAsState()
     val chameleonSavedCards by chameleonViewModel.savedCards.collectAsState()
 
     val hasUpdateBadge = updateState is UpdateState.Available || updateState is UpdateState.ReadyToInstall
+
+    if (showHardwareDiagnostics) {
+        HardwareDiagnosticsFullScreen(
+            chameleonConnected = chameleonConnected,
+            chameleonInfo = chameleonInfo,
+            onClose = { showHardwareDiagnostics = false }
+        )
+        return
+    }
 
     Scaffold(
         topBar = {
@@ -279,7 +289,7 @@ private fun NfcPulseMainScaffold(
                     IconButton(onClick = { showHardwareDiagnostics = true }) {
                         Icon(
                             Icons.Rounded.PhoneAndroid,
-                            contentDescription = "Diagnóstico de Hardware NFC do Celular",
+                            contentDescription = "Análise de Hardware NFC",
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -475,9 +485,5 @@ private fun NfcPulseMainScaffold(
             mode = operationMode,
             onCancel = { viewModel.cancelOperation() }
         )
-
-        if (showHardwareDiagnostics) {
-            NfcHardwareDiagnosticsDialog(onDismiss = { showHardwareDiagnostics = false })
-        }
     }
 }

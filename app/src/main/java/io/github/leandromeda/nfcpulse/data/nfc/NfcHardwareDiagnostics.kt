@@ -4,19 +4,34 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.nfc.NfcAdapter
 import android.os.Build
+import io.github.leandromeda.nfcpulse.data.cardputer.CardPuterAdvBridge
+import io.github.leandromeda.nfcpulse.data.chameleon.ChameleonDeviceInfo
+import io.github.leandromeda.nfcpulse.data.chameleon.UsbChameleonTransport
 import java.io.File
 
-enum class CapabilitySupport {
-    SUPPORTED,
-    PARTIAL_OR_CONDITIONAL,
-    UNSUPPORTED_HARDWARE_LIMIT
+enum class HardwareBadgeState {
+    READY_NOW,        // Connected and ready to use right now
+    AVAILABLE_EXT,    // Supported by this external hardware once connected
+    UNSUPPORTED       // Cannot be done by this hardware
 }
+
+data class HardwareSupportBadge(
+    val hardwareName: String,
+    val state: HardwareBadgeState
+)
+
+data class DetectedHardwareUnit(
+    val name: String,
+    val statusLabel: String,
+    val isReadyNow: Boolean,
+    val details: String
+)
 
 data class NfcCapabilityItem(
     val title: String,
-    val status: CapabilitySupport,
+    val analogy: String,
     val explanation: String,
-    val workaround: String? = null
+    val hardwareBadges: List<HardwareSupportBadge>
 )
 
 data class DeviceNfcHardwareReport(
@@ -35,12 +50,19 @@ data class DeviceNfcHardwareReport(
     val supportsObserveMode: Boolean,
     val hasBle: Boolean,
     val hasUsbHost: Boolean,
+    val chameleonConnected: Boolean,
+    val cardPuterUsbDetected: Boolean,
+    val hardwareUnits: List<DetectedHardwareUnit>,
     val capabilities: List<NfcCapabilityItem>
 )
 
 object NfcHardwareDiagnostics {
 
-    fun inspectDevice(context: Context): DeviceNfcHardwareReport {
+    fun inspectSystem(
+        context: Context,
+        chameleonConnected: Boolean = false,
+        chameleonInfo: ChameleonDeviceInfo? = null
+    ): DeviceNfcHardwareReport {
         val pm = context.packageManager
         val adapter = NfcAdapter.getDefaultAdapter(context)
 
@@ -64,113 +86,142 @@ object NfcHardwareDiagnostics {
         val secureNfcEnabled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && adapter != null && secureNfcSupported) {
             runCatching { adapter.isSecureNfcEnabled }.getOrDefault(false)
         } else false
-
         val observeModeSupported = if (Build.VERSION.SDK_INT >= 35 && adapter != null) {
             runCatching { adapter.isObserveModeSupported }.getOrDefault(false)
         } else false
+
+        val chameleonUsbList = runCatching { UsbChameleonTransport.findConnectedUsbChameleons(context) }.getOrDefault(emptyList())
+        val cardPuterUsb = runCatching { CardPuterAdvBridge.findConnectedUsbCardPuter(context) }.getOrNull()
 
         val controller = detectControllerFamily(hasNfc, hasNxpMifare)
         val model = "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}"
         val androidVer = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
 
-        val caps = buildList {
-            add(
-                NfcCapabilityItem(
-                    title = "Leitura & Gravação NDEF (NTAG213/215/216, Ultralight, ISO 15693)",
-                    status = if (hasNfc) CapabilitySupport.SUPPORTED else CapabilitySupport.UNSUPPORTED_HARDWARE_LIMIT,
-                    explanation = if (hasNfc)
-                        "Seu aparelho possui antena HF 13,56 MHz completa para ler, gravar, clonar, apagar, formatar e proteger tags NTAG com senha."
-                    else
-                        "Este aparelho não possui chip NFC interno.",
-                    workaround = if (!hasNfc) "Conecte um Chameleon Ultra ou CardPuter Adv via BLE/USB-C." else null
-                )
+        val chameleonReady = chameleonConnected
+        val cardPuterReady = cardPuterUsb != null
+
+        val hardwareUnits = listOf(
+            DetectedHardwareUnit(
+                name = "Antena NFC Interna ($model)",
+                statusLabel = when {
+                    hasNfc && isEnabled -> "Pronta e Ativa (13,56 MHz)"
+                    hasNfc -> "Detectada (NFC desativado)"
+                    else -> "Ausente neste aparelho"
+                },
+                isReadyNow = hasNfc && isEnabled,
+                details = "Controlador: $controller • MIFARE HW: ${if (hasNxpMifare) "Sim (NXP)" else "Não exposto"} • HCE: ${if (hasHce) "Sim" else "Não"}"
+            ),
+            DetectedHardwareUnit(
+                name = chameleonInfo?.takeIf { chameleonConnected }?.modelName ?: "Chameleon Ultra / Lite",
+                statusLabel = when {
+                    chameleonConnected && chameleonInfo != null -> "Conectado (${chameleonInfo.transportName} • FW ${chameleonInfo.firmwareVersion})"
+                    chameleonUsbList.isNotEmpty() -> "Detectado na porta USB-C (pronto p/ conectar)"
+                    hasBle || hasUsbHost -> "Compatível via ${listOfNotNull(if (hasBle) "BLE" else null, if (hasUsbHost) "USB-C" else null).joinToString(" / ")}"
+                    else -> "Sem BLE ou USB-C OTG"
+                },
+                isReadyNow = chameleonConnected,
+                details = if (chameleonConnected && chameleonInfo != null) {
+                    "8 slots HF + LF • Modo ${if (chameleonInfo.isReaderMode) "Leitor" else "Emulador (Slot ${chameleonInfo.activeSlot + 1})"} • Dual-Band 13,56 MHz + 125 kHz"
+                } else {
+                    "Conecte na aba Chameleon para liberar LF 125 kHz, UID fixo em 8 slots, MFKey32, Magic Gen1A/Gen2 e Sniffers."
+                }
+            ),
+            DetectedHardwareUnit(
+                name = "M5Stack CardPuter Adv (NFC)",
+                statusLabel = when {
+                    cardPuterUsb != null -> "Detectado via USB-C (${cardPuterUsb.productName ?: "ESP32-S3"})"
+                    hasUsbHost -> "Compatível via USB-C OTG, Wi-Fi (Bruce) e .nfc"
+                    else -> "Compatível via Wi-Fi (Bruce) e arquivos .nfc"
+                },
+                isReadyNow = cardPuterReady,
+                details = "Com Cap CC1101 & NFC (ST25R3916), Unit NFC (U216), RFID2 ou PN532 — integre em Funções → CardPuter."
             )
-            add(
-                NfcCapabilityItem(
-                    title = "MIFARE Classic 1K / 4K Nativo no Celular",
-                    status = when {
-                        !hasNfc -> CapabilitySupport.UNSUPPORTED_HARDWARE_LIMIT
-                        hasNxpMifare -> CapabilitySupport.SUPPORTED
-                        else -> CapabilitySupport.PARTIAL_OR_CONDITIONAL
-                    },
-                    explanation = when {
-                        hasNxpMifare -> "Controlador NXP compatível detectado (com.nxp.mifare) — suporta autenticação de setores e leitura/escrita de blocos MIFARE Classic diretamente no celular."
-                        hasNfc -> "Recurso com.nxp.mifare ausente (controlador $controller). O celular lê UID/ATQA/SAK, mas o hardware bloqueia leitura de setores criptografados MIFARE Classic."
-                        else -> "Requer hardware NFC."
-                    },
-                    workaround = if (!hasNxpMifare) "Use a aba Chameleon (Chameleon Ultra) ou CardPuter Adv + PN532/ST25R3916." else null
-                )
-            )
-            add(
-                NfcCapabilityItem(
-                    title = "Emulação HCE (Tag NFC Forum Type 4 & Custom AID)",
-                    status = if (hasHce) CapabilitySupport.SUPPORTED else CapabilitySupport.UNSUPPORTED_HARDWARE_LIMIT,
-                    explanation = if (hasHce)
-                        "Host-based Card Emulation ativo! Seu celular pode emular cartões NDEF (URL, Wi-Fi, vCard) e responder APDUs personalizados."
-                    else
-                        "Este aparelho não declara suporte a Host Card Emulation (HCE).",
-                    workaround = if (!hasHce) "Use o Chameleon Ultra ou CardPuter Adv (ST25R3916)." else null
-                )
-            )
-            add(
-                NfcCapabilityItem(
-                    title = "Console APDU (ISO-DEP / Smart Cards / EMV / DESFire)",
-                    status = if (hasNfc) CapabilitySupport.SUPPORTED else CapabilitySupport.UNSUPPORTED_HARDWARE_LIMIT,
-                    explanation = if (hasNfc)
-                        "Suporte total a ISO 14443-4 (IsoDep) para enviar comandos C-APDU e decodificar respostas R-APDU e status SW1/SW2."
-                    else
-                        "Requer chip NFC interno ou leitor externo."
-                )
-            )
-            add(
-                NfcCapabilityItem(
-                    title = "Emulação FeliCa (HCE-F / NFC-F)",
-                    status = if (hasHceF) CapabilitySupport.SUPPORTED else CapabilitySupport.UNSUPPORTED_HARDWARE_LIMIT,
-                    explanation = if (hasHceF)
-                        "Hardware suporta emulação NFC-F (FeliCa) via HCE-F."
-                    else
-                        "Emulação HCE-F (FeliCa) não habilitada neste modelo (leitura NFC-F continua disponível)."
-                )
-            )
-            add(
-                NfcCapabilityItem(
-                    title = "Clonar / Emular UID Fixo ou Cartão de Acesso MIFARE no Celular",
-                    status = CapabilitySupport.UNSUPPORTED_HARDWARE_LIMIT,
-                    explanation = "Por segurança do Android e do controlador NFC, o modo HCE do celular gera UID aleatório a cada toque e não emula MIFARE Classic nativamente (sem root/patch).",
-                    workaround = "Use o Chameleon Ultra (8 slots HF/LF com UID fixo e Magic Gen1A/Gen2) ou CardPuter Adv + ST25R3916!"
-                )
-            )
-            add(
-                NfcCapabilityItem(
-                    title = "Tags LF 125 kHz (EM410X, HID Prox, Viking, T5577)",
-                    status = CapabilitySupport.UNSUPPORTED_HARDWARE_LIMIT,
-                    explanation = "Smartphones possuem apenas antena HF (13,56 MHz). É fisicamente impossível ler ou gravar chaveiros de 125 kHz com a antena interna do celular.",
-                    workaround = "Totalmente suportado aqui no NFC Pulse ao conectar seu Chameleon Ultra (aba Chameleon)!"
-                )
-            )
-            add(
-                NfcCapabilityItem(
-                    title = "Sniffing RF Passivo, MFKey32 e Backdoor Magic Gen1A",
-                    status = CapabilitySupport.UNSUPPORTED_HARDWARE_LIMIT,
-                    explanation = "O firmware do chip NFC do celular não permite escuta promíscua (sniffing) nem quadros proprietários de 7 bits (WUPA 0x40/0x43 Magic Gen1A).",
-                    workaround = "Totalmente suportado na aba Chameleon (Chameleon Ultra)!"
-                )
-            )
-            add(
-                NfcCapabilityItem(
-                    title = "Conexão com Hardware Externo (Chameleon Ultra & CardPuter Adv)",
-                    status = when {
-                        hasBle && hasUsbHost -> CapabilitySupport.SUPPORTED
-                        hasBle || hasUsbHost -> CapabilitySupport.PARTIAL_OR_CONDITIONAL
-                        else -> CapabilitySupport.UNSUPPORTED_HARDWARE_LIMIT
-                    },
-                    explanation = buildString {
-                        append("Bluetooth LE: ${if (hasBle) "Disponível" else "Indisponível"} • ")
-                        append("USB-C Host (OTG): ${if (hasUsbHost) "Disponível" else "Indisponível"}.")
-                    }
-                )
-            )
+        )
+
+        fun internalState(supported: Boolean) = when {
+            supported && hasNfc && isEnabled -> HardwareBadgeState.READY_NOW
+            supported && hasNfc -> HardwareBadgeState.AVAILABLE_EXT
+            else -> HardwareBadgeState.UNSUPPORTED
         }
+
+        val chamState = if (chameleonReady) HardwareBadgeState.READY_NOW else HardwareBadgeState.AVAILABLE_EXT
+        val cpState = if (cardPuterReady) HardwareBadgeState.READY_NOW else HardwareBadgeState.AVAILABLE_EXT
+
+        val caps = listOf(
+            NfcCapabilityItem(
+                title = "Ler, Gravar e Clonar Tags NDEF (NTAG, Ultralight, ISO 15693)",
+                analogy = "Como ler e escrever num post-it digital: qualquer aparelho encosta e já abre o link, Wi-Fi ou contato.",
+                explanation = "Operação padrão HF 13,56 MHz para links, Wi-Fi, vCard, PIX, automações e senhas NTAG21x.",
+                hardwareBadges = listOf(
+                    HardwareSupportBadge("Antena Interna", internalState(hasNfc)),
+                    HardwareSupportBadge("Chameleon Ultra", chamState),
+                    HardwareSupportBadge("CardPuter Adv", cpState)
+                )
+            ),
+            NfcCapabilityItem(
+                title = "Ler e Gravar Setores MIFARE Classic 1K / 4K",
+                analogy = "Como abrir gavetas trancadas com chaves individuais dentro de um arquivo de escritório.",
+                explanation = if (hasNxpMifare)
+                    "A antena interna deste aparelho tem suporte NXP nativo a MIFARE Classic — e o Chameleon Ultra também lê, testa chaves e recupera nonces."
+                else
+                    "A antena interna ($controller) não expõe autenticação MIFARE Classic; use o Chameleon Ultra ou CardPuter Adv (ST25R3916/PN532).",
+                hardwareBadges = listOf(
+                    HardwareSupportBadge("Antena Interna", internalState(hasNxpMifare)),
+                    HardwareSupportBadge("Chameleon Ultra", chamState),
+                    HardwareSupportBadge("CardPuter Adv", cpState)
+                )
+            ),
+            NfcCapabilityItem(
+                title = "Emular Cartão NDEF Virtual (HCE Type 4 & Custom AID)",
+                analogy = "Como transformar o próprio aparelho num cartão de visitas ou bilhete digital na hora.",
+                explanation = "Permite que outro leitor leia URLs, vCard, Wi-Fi ou respostas APDU diretamente do seu dispositivo.",
+                hardwareBadges = listOf(
+                    HardwareSupportBadge("Antena Interna (HCE)", internalState(hasHce)),
+                    HardwareSupportBadge("Chameleon Ultra", chamState),
+                    HardwareSupportBadge("CardPuter Adv (ST25R3916)", cpState)
+                )
+            ),
+            NfcCapabilityItem(
+                title = "Emular UID Fixo / Crachá Físico MIFARE (8 Slots)",
+                analogy = "O UID é como o número do RG do crachá. O Android troca esse número por segurança; hardware dedicado mantém o RG exato.",
+                explanation = "A antena interna sempre gera UID aleatório em HCE. Para emular crachás de portaria com UID fixo, use hardware externo.",
+                hardwareBadges = listOf(
+                    HardwareSupportBadge("Antena Interna", HardwareBadgeState.UNSUPPORTED),
+                    HardwareSupportBadge("Chameleon Ultra", chamState),
+                    HardwareSupportBadge("CardPuter Adv (ST25R3916)", cpState)
+                )
+            ),
+            NfcCapabilityItem(
+                title = "Tags LF 125 kHz (EM410X, HID Prox, Viking, T5577)",
+                analogy = "Como rádio FM e AM: a antena interna só sintoniza FM (13,56 MHz); chaveiros antigos de portaria usam AM (125 kHz).",
+                explanation = "Leitura, emulação em 8 slots e clonagem para chaveiros regraváveis T5577 exigem bobina LF 125 kHz.",
+                hardwareBadges = listOf(
+                    HardwareSupportBadge("Antena Interna", HardwareBadgeState.UNSUPPORTED),
+                    HardwareSupportBadge("Chameleon Ultra", chamState),
+                    HardwareSupportBadge("CardPuter Adv", HardwareBadgeState.UNSUPPORTED)
+                )
+            ),
+            NfcCapabilityItem(
+                title = "Console APDU (ISO-DEP / EMV / Smart Cards / DESFire)",
+                analogy = "Como conversar direto no idioma técnico de um caixa eletrônico com o chip de um cartão inteligente.",
+                explanation = "Envia comandos hexadecimais C-APDU e traduz automaticamente os códigos de resposta SW1/SW2.",
+                hardwareBadges = listOf(
+                    HardwareSupportBadge("Antena Interna", internalState(hasNfc)),
+                    HardwareSupportBadge("Chameleon Ultra", chamState),
+                    HardwareSupportBadge("CardPuter Adv", cpState)
+                )
+            ),
+            NfcCapabilityItem(
+                title = "Sniffing RF Passivo, MFKey32 e Backdoor Magic Gen1A",
+                analogy = "Como escutar o aperto de mão secreto entre a fechadura e o crachá para descobrir a chave sem ter o cartão.",
+                explanation = "Requer modo promíscuo de rádio e quadros de 7 bits não permitidos pela API NFC do Android.",
+                hardwareBadges = listOf(
+                    HardwareSupportBadge("Antena Interna", HardwareBadgeState.UNSUPPORTED),
+                    HardwareSupportBadge("Chameleon Ultra", chamState),
+                    HardwareSupportBadge("CardPuter Adv", HardwareBadgeState.UNSUPPORTED)
+                )
+            )
+        )
 
         return DeviceNfcHardwareReport(
             deviceModel = model,
@@ -188,6 +239,9 @@ object NfcHardwareDiagnostics {
             supportsObserveMode = observeModeSupported,
             hasBle = hasBle,
             hasUsbHost = hasUsbHost,
+            chameleonConnected = chameleonConnected,
+            cardPuterUsbDetected = cardPuterReady,
+            hardwareUnits = hardwareUnits,
             capabilities = caps
         )
     }

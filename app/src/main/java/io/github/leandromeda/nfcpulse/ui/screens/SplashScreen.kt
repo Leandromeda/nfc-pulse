@@ -26,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -37,6 +36,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.leandromeda.nfcpulse.ui.components.MorphBlobLilac
+import io.github.leandromeda.nfcpulse.ui.components.MorphBlobPink
+import io.github.leandromeda.nfcpulse.ui.components.drawMorphMascot
 import io.github.leandromeda.nfcpulse.ui.theme.PulseSky
 import io.github.leandromeda.nfcpulse.ui.theme.PulseTeal
 import io.github.leandromeda.nfcpulse.ui.theme.PulseTealGlow
@@ -46,37 +48,27 @@ import kotlinx.coroutines.launch
 @Composable
 fun AnimatedSplashScreen(onFinished: () -> Unit) {
     val coilProgress = remember { Animatable(0f) }
-    val nWaveProgress = remember { Animatable(0f) }
+    val mascotScale = remember { Animatable(0.2f) }
+    val mascotWobble = remember { Animatable(-1f) }
     val pulseRing1 = remember { Animatable(0f) }
     val pulseRing2 = remember { Animatable(0f) }
-    val logoScale = remember { Animatable(0.84f) }
     val textAlpha = remember { Animatable(0f) }
     val exitAlpha = remember { Animatable(1f) }
 
     LaunchedEffect(Unit) {
+        launch { coilProgress.animateTo(1f, tween(650, easing = FastOutSlowInEasing)) }
         launch {
-            coilProgress.animateTo(1f, tween(650, easing = FastOutSlowInEasing))
+            delay(140)
+            mascotScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow))
         }
         launch {
-            delay(180)
-            nWaveProgress.animateTo(1f, tween(550, easing = FastOutSlowInEasing))
+            mascotWobble.animateTo(1f, tween(700, easing = FastOutSlowInEasing))
+            mascotWobble.animateTo(-0.4f, tween(600, easing = FastOutSlowInEasing))
         }
-        launch {
-            logoScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow))
-        }
-        launch {
-            delay(250)
-            pulseRing1.animateTo(1f, tween(1100, easing = LinearEasing))
-        }
-        launch {
-            delay(550)
-            pulseRing2.animateTo(1f, tween(1100, easing = LinearEasing))
-        }
-        launch {
-            delay(500)
-            textAlpha.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
-        }
-        delay(1750)
+        launch { delay(250); pulseRing1.animateTo(1f, tween(1100, easing = LinearEasing)) }
+        launch { delay(550); pulseRing2.animateTo(1f, tween(1100, easing = LinearEasing)) }
+        launch { delay(480); textAlpha.animateTo(1f, tween(520, easing = FastOutSlowInEasing)) }
+        delay(1800)
         exitAlpha.animateTo(0f, tween(280))
         onFinished()
     }
@@ -87,7 +79,7 @@ fun AnimatedSplashScreen(onFinished: () -> Unit) {
             .alpha(exitAlpha.value)
             .background(
                 Brush.radialGradient(
-                    colors = listOf(Color(0xFF0E2933), Color(0xFF08131B), Color(0xFF050B10)),
+                    colors = listOf(Color(0xFF102A36), Color(0xFF08131B), Color(0xFF050B10)),
                     radius = 900f
                 )
             )
@@ -101,10 +93,9 @@ fun AnimatedSplashScreen(onFinished: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Canvas(modifier = Modifier.size(210.dp)) {
+            Canvas(modifier = Modifier.size(215.dp)) {
                 val cx = size.width / 2f
                 val cy = size.height / 2f
-                val scale = logoScale.value
 
                 // Expanding electromagnetic splash ripples
                 listOf(pulseRing1.value, pulseRing2.value).forEach { p ->
@@ -121,16 +112,16 @@ fun AnimatedSplashScreen(onFinished: () -> Unit) {
                 // Ambient glow behind emblem
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(PulseTeal.copy(alpha = 0.24f), Color.Transparent),
+                        colors = listOf(PulseTeal.copy(alpha = 0.22f), Color.Transparent),
                         center = Offset(cx, cy),
-                        radius = size.minDimension * 0.38f
+                        radius = size.minDimension * 0.40f
                     ),
-                    radius = size.minDimension * 0.38f,
+                    radius = size.minDimension * 0.40f,
                     center = Offset(cx, cy)
                 )
 
                 // Inductive coil outer rounded square traced smoothly
-                val boxSize = size.minDimension * 0.46f * scale
+                val boxSize = size.minDimension * 0.50f
                 val half = boxSize / 2f
                 val coilPath = Path().apply {
                     addRoundRect(
@@ -139,7 +130,7 @@ fun AnimatedSplashScreen(onFinished: () -> Unit) {
                             top = cy - half,
                             right = cx + half,
                             bottom = cy + half,
-                            cornerRadius = CornerRadius(18.dp.toPx())
+                            cornerRadius = CornerRadius(20.dp.toPx())
                         )
                     )
                 }
@@ -149,38 +140,17 @@ fun AnimatedSplashScreen(onFinished: () -> Unit) {
                 drawPath(
                     path = drawnCoil,
                     brush = Brush.linearGradient(listOf(PulseTealGlow, PulseTeal, PulseSky)),
-                    style = Stroke(width = 4.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    style = Stroke(width = 4.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                 )
 
-                // Inner stylized NFC N-pulse path
-                val nPath = Path().apply {
-                    val left = cx - half * 0.46f
-                    val right = cx + half * 0.46f
-                    val top = cy - half * 0.44f
-                    val bottom = cy + half * 0.44f
-                    moveTo(left, bottom)
-                    lineTo(left, top)
-                    lineTo(right, bottom)
-                    lineTo(right, top)
-                }
-                val nMeasure = PathMeasure().apply { setPath(nPath, false) }
-                val drawnN = Path()
-                nMeasure.getSegment(0f, nMeasure.length * nWaveProgress.value, drawnN, true)
-                drawPath(
-                    path = drawnN,
-                    brush = Brush.linearGradient(listOf(Color.White, PulseTealGlow, PulseSky)),
-                    style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                // Cute squishy Ditto-like mascot popping joyfully inside the NFC coil!
+                drawMorphMascot(
+                    center = Offset(cx, cy + 2.dp.toPx()),
+                    radius = size.minDimension * 0.17f * mascotScale.value,
+                    wobble = mascotWobble.value,
+                    bodyColor = MorphBlobPink,
+                    outlineColor = MorphBlobLilac
                 )
-
-                // Central energy core node
-                if (nWaveProgress.value > 0.45f) {
-                    val coreAlpha = ((nWaveProgress.value - 0.45f) / 0.55f).coerceIn(0f, 1f)
-                    drawCircle(
-                        color = PulseTealGlow.copy(alpha = coreAlpha),
-                        radius = 6.dp.toPx() * coreAlpha,
-                        center = Offset(cx, cy)
-                    )
-                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))

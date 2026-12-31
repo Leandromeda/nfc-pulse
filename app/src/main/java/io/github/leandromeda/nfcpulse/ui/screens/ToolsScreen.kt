@@ -104,7 +104,7 @@ fun ToolsScreen(
                     Spacer(Modifier.height(8.dp))
                     Text("Clonar Tag NFC", style = MaterialTheme.typography.titleLarge)
                     Text(
-                        "Capture todos os registros NDEF de uma tag e replique para uma única tag ou várias tags em lote.",
+                        "Na prática: como tirar uma xerox de uma tag para criar 1 cópia ou várias idênticas em sequência.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -138,7 +138,7 @@ fun ToolsScreen(
             ToolActionCard(
                 icon = Icons.Rounded.DeleteSweep,
                 title = "Apagar Tag (Erase NDEF)",
-                description = "Substitui o conteúdo NDEF atual por um registro vazio, deixando a tag pronta para reutilização.",
+                description = "Como passar a borracha num quadro branco: apaga os registros atuais para reutilizar a tag.",
                 accent = MaterialTheme.colorScheme.primary,
                 onClick = { onStartOperation(NfcOperationMode.Erase) }
             )
@@ -147,7 +147,7 @@ fun ToolsScreen(
             ToolActionCard(
                 icon = Icons.Rounded.CleaningServices,
                 title = "Formatar Tag para NDEF",
-                description = "Inicializa tags novas ou virgens (NdefFormatable) para aceitar registros padrão NFC Forum.",
+                description = "Como preparar um caderno em branco novo: inicializa chips virgens para aceitar links, Wi-Fi e contatos.",
                 accent = MaterialTheme.colorScheme.secondary,
                 onClick = { onStartOperation(NfcOperationMode.FormatNdef) }
             )
@@ -156,7 +156,7 @@ fun ToolsScreen(
             ToolActionCard(
                 icon = Icons.Rounded.Memory,
                 title = "Limpar Memória Bruta (NTAG/Ultralight)",
-                description = "Zera página por página toda a área de usuário do chip (páginas 0x04+) removendo resquícios binários.",
+                description = "Como esvaziar completamente todas as gavetas da tag: zera página por página (0x04+) sem deixar sobras.",
                 accent = PulseAmber,
                 onClick = { onStartOperation(NfcOperationMode.WipeRawMemory) }
             )
@@ -166,7 +166,7 @@ fun ToolsScreen(
             Spacer(Modifier.height(4.dp))
             SectionHeader(
                 title = "Segurança & Proteção",
-                subtitle = "Senha reversível (NTAG213/215/216) ou bloqueio físico permanente",
+                subtitle = "Senha reversível (cadeado de segredo) ou bloqueio físico definitivo",
                 icon = Icons.Rounded.Lock
             )
         }
@@ -175,7 +175,7 @@ fun ToolsScreen(
             ToolActionCard(
                 icon = Icons.Rounded.Key,
                 title = "Definir Senha (NTAG213 / 215 / 216)",
-                description = "Grava senha 4-byte (PWD) + PACK via comandos NfcA nativos. Reversível com a senha!",
+                description = "Como um cadeado de segredo num diário: só quem sabe a senha altera a tag — e dá para destrancar depois.",
                 accent = PulseAmber,
                 onClick = { showSetPasswordDialog = true }
             )
@@ -184,7 +184,7 @@ fun ToolsScreen(
             ToolActionCard(
                 icon = Icons.Rounded.LockOpen,
                 title = "Remover Senha (NTAG213 / 215 / 216)",
-                description = "Autentica com PWD_AUTH e restaura AUTH0=0xFF para liberar a gravação novamente.",
+                description = "Destranca o cadeado usando a senha atual e libera a tag novamente para gravações.",
                 accent = PulseEmerald,
                 onClick = { showRemovePasswordDialog = true }
             )
@@ -193,7 +193,7 @@ fun ToolsScreen(
             ToolActionCard(
                 icon = Icons.Rounded.Lock,
                 title = "Bloquear Permanentemente (Somente Leitura)",
-                description = "IRREVERSÍVEL: trava os bits de escrita da tag para impedir qualquer alteração futura.",
+                description = "IRREVERSÍVEL — como escrever de caneta permanente e plastificar: protege para sempre, mas nunca mais pode apagar.",
                 accent = PulseCoral,
                 onClick = {
                     lockConfirmedCheck = false
@@ -206,7 +206,7 @@ fun ToolsScreen(
             Spacer(Modifier.height(4.dp))
             SectionHeader(
                 title = "Engenharia & Diagnóstico RF",
-                subtitle = "Dump Hex/ASCII, MIFARE Classic, Console APDU ISO-DEP e Benchmark",
+                subtitle = "Veja o interior técnico do chip, converse via APDU e meça o sinal",
                 icon = Icons.Rounded.Terminal
             )
         }
@@ -224,7 +224,7 @@ fun ToolsScreen(
                     Spacer(Modifier.height(8.dp))
                     Text("Leitor Hex Bruto & Console APDU", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Inspecione setores MIFARE Classic (com dicionário de chaves + chave manual), páginas NTAG e troque APDUs com cartões ISO-DEP / EMV / DESFire.",
+                        "Na prática: Ler Hex é como abrir o capô para ver cada byte guardado; Console APDU é conversar no idioma direto de cartões inteligentes (EMV / DESFire).",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -236,12 +236,12 @@ fun ToolsScreen(
                         Button(onClick = { showHexDialog = true }, modifier = Modifier.weight(1f)) {
                             Icon(Icons.Rounded.Memory, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Ler Hex (${rawMemoryBlocks.size})")
+                            Text("Ler Hex (${rawMemoryBlocks.size})", maxLines = 1, softWrap = false)
                         }
                         OutlinedButton(onClick = { showApduDialog = true }, modifier = Modifier.weight(1f)) {
                             Icon(Icons.Rounded.Terminal, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Console APDU")
+                            Text("Console APDU", maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -261,7 +261,7 @@ fun ToolsScreen(
                     Spacer(Modifier.height(6.dp))
                     Text("Benchmark de Acoplamento RF", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Dispara múltiplas transações de baixa latência para medir qualidade da antena e tempo médio em ms.",
+                        "Na prática: como um teste de velocidade do Wi-Fi para ver quão forte e rápido o chip responde sobre a antena.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
