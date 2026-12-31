@@ -68,9 +68,11 @@ import io.github.leandromeda.nfcpulse.data.chameleon.ChameleonSavedCard
 import io.github.leandromeda.nfcpulse.data.nfc.DeviceNfcHardwareReport
 import io.github.leandromeda.nfcpulse.data.nfc.HardwareBadgeState
 import io.github.leandromeda.nfcpulse.data.nfc.NfcHardwareDiagnostics
+import io.github.leandromeda.nfcpulse.ui.components.CompactButtonPadding
 import io.github.leandromeda.nfcpulse.ui.components.DittoHardwareHeroAnimation
 import io.github.leandromeda.nfcpulse.ui.components.InfoKeyValueRow
 import io.github.leandromeda.nfcpulse.ui.components.SectionHeader
+import io.github.leandromeda.nfcpulse.ui.components.SingleLineText
 import io.github.leandromeda.nfcpulse.ui.theme.PulseAmber
 import io.github.leandromeda.nfcpulse.ui.theme.PulseCoral
 import io.github.leandromeda.nfcpulse.ui.theme.PulseEmerald
@@ -297,7 +299,7 @@ fun HardwareDiagnosticsFullScreen(
                     onClick = onClose,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Fechar Análise e Voltar")
+                    SingleLineText("Fechar Análise")
                 }
                 Spacer(Modifier.height(12.dp))
             }
@@ -308,13 +310,11 @@ fun HardwareDiagnosticsFullScreen(
 @Composable
 private fun LegendPill(label: String, color: androidx.compose.ui.graphics.Color) {
     Surface(shape = RoundedCornerShape(50), color = color.copy(alpha = 0.15f)) {
-        Text(
+        SingleLineText(
             text = label,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             style = MaterialTheme.typography.labelMedium,
-            color = color,
-            maxLines = 1,
-            softWrap = false
+            color = color
         )
     }
 }
@@ -371,7 +371,8 @@ fun CardPuterAdvScreen(
                     OutlinedTextField(
                         value = serialCmd,
                         onValueChange = { serialCmd = it },
-                        label = { Text("Comando Serial (ex: rfid read, info, scan)") },
+                        label = { SingleLineText("Comando Serial") },
+                        placeholder = { SingleLineText("Ex: rfid read, info, scan") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -386,11 +387,12 @@ fun CardPuterAdvScreen(
                                     )
                                 }
                             },
+                            contentPadding = CompactButtonPadding,
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.Send, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Enviar USB-C", maxLines = 1, softWrap = false)
+                            SingleLineText("Enviar USB-C")
                         }
                         OutlinedButton(
                             onClick = {
@@ -401,9 +403,10 @@ fun CardPuterAdvScreen(
                                     "Nenhum ESP32-S3 conectado na porta USB-C no momento."
                                 }
                             },
+                            contentPadding = CompactButtonPadding,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Detectar USB", maxLines = 1, softWrap = false)
+                            SingleLineText("Detectar USB")
                         }
                     }
                 }
@@ -431,7 +434,8 @@ fun CardPuterAdvScreen(
                     OutlinedTextField(
                         value = wifiIp,
                         onValueChange = { wifiIp = it },
-                        label = { Text("IP do CardPuter Adv (ex: 192.168.4.1)") },
+                        label = { SingleLineText("IP do CardPuter Adv") },
+                        placeholder = { SingleLineText("192.168.4.1") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -446,9 +450,10 @@ fun CardPuterAdvScreen(
                                     )
                                 }
                             },
+                            contentPadding = CompactButtonPadding,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Ler NFC via Wi-Fi", maxLines = 1, softWrap = false)
+                            SingleLineText("Ler via Wi-Fi")
                         }
                         OutlinedButton(
                             onClick = {
@@ -459,9 +464,10 @@ fun CardPuterAdvScreen(
                                     )
                                 }
                             },
+                            contentPadding = CompactButtonPadding,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Testar Ping", maxLines = 1, softWrap = false)
+                            SingleLineText("Testar Ping")
                         }
                     }
                 }
@@ -503,14 +509,14 @@ fun CardPuterAdvScreen(
                     OutlinedTextField(
                         value = importName,
                         onValueChange = { importName = it },
-                        label = { Text("Nome do cartão importado") },
+                        label = { SingleLineText("Nome do cartão") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = nfcFileInput,
                         onValueChange = { nfcFileInput = it },
-                        label = { Text("Conteúdo do arquivo .nfc") },
+                        label = { SingleLineText("Conteúdo .nfc") },
                         minLines = 4,
                         textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         modifier = Modifier.fillMaxWidth()
@@ -529,7 +535,7 @@ fun CardPuterAdvScreen(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Importar .nfc para a Carteira NFC Pulse / Chameleon")
+                        SingleLineText("Importar .nfc para Carteira")
                     }
 
                     if (savedChameleonCards.isNotEmpty()) {
@@ -555,7 +561,7 @@ fun CardPuterAdvScreen(
                                     }) {
                                         Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("Copiar .nfc")
+                                        SingleLineText("Copiar .nfc")
                                     }
                                 }
                             }

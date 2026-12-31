@@ -68,6 +68,7 @@ import io.github.leandromeda.nfcpulse.domain.model.RecordKind
 import io.github.leandromeda.nfcpulse.domain.model.ScannedTagInfo
 import io.github.leandromeda.nfcpulse.ui.components.InfoKeyValueRow
 import io.github.leandromeda.nfcpulse.ui.components.NfcScanAnimation
+import io.github.leandromeda.nfcpulse.ui.components.SingleLineText
 import io.github.leandromeda.nfcpulse.ui.theme.PulseAmber
 import io.github.leandromeda.nfcpulse.ui.theme.PulseEmerald
 
@@ -121,7 +122,7 @@ fun ReadScreen(
                         ) {
                             Icon(Icons.Rounded.Memory, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Analisar Hardware NFC", maxLines = 1, softWrap = false)
+                            SingleLineText("Analisar Hardware NFC")
                         }
                         Spacer(Modifier.height(14.dp))
                         FlowRow(
@@ -133,7 +134,7 @@ fun ReadScreen(
                                     shape = RoundedCornerShape(50),
                                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                                 ) {
-                                    Text(
+                                    SingleLineText(
                                         text = tech,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                         style = MaterialTheme.typography.labelMedium,
@@ -199,7 +200,7 @@ fun ReadScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                Text(
+                                SingleLineText(
                                     text = if (scannedTag.isWritable) "Regravável" else "Somente Leitura",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = if (scannedTag.isWritable) PulseEmerald else PulseAmber
@@ -233,7 +234,7 @@ fun ReadScreen(
                                 ) {
                                     Icon(Icons.Rounded.FileCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Clonar")
+                                    SingleLineText("Clonar")
                                 }
                             }
                             if (scannedTag.records.isNotEmpty()) {
@@ -243,7 +244,7 @@ fun ReadScreen(
                                 ) {
                                     Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Editar")
+                                    SingleLineText("Editar")
                                 }
                             }
                             OutlinedButton(
@@ -252,7 +253,7 @@ fun ReadScreen(
                             ) {
                                 Icon(Icons.Rounded.Memory, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Ler Hex")
+                                SingleLineText("Ler Hex")
                             }
                             OutlinedButton(
                                 onClick = onShareJson,
@@ -260,7 +261,7 @@ fun ReadScreen(
                             ) {
                                 Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Exportar")
+                                SingleLineText("Exportar")
                             }
                         }
                     }
@@ -281,7 +282,7 @@ fun ReadScreen(
                             onClick = { selectedTab = idx },
                             shape = SegmentedButtonDefaults.itemShape(idx, labels.size)
                         ) {
-                            Text(label, maxLines = 1)
+                            SingleLineText(label)
                         }
                     }
                 }
@@ -308,7 +309,7 @@ fun ReadScreen(
                                         text = if (scannedTag.isNdefFormatable)
                                             "Esta tag pode ser formatada e gravada na aba Gravar."
                                         else
-                                            "Use a aba Hex ou o Console APDU em Ferramentas para inspecionar dados proprietários.",
+                                            "Use a aba Hex ou o Console APDU em Funções para inspecionar dados proprietários.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -376,7 +377,7 @@ fun ReadScreen(
                                     Button(onClick = onRequestDeepDump) {
                                         Icon(Icons.Rounded.Memory, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(8.dp))
-                                        Text("Capturar Memória Bruta (Hex)")
+                                        SingleLineText("Ler Memória Bruta (Hex)")
                                     }
                                 }
                             }
@@ -437,7 +438,7 @@ private fun NdefRecordCard(record: ParsedNdefRecord) {
                     shape = RoundedCornerShape(50),
                     color = MaterialTheme.colorScheme.secondaryContainer
                 ) {
-                    Text(
+                    SingleLineText(
                         text = "${record.payloadSize} B",
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         style = MaterialTheme.typography.labelMedium,
@@ -466,7 +467,7 @@ private fun NdefRecordCard(record: ParsedNdefRecord) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AssistChip(
                     onClick = { copyToClipboard(context, record.title, record.content) },
-                    label = { Text("Copiar") },
+                    label = { SingleLineText("Copiar") },
                     leadingIcon = { Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp)) }
                 )
                 val openableUri = when (record.kind) {
@@ -483,7 +484,7 @@ private fun NdefRecordCard(record: ParsedNdefRecord) {
                                 Toast.makeText(context, "Nenhum app encontrado para abrir este link.", Toast.LENGTH_SHORT).show()
                             }
                         },
-                        label = { Text("Abrir") },
+                        label = { SingleLineText("Abrir") },
                         leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, modifier = Modifier.size(16.dp)) }
                     )
                 }

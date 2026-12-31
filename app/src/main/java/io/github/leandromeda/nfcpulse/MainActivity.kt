@@ -328,7 +328,8 @@ private fun NfcPulseMainScaffold(
                                 text = tab.label,
                                 fontSize = 11.sp,
                                 maxLines = 1,
-                                softWrap = false
+                                softWrap = false,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                             )
                         }
                     )
@@ -415,7 +416,13 @@ private fun NfcPulseMainScaffold(
                                     onClick = { toolsSubMode = idx },
                                     shape = SegmentedButtonDefaults.itemShape(idx, 3)
                                 ) {
-                                    Text(label, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                                    Text(
+                                        label,
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }

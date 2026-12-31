@@ -1,6 +1,7 @@
 package io.github.leandromeda.nfcpulse.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -56,10 +58,12 @@ import androidx.compose.ui.unit.dp
 import io.github.leandromeda.nfcpulse.domain.model.ApduExchange
 import io.github.leandromeda.nfcpulse.domain.model.NfcOperationMode
 import io.github.leandromeda.nfcpulse.domain.model.RawMemoryBlock
+import io.github.leandromeda.nfcpulse.ui.components.CompactButtonPadding
 import io.github.leandromeda.nfcpulse.ui.components.NfcApduStreamAnimation
 import io.github.leandromeda.nfcpulse.ui.components.NfcBenchmarkAnimation
 import io.github.leandromeda.nfcpulse.ui.components.NfcCloneAnimation
 import io.github.leandromeda.nfcpulse.ui.components.SectionHeader
+import io.github.leandromeda.nfcpulse.ui.components.SingleLineText
 import io.github.leandromeda.nfcpulse.ui.theme.PulseAmber
 import io.github.leandromeda.nfcpulse.ui.theme.PulseCoral
 import io.github.leandromeda.nfcpulse.ui.theme.PulseEmerald
@@ -115,19 +119,21 @@ fun ToolsScreen(
                     ) {
                         Button(
                             onClick = { onStartOperation(NfcOperationMode.CloneCapture(multiTarget = false)) },
+                            contentPadding = CompactButtonPadding,
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Rounded.FileCopy, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Clonar 1:1")
+                            SingleLineText("Clonar 1:1")
                         }
                         OutlinedButton(
                             onClick = { onStartOperation(NfcOperationMode.CloneCapture(multiTarget = true)) },
+                            contentPadding = CompactButtonPadding,
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Clonar 1:N")
+                            SingleLineText("Clonar 1:N")
                         }
                     }
                 }
@@ -233,15 +239,23 @@ fun ToolsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Button(onClick = { showHexDialog = true }, modifier = Modifier.weight(1f)) {
+                        Button(
+                            onClick = { showHexDialog = true },
+                            contentPadding = CompactButtonPadding,
+                            modifier = Modifier.weight(1f)
+                        ) {
                             Icon(Icons.Rounded.Memory, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Ler Hex (${rawMemoryBlocks.size})", maxLines = 1, softWrap = false)
+                            SingleLineText("Ler Hex (${rawMemoryBlocks.size})")
                         }
-                        OutlinedButton(onClick = { showApduDialog = true }, modifier = Modifier.weight(1f)) {
+                        OutlinedButton(
+                            onClick = { showApduDialog = true },
+                            contentPadding = CompactButtonPadding,
+                            modifier = Modifier.weight(1f)
+                        ) {
                             Icon(Icons.Rounded.Terminal, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Console APDU", maxLines = 1, softWrap = false)
+                            SingleLineText("Console APDU")
                         }
                     }
                 }
@@ -269,7 +283,7 @@ fun ToolsScreen(
                     Button(onClick = { onStartOperation(NfcOperationMode.SignalBenchmark) }) {
                         Icon(Icons.Rounded.Speed, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Iniciar Benchmark RF")
+                        SingleLineText("Iniciar Benchmark RF")
                     }
                 }
             }
@@ -323,9 +337,9 @@ fun ToolsScreen(
                         showLockWarning = false
                         onStartOperation(NfcOperationMode.LockReadOnly)
                     }
-                ) { Text("Continuar para Bloqueio") }
+                ) { SingleLineText("Bloquear Tag") }
             },
-            dismissButton = { TextButton(onClick = { showLockWarning = false }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { showLockWarning = false }) { SingleLineText("Cancelar") } }
         )
     }
 
@@ -340,8 +354,22 @@ fun ToolsScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Anote a senha! Sem ela você não conseguirá alterar a tag.", style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(pwd, { pwd = it.uppercase().take(8) }, label = { Text("Senha (8 dígitos Hex = 4 bytes)") }, singleLine = true)
-                    OutlinedTextField(pack, { pack = it.uppercase().take(4) }, label = { Text("PACK (4 dígitos Hex = 2 bytes)") }, singleLine = true)
+                    OutlinedTextField(
+                        value = pwd,
+                        onValueChange = { pwd = it.uppercase().take(8) },
+                        label = { SingleLineText("Senha (8 Hex)") },
+                        placeholder = { SingleLineText("1234ABCD") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = pack,
+                        onValueChange = { pack = it.uppercase().take(4) },
+                        label = { SingleLineText("PACK (4 Hex)") },
+                        placeholder = { SingleLineText("9876") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = protectRead, onCheckedChange = { protectRead = it })
                         Text("Bloquear também leitura (padrão: apenas gravação)", style = MaterialTheme.typography.bodySmall)
@@ -352,9 +380,9 @@ fun ToolsScreen(
                 Button(onClick = {
                     showSetPasswordDialog = false
                     onStartOperation(NfcOperationMode.SetNtagPassword(pwd, pack, protectRead))
-                }) { Text("Aplicar na Tag") }
+                }) { SingleLineText("Aplicar") }
             },
-            dismissButton = { TextButton(onClick = { showSetPasswordDialog = false }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { showSetPasswordDialog = false }) { SingleLineText("Cancelar") } }
         )
     }
 
@@ -365,15 +393,22 @@ fun ToolsScreen(
             onDismissRequest = { showRemovePasswordDialog = false },
             title = { Text("Remover Senha NTAG21x") },
             text = {
-                OutlinedTextField(pwd, { pwd = it.uppercase().take(8) }, label = { Text("Senha atual (8 dígitos Hex)") }, singleLine = true)
+                OutlinedTextField(
+                    value = pwd,
+                    onValueChange = { pwd = it.uppercase().take(8) },
+                    label = { SingleLineText("Senha atual (8 Hex)") },
+                    placeholder = { SingleLineText("1234ABCD") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             },
             confirmButton = {
                 Button(onClick = {
                     showRemovePasswordDialog = false
                     onStartOperation(NfcOperationMode.RemoveNtagPassword(pwd))
-                }) { Text("Remover Senha") }
+                }) { SingleLineText("Remover") }
             },
-            dismissButton = { TextButton(onClick = { showRemovePasswordDialog = false }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { showRemovePasswordDialog = false }) { SingleLineText("Cancelar") } }
         )
     }
 
@@ -392,8 +427,10 @@ fun ToolsScreen(
                     OutlinedTextField(
                         value = customKey,
                         onValueChange = { customKey = it.uppercase().take(12) },
-                        label = { Text("Chave MIFARE 6 bytes (12 Hex)") },
-                        singleLine = true
+                        label = { SingleLineText("Chave MIFARE (12 Hex)") },
+                        placeholder = { SingleLineText("FFFFFFFFFFFF") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             },
@@ -401,9 +438,9 @@ fun ToolsScreen(
                 Button(onClick = {
                     showHexDialog = false
                     onStartOperation(NfcOperationMode.RawMemoryRead(customKey))
-                }) { Text("Escanear Memória") }
+                }) { SingleLineText("Escanear") }
             },
-            dismissButton = { TextButton(onClick = { showHexDialog = false }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { showHexDialog = false }) { SingleLineText("Cancelar") } }
         )
     }
 
@@ -422,20 +459,27 @@ fun ToolsScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Presets rápidos:", style = MaterialTheme.typography.labelMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         presets.take(2).forEach { (label, hex) ->
-                            AssistChip(onClick = { apduHex = hex }, label = { Text(label) })
+                            AssistChip(onClick = { apduHex = hex }, label = { SingleLineText(label) })
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         presets.drop(2).forEach { (label, hex) ->
-                            AssistChip(onClick = { apduHex = hex }, label = { Text(label) })
+                            AssistChip(onClick = { apduHex = hex }, label = { SingleLineText(label) })
                         }
                     }
                     OutlinedTextField(
                         value = apduHex,
                         onValueChange = { apduHex = it.uppercase() },
-                        label = { Text("Comando C-APDU (Hex)") },
+                        label = { SingleLineText("Comando C-APDU (Hex)") },
+                        placeholder = { SingleLineText("00 A4 04 00 ...") },
                         minLines = 2,
                         textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         modifier = Modifier.fillMaxWidth()
@@ -449,10 +493,10 @@ fun ToolsScreen(
                 }) {
                     Icon(Icons.AutoMirrored.Rounded.Send, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Enviar para Cartão")
+                    SingleLineText("Enviar")
                 }
             },
-            dismissButton = { TextButton(onClick = { showApduDialog = false }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { showApduDialog = false }) { SingleLineText("Cancelar") } }
         )
     }
 }

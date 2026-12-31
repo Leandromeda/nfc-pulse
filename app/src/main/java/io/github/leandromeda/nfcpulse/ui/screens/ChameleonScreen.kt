@@ -99,8 +99,10 @@ import io.github.leandromeda.nfcpulse.ui.components.ChameleonSlotLedBar
 import io.github.leandromeda.nfcpulse.ui.components.ChameleonSlotPalette
 import io.github.leandromeda.nfcpulse.ui.components.ChameleonSniffEyeAnimation
 import io.github.leandromeda.nfcpulse.ui.components.ChameleonTongueScanAnimation
+import io.github.leandromeda.nfcpulse.ui.components.CompactButtonPadding
 import io.github.leandromeda.nfcpulse.ui.components.FeedbackBanner
 import io.github.leandromeda.nfcpulse.ui.components.SectionHeader
+import io.github.leandromeda.nfcpulse.ui.components.SingleLineText
 import io.github.leandromeda.nfcpulse.ui.theme.PulseAmber
 import io.github.leandromeda.nfcpulse.ui.theme.PulseCoral
 import io.github.leandromeda.nfcpulse.ui.theme.PulseEmerald
@@ -225,7 +227,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                             ) {
                                 Icon(Icons.AutoMirrored.Rounded.BluetoothSearching, null, modifier = Modifier.size(17.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Reconectar Chameleon")
+                                SingleLineText("Reconectar Chameleon")
                             }
                         }
                     }
@@ -299,7 +301,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                             ) {
                                 Icon(Icons.AutoMirrored.Rounded.BluetoothSearching, null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text(if (isScanningBle) "Procurando Chameleon BLE..." else "Conectar via Bluetooth (BLE)")
+                                SingleLineText(if (isScanningBle) "Procurando BLE..." else "Conectar via Bluetooth")
                             }
                             Spacer(Modifier.height(6.dp))
                             Text(
@@ -314,19 +316,21 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                             ) {
                                 OutlinedButton(
                                     onClick = { viewModel.connectUsb() },
+                                    contentPadding = CompactButtonPadding,
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Icon(Icons.Rounded.Usb, null, modifier = Modifier.size(17.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("USB-C OTG")
+                                    SingleLineText("USB-C OTG")
                                 }
                                 OutlinedButton(
                                     onClick = { viewModel.connectSimulator() },
+                                    contentPadding = CompactButtonPadding,
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(17.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Modo Demo")
+                                    SingleLineText("Modo Demo")
                                 }
                             }
                         }
@@ -368,7 +372,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                     Text(dev.name, style = MaterialTheme.typography.titleMedium)
                                     Text("${dev.address} • Sinal ${dev.rssi} dBm", style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
                                 }
-                                Text("Conectar", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                                SingleLineText("Conectar", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -397,7 +401,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                             ) {
                                 Icon(Icons.Rounded.Download, null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Restaurar Firmware em Modo DFU")
+                                SingleLineText("Restaurar via Modo DFU")
                             }
                         }
                     }
@@ -431,18 +435,15 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                         )
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
+                            SingleLineText(
                                 text = info.modelName,
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                softWrap = false
+                                fontWeight = FontWeight.Bold
                             )
-                            Text(
+                            SingleLineText(
                                 text = "FW ${info.firmwareVersion} • ${info.transportName}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         IconButton(
@@ -475,14 +476,12 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                             shape = RoundedCornerShape(50),
                             color = if (info.isReaderMode) PulseAmber.copy(alpha = 0.18f) else slotAccent.copy(alpha = 0.18f)
                         ) {
-                            Text(
+                            SingleLineText(
                                 text = if (info.isReaderMode) "MODO LEITOR" else "SLOT ${info.activeSlot + 1} ATIVO",
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (info.isReaderMode) PulseAmber else slotAccent,
-                                maxLines = 1,
-                                softWrap = false
+                                color = if (info.isReaderMode) PulseAmber else slotAccent
                             )
                         }
 
@@ -496,12 +495,10 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                             ) {
                                 Icon(Icons.Rounded.BatteryChargingFull, null, tint = PulseEmerald, modifier = Modifier.size(14.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text(
+                                SingleLineText(
                                     text = if (info.batteryVoltageMv > 0) "${info.batteryPercent}% (${"%.2f".format(info.batteryVoltageMv / 1000.0)}V)" else "USB / Carregando",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    softWrap = false
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }
@@ -511,13 +508,11 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                             shape = RoundedCornerShape(50),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh
                         ) {
-                            Text(
+                            SingleLineText(
                                 text = if (info.isReaderMode) "Ir p/ Emulador" else "Ir p/ Leitor",
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                softWrap = false
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
                     }
@@ -537,7 +532,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                     FilterChip(
                         selected = subTab == idx,
                         onClick = { subTab = idx },
-                        label = { Text(title, maxLines = 1, softWrap = false) }
+                        label = { SingleLineText(title) }
                     )
                 }
             }
@@ -628,7 +623,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                         FilterChip(
                                             selected = emuCfg.writeMode == wm,
                                             onClick = { viewModel.updateEmulatorConfig(writeMode = wm) },
-                                            label = { Text(wm.labelPt) }
+                                            label = { SingleLineText(wm.labelPt) }
                                         )
                                     }
                                 }
@@ -670,19 +665,21 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                 ) {
                                     Button(
                                         onClick = { viewModel.scanHf14A() },
+                                        contentPadding = CompactButtonPadding,
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Icon(Icons.Rounded.Nfc, null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text("Ler HF 13.56")
+                                        SingleLineText("Ler HF 13.56")
                                     }
                                     OutlinedButton(
                                         onClick = { viewModel.checkSector0MifareKeys() },
+                                        contentPadding = CompactButtonPadding,
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Icon(Icons.Rounded.Key, null, modifier = Modifier.size(17.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text("Chaves MF1")
+                                        SingleLineText("Chaves MF1")
                                     }
                                 }
 
@@ -706,7 +703,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                         FilterChip(
                                             selected = selectedLfProtocol == lf,
                                             onClick = { selectedLfProtocol = lf },
-                                            label = { Text(lf.label.substringBefore(" ")) }
+                                            label = { SingleLineText(lf.label.substringBefore(" ")) }
                                         )
                                     }
                                 }
@@ -718,7 +715,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                 ) {
                                     Icon(Icons.Rounded.Radar, null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
-                                    Text("Ler Tag LF 125 kHz (${selectedLfProtocol.label})")
+                                    SingleLineText("Ler LF 125 kHz (${selectedLfProtocol.label.substringBefore(" ")})")
                                 }
                             }
                         }
@@ -742,29 +739,35 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Button(onClick = { showSaveScanDialog = true }) {
+                                        Button(onClick = { showSaveScanDialog = true }, contentPadding = CompactButtonPadding) {
                                             Icon(Icons.Rounded.Save, null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(6.dp))
-                                            Text("Salvar")
+                                            SingleLineText("Salvar")
                                         }
-                                        OutlinedButton(onClick = {
-                                            viewModel.loadCardToSlot(
-                                                info.activeSlot,
-                                                ChameleonSavedCard(
-                                                    name = "${scan.tagType.label} Clone",
-                                                    tagType = scan.tagType,
-                                                    uidHex = scan.uidHex,
-                                                    atqaHex = scan.atqaHex,
-                                                    sakHex = scan.sakHex,
-                                                    atsHex = scan.atsHex
+                                        OutlinedButton(
+                                            onClick = {
+                                                viewModel.loadCardToSlot(
+                                                    info.activeSlot,
+                                                    ChameleonSavedCard(
+                                                        name = "${scan.tagType.label} Clone",
+                                                        tagType = scan.tagType,
+                                                        uidHex = scan.uidHex,
+                                                        atqaHex = scan.atqaHex,
+                                                        sakHex = scan.sakHex,
+                                                        atsHex = scan.atsHex
+                                                    )
                                                 )
-                                            )
-                                        }) {
-                                            Text("Enviar p/ Slot ${info.activeSlot + 1}")
+                                            },
+                                            contentPadding = CompactButtonPadding
+                                        ) {
+                                            SingleLineText("Enviar p/ Slot ${info.activeSlot + 1}")
                                         }
                                         if (scan.frequency == ChameleonFrequency.LF) {
-                                            OutlinedButton(onClick = { t5577WriteCard = scan.tagType to scan.uidHex }) {
-                                                Text("Clonar T5577")
+                                            OutlinedButton(
+                                                onClick = { t5577WriteCard = scan.tagType to scan.uidHex },
+                                                contentPadding = CompactButtonPadding
+                                            ) {
+                                                SingleLineText("Clonar T5577")
                                             }
                                         }
                                     }
@@ -789,7 +792,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                 Button(onClick = { showNewCardDialog = true }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                                     Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Novo")
+                                    SingleLineText("Novo")
                                 }
                             }
                         )
@@ -818,19 +821,22 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                     }
                                 }
                                 Spacer(Modifier.height(8.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
                                     Button(
                                         onClick = { viewModel.loadCardToSlot(info.activeSlot, card) },
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                     ) {
-                                        Text("Emular no Slot ${info.activeSlot + 1}")
+                                        SingleLineText("Emular no Slot ${info.activeSlot + 1}")
                                     }
                                     if (isLf) {
                                         OutlinedButton(
                                             onClick = { t5577WriteCard = card.tagType to card.uidHex },
                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                         ) {
-                                            Text("Gravar T5577")
+                                            SingleLineText("Gravar T5577")
                                         }
                                     }
                                 }
@@ -873,24 +879,40 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                     )
                                     Spacer(Modifier.height(12.dp))
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Button(onClick = { viewModel.fetchMfkey32() }, modifier = Modifier.weight(1f)) {
+                                        Button(
+                                            onClick = { viewModel.fetchMfkey32() },
+                                            contentPadding = CompactButtonPadding,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
                                             Icon(Icons.Rounded.Key, null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(6.dp))
-                                            Text("Coletar MFKey32")
+                                            SingleLineText("MFKey32")
                                         }
-                                        OutlinedButton(onClick = { viewModel.toggleHfField(!hfFieldOn) }, modifier = Modifier.weight(1f)) {
+                                        OutlinedButton(
+                                            onClick = { viewModel.toggleHfField(!hfFieldOn) },
+                                            contentPadding = CompactButtonPadding,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
                                             Icon(Icons.Rounded.Bolt, null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(4.dp))
-                                            Text(if (hfFieldOn) "Campo: ON" else "Campo: OFF")
+                                            SingleLineText(if (hfFieldOn) "Campo: ON" else "Campo: OFF")
                                         }
                                     }
                                     Spacer(Modifier.height(8.dp))
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        OutlinedButton(onClick = { viewModel.runHfSniffer() }, modifier = Modifier.weight(1f)) {
-                                            Text("Sniffer HF 14A")
+                                        OutlinedButton(
+                                            onClick = { viewModel.runHfSniffer() },
+                                            contentPadding = CompactButtonPadding,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            SingleLineText("Sniffer HF 14A")
                                         }
-                                        OutlinedButton(onClick = { viewModel.runLfSniffer() }, modifier = Modifier.weight(1f)) {
-                                            Text("Sniffer LF 125k")
+                                        OutlinedButton(
+                                            onClick = { viewModel.runLfSniffer() },
+                                            contentPadding = CompactButtonPadding,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            SingleLineText("Sniffer LF 125k")
                                         }
                                     }
                                 }
@@ -940,26 +962,49 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text("Editor T55xx & Limpador de Senha T5577", style = MaterialTheme.typography.titleMedium)
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        OutlinedTextField(t55Block, { t55Block = it.filter(Char::isDigit).take(1) }, label = { Text("Bloco (0-7)") }, modifier = Modifier.weight(0.35f), singleLine = true)
-                                        OutlinedTextField(t55Data, { t55Data = it.uppercase().take(8) }, label = { Text("Dados (4B Hex)") }, modifier = Modifier.weight(0.65f), singleLine = true)
+                                        OutlinedTextField(
+                                            value = t55Block,
+                                            onValueChange = { t55Block = it.filter(Char::isDigit).take(1) },
+                                            label = { SingleLineText("Bloco") },
+                                            placeholder = { SingleLineText("0-7") },
+                                            modifier = Modifier.weight(0.35f),
+                                            singleLine = true
+                                        )
+                                        OutlinedTextField(
+                                            value = t55Data,
+                                            onValueChange = { t55Data = it.uppercase().take(8) },
+                                            label = { SingleLineText("Dados (4B Hex)") },
+                                            placeholder = { SingleLineText("000880E0") },
+                                            modifier = Modifier.weight(0.65f),
+                                            singleLine = true
+                                        )
                                     }
-                                    OutlinedTextField(t55Pwd, { t55Pwd = it.uppercase().take(8) }, label = { Text("Senha Atual T5577 (padrão 20206666)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                    OutlinedTextField(
+                                        value = t55Pwd,
+                                        onValueChange = { t55Pwd = it.uppercase().take(8) },
+                                        label = { SingleLineText("Senha T5577") },
+                                        placeholder = { SingleLineText("Padrão: 20206666") },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        singleLine = true
+                                    )
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Button(
                                             onClick = { viewModel.writeT55xxBlock(t55Block.toIntOrNull() ?: 0, t55Data, t55Pwd) },
+                                            contentPadding = CompactButtonPadding,
                                             modifier = Modifier.weight(1f)
                                         ) {
                                             Icon(Icons.Rounded.Memory, null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(6.dp))
-                                            Text("Gravar Bloco")
+                                            SingleLineText("Gravar Bloco")
                                         }
                                         OutlinedButton(
                                             onClick = { viewModel.cleanT55xxPassword(t55Pwd) },
+                                            contentPadding = CompactButtonPadding,
                                             modifier = Modifier.weight(1f)
                                         ) {
                                             Icon(Icons.Rounded.CleaningServices, null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(6.dp))
-                                            Text("Limpar Senha")
+                                            SingleLineText("Limpar Senha")
                                         }
                                     }
                                 }
@@ -974,21 +1019,38 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                             ) {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text("Console de Comandos Brutos", style = MaterialTheme.typography.titleMedium)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        FilterChip(selected = !isRawHf14a, onClick = { isRawHf14a = false }, label = { Text("CMD Firmware") })
-                                        FilterChip(selected = isRawHf14a, onClick = { isRawHf14a = true }, label = { Text("HF 14A Raw") })
+                                    Row(
+                                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        FilterChip(selected = !isRawHf14a, onClick = { isRawHf14a = false }, label = { SingleLineText("CMD Firmware") })
+                                        FilterChip(selected = isRawHf14a, onClick = { isRawHf14a = true }, label = { SingleLineText("HF 14A Raw") })
                                     }
                                     if (!isRawHf14a) {
-                                        OutlinedTextField(rawCmdId, { rawCmdId = it.filter(Char::isDigit) }, label = { Text("ID Comando (ex: 1000=Ver, 1025=Bat)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                        OutlinedTextField(
+                                            value = rawCmdId,
+                                            onValueChange = { rawCmdId = it.filter(Char::isDigit) },
+                                            label = { SingleLineText("ID do Comando") },
+                                            placeholder = { SingleLineText("Ex: 1000=Ver, 1025=Bat") },
+                                            singleLine = true,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
                                     }
-                                    OutlinedTextField(rawPayload, { rawPayload = it.uppercase() }, label = { Text(if (isRawHf14a) "Frame 14A Hex (ex: 26 ou 3000)" else "Payload Hex (opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                    OutlinedTextField(
+                                        value = rawPayload,
+                                        onValueChange = { rawPayload = it.uppercase() },
+                                        label = { SingleLineText(if (isRawHf14a) "Frame 14A (Hex)" else "Payload Hex") },
+                                        placeholder = { SingleLineText(if (isRawHf14a) "Ex: 26 ou 3000" else "Opcional") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
                                     Button(
                                         onClick = { viewModel.sendRawCommand(rawCmdId.toIntOrNull() ?: 1000, rawPayload, isRawHf14a) },
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Icon(Icons.Rounded.Terminal, null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(8.dp))
-                                        Text("Executar Comando")
+                                        SingleLineText("Executar Comando")
                                     }
                                     rawConsoleLog.take(5).forEach { line ->
                                         Text(line, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), color = MaterialTheme.colorScheme.primary)
@@ -1016,7 +1078,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                             FilterChip(
                                                 selected = hwSettings.animationMode == m,
                                                 onClick = { viewModel.setAnimationMode(m) },
-                                                label = { Text(m.labelPt) }
+                                                label = { SingleLineText(m.labelPt) }
                                             )
                                         }
                                     }
@@ -1041,23 +1103,24 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                         OutlinedTextField(
                                             value = pinDraft,
                                             onValueChange = { pinDraft = it.filter(Char::isDigit).take(6) },
-                                            label = { Text("PIN BLE (6 dígitos)") },
+                                            label = { SingleLineText("PIN BLE (6 dígitos)") },
                                             singleLine = true,
                                             modifier = Modifier.weight(1f)
                                         )
                                         Button(
                                             enabled = pinDraft.length == 6,
-                                            onClick = { viewModel.setBlePin(pinDraft) }
-                                        ) { Text("Salvar PIN") }
+                                            onClick = { viewModel.setBlePin(pinDraft) },
+                                            contentPadding = CompactButtonPadding
+                                        ) { SingleLineText("Salvar") }
                                     }
                                     OutlinedButton(onClick = { viewModel.clearBleBonds() }, modifier = Modifier.fillMaxWidth()) {
-                                        Text("Limpar Dispositivos BLE Pareados")
+                                        SingleLineText("Limpar Pareados BLE")
                                     }
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                     Text("Tempo de Hibernação (Sleep: ${hwSettings.sleepTimeoutSec}s)", style = MaterialTheme.typography.labelMedium)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         listOf(15, 30, 60, 120).forEach { sec ->
-                                            FilterChip(selected = hwSettings.sleepTimeoutSec == sec, onClick = { viewModel.setSleepTimeout(sec) }, label = { Text("${sec}s") })
+                                            FilterChip(selected = hwSettings.sleepTimeoutSec == sec, onClick = { viewModel.setSleepTimeout(sec) }, label = { SingleLineText("${sec}s") })
                                         }
                                     }
                                 }
@@ -1086,11 +1149,11 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                         if (firmwareState is ChameleonFirmwareState.Checking) {
                                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                                             Spacer(Modifier.width(8.dp))
-                                            Text("Consultando GitHub Oficial...")
+                                            SingleLineText("Consultando GitHub...")
                                         } else {
                                             Icon(Icons.Rounded.SystemUpdateAlt, null, modifier = Modifier.size(17.dp))
                                             Spacer(Modifier.width(8.dp))
-                                            Text("Verificar Atualização de Firmware")
+                                            SingleLineText("Verificar Firmware")
                                         }
                                     }
 
@@ -1131,7 +1194,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                                     ) {
                                                         Icon(Icons.Rounded.Download, null, modifier = Modifier.size(16.dp))
                                                         Spacer(Modifier.width(6.dp))
-                                                        Text(if (checked.updateAvailable) "Atualizar para ${stable.tagName} via DFU" else "Reinstalar ${stable.tagName} via DFU")
+                                                        SingleLineText(if (checked.updateAvailable) "Atualizar p/ ${stable.tagName}" else "Reinstalar ${stable.tagName}")
                                                     }
                                                 }
                                                 checked.latestDev?.let { dev ->
@@ -1139,7 +1202,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                                         onClick = { pendingFlashRelease = dev },
                                                         modifier = Modifier.fillMaxWidth()
                                                     ) {
-                                                        Text("Instalar Versão Dev (${dev.tagName} • ${dev.sizeBytes / 1024} KB)")
+                                                        SingleLineText("Instalar Dev (${dev.tagName})")
                                                     }
                                                 }
                                             }
@@ -1150,17 +1213,17 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                     OutlinedButton(onClick = { viewModel.refreshAllState() }, modifier = Modifier.fillMaxWidth()) {
                                         Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text("Ressincronizar Estado do Dispositivo")
+                                        SingleLineText("Ressincronizar Dispositivo")
                                     }
                                     OutlinedButton(onClick = { viewModel.enterBootloaderDfu() }, modifier = Modifier.fillMaxWidth()) {
                                         Icon(Icons.Rounded.SystemUpdateAlt, null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text("Entrar em Modo DFU Manualmente")
+                                        SingleLineText("Modo DFU Manual")
                                     }
                                     OutlinedButton(onClick = { viewModel.resetSettings() }, modifier = Modifier.fillMaxWidth()) {
                                         Icon(Icons.Rounded.RestartAlt, null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text("Resetar Apenas Configurações")
+                                        SingleLineText("Resetar Configurações")
                                     }
                                     Button(
                                         onClick = { showFactoryResetDialog = true },
@@ -1169,7 +1232,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                     ) {
                                         Icon(Icons.Rounded.Warning, null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text("Reset de Fábrica (Apaga Todos os Slots)")
+                                        SingleLineText("Reset de Fábrica")
                                     }
                                 }
                             }
@@ -1188,14 +1251,22 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
         AlertDialog(
             onDismissRequest = { renameDialogFreq = null },
             title = { Text("Renomear Slot ${info.activeSlot + 1} (${freq.labelPt})") },
-            text = { OutlinedTextField(text, { text = it.take(32) }, label = { Text("Apelido (até 32 chars)") }, singleLine = true) },
+            text = {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.take(32) },
+                    label = { SingleLineText("Apelido (até 32 chars)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
             confirmButton = {
                 Button(onClick = {
                     viewModel.renameSlot(info.activeSlot, freq, text)
                     renameDialogFreq = null
-                }) { Text("Salvar na Flash") }
+                }) { SingleLineText("Salvar") }
             },
-            dismissButton = { TextButton(onClick = { renameDialogFreq = null }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { renameDialogFreq = null }) { SingleLineText("Cancelar") } }
         )
     }
 
@@ -1220,7 +1291,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { pickTagTypeFreq = null }) { Text("Fechar") } }
+            confirmButton = { TextButton(onClick = { pickTagTypeFreq = null }) { SingleLineText("Fechar") } }
         )
     }
 
@@ -1229,14 +1300,22 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
         AlertDialog(
             onDismissRequest = { showSaveScanDialog = false },
             title = { Text("Salvar Cartão na Carteira") },
-            text = { OutlinedTextField(name, { name = it }, label = { Text("Nome do cartão") }, singleLine = true) },
+            text = {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { SingleLineText("Nome do cartão") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
             confirmButton = {
                 Button(onClick = {
                     viewModel.saveLastScanToVault(name)
                     showSaveScanDialog = false
-                }) { Text("Salvar") }
+                }) { SingleLineText("Salvar") }
             },
-            dismissButton = { TextButton(onClick = { showSaveScanDialog = false }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { showSaveScanDialog = false }) { SingleLineText("Cancelar") } }
         )
     }
 
@@ -1249,22 +1328,36 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
             title = { Text("Criar Cartão Virtual") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(name, { name = it }, label = { Text("Nome (ex: Portaria)") }, singleLine = true)
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { SingleLineText("Nome") },
+                        placeholder = { SingleLineText("Ex: Portaria") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(ChameleonTagType.MIFARE_1K, ChameleonTagType.NTAG_215, ChameleonTagType.EM410X, ChameleonTagType.HID_PROX, ChameleonTagType.VIKING).forEach { t ->
-                            FilterChip(selected = type == t, onClick = { type = t }, label = { Text(t.label.substringBefore(" ")) })
+                            FilterChip(selected = type == t, onClick = { type = t }, label = { SingleLineText(t.label.substringBefore(" ")) })
                         }
                     }
-                    OutlinedTextField(uid, { uid = it.uppercase() }, label = { Text("UID / ID em Hex") }, singleLine = true)
+                    OutlinedTextField(
+                        value = uid,
+                        onValueChange = { uid = it.uppercase() },
+                        label = { SingleLineText("UID / ID (Hex)") },
+                        placeholder = { SingleLineText("04:A1:B2:C3") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             },
             confirmButton = {
                 Button(onClick = {
                     viewModel.saveCard(ChameleonSavedCard(name = name.ifBlank { type.label }, tagType = type, uidHex = uid))
                     showNewCardDialog = false
-                }) { Text("Criar") }
+                }) { SingleLineText("Criar") }
             },
-            dismissButton = { TextButton(onClick = { showNewCardDialog = false }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { showNewCardDialog = false }) { SingleLineText("Cancelar") } }
         )
     }
 
@@ -1276,16 +1369,23 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Encoste uma tag virgem T5577 na antena LF do Chameleon Ultra para gravar:\n${lfType.label} • $uidHex", style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(newKey, { newKey = it.uppercase().take(8) }, label = { Text("Chave T5577 (4B Hex, padrão 20206666)") }, singleLine = true)
+                    OutlinedTextField(
+                        value = newKey,
+                        onValueChange = { newKey = it.uppercase().take(8) },
+                        label = { SingleLineText("Chave T5577 (4B Hex)") },
+                        placeholder = { SingleLineText("Padrão: 20206666") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             },
             confirmButton = {
                 Button(onClick = {
                     viewModel.writeLfToT5577(lfType, uidHex, newKey)
                     t5577WriteCard = null
-                }) { Text("Gravar T5577") }
+                }) { SingleLineText("Gravar") }
             },
-            dismissButton = { TextButton(onClick = { t5577WriteCard = null }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { t5577WriteCard = null }) { SingleLineText("Cancelar") } }
         )
     }
 
@@ -1311,9 +1411,9 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                         showFactoryResetDialog = false
                         viewModel.factoryReset()
                     }
-                ) { Text("Executar Reset") }
+                ) { SingleLineText("Executar Reset") }
             },
-            dismissButton = { TextButton(onClick = { showFactoryResetDialog = false }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { showFactoryResetDialog = false }) { SingleLineText("Cancelar") } }
         )
     }
 
@@ -1344,9 +1444,9 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                     } else {
                         withBlePermissions { viewModel.flashChameleonFirmware(target, alreadyInDfuMode = false) }
                     }
-                }) { Text("Iniciar Atualização DFU") }
+                }) { SingleLineText("Iniciar DFU") }
             },
-            dismissButton = { TextButton(onClick = { pendingFlashRelease = null }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { pendingFlashRelease = null }) { SingleLineText("Cancelar") } }
         )
     }
 
@@ -1361,16 +1461,19 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                         "Selecione o modelo do seu Chameleon já em modo Bootloader/DFU. O app baixará o firmware estável oficial e gravará automaticamente via BLE ou USB-C.",
                         style = MaterialTheme.typography.bodySmall
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         FilterChip(
                             selected = !recoverLite,
                             onClick = { recoverLite = false },
-                            label = { Text("Chameleon Ultra") }
+                            label = { SingleLineText("Chameleon Ultra") }
                         )
                         FilterChip(
                             selected = recoverLite,
                             onClick = { recoverLite = true },
-                            label = { Text("Chameleon Lite") }
+                            label = { SingleLineText("Chameleon Lite") }
                         )
                     }
                 }
@@ -1380,9 +1483,9 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                     val isLite = recoverLite
                     showDfuRecoveryDialog = false
                     withBlePermissions { viewModel.recoverChameleonInDfuMode(isLite) }
-                }) { Text("Baixar e Restaurar") }
+                }) { SingleLineText("Restaurar") }
             },
-            dismissButton = { TextButton(onClick = { showDfuRecoveryDialog = false }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { showDfuRecoveryDialog = false }) { SingleLineText("Cancelar") } }
         )
     }
 }
@@ -1415,10 +1518,13 @@ private fun SlotFrequencyCard(
                 Switch(checked = enabled, onCheckedChange = onToggle)
             }
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssistChip(onClick = onChangeType, label = { Text("Tipo") }, leadingIcon = { Icon(Icons.Rounded.Settings, null, modifier = Modifier.size(15.dp)) })
-                AssistChip(onClick = onRename, label = { Text("Renomear") }, leadingIcon = { Icon(Icons.Rounded.Edit, null, modifier = Modifier.size(15.dp)) })
-                AssistChip(onClick = onClear, label = { Text("Limpar") }, leadingIcon = { Icon(Icons.Rounded.Delete, null, modifier = Modifier.size(15.dp)) })
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AssistChip(onClick = onChangeType, label = { SingleLineText("Tipo") }, leadingIcon = { Icon(Icons.Rounded.Settings, null, modifier = Modifier.size(15.dp)) })
+                AssistChip(onClick = onRename, label = { SingleLineText("Renomear") }, leadingIcon = { Icon(Icons.Rounded.Edit, null, modifier = Modifier.size(15.dp)) })
+                AssistChip(onClick = onClear, label = { SingleLineText("Limpar") }, leadingIcon = { Icon(Icons.Rounded.Delete, null, modifier = Modifier.size(15.dp)) })
             }
         }
     }
@@ -1449,7 +1555,7 @@ private fun ButtonActionPickerRow(
                 FilterChip(
                     selected = current == act,
                     onClick = { onSelect(act) },
-                    label = { Text(act.labelPt, maxLines = 1) }
+                    label = { SingleLineText(act.labelPt) }
                 )
             }
         }

@@ -1,6 +1,7 @@
 package io.github.leandromeda.nfcpulse.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -59,8 +60,10 @@ import io.github.leandromeda.nfcpulse.domain.model.AutomationActionType
 import io.github.leandromeda.nfcpulse.domain.model.AutomationRule
 import io.github.leandromeda.nfcpulse.domain.model.HceProfile
 import io.github.leandromeda.nfcpulse.domain.model.RecordKind
+import io.github.leandromeda.nfcpulse.ui.components.CompactButtonPadding
 import io.github.leandromeda.nfcpulse.ui.components.NfcAutomationAnimation
 import io.github.leandromeda.nfcpulse.ui.components.NfcHceBroadcastAnimation
+import io.github.leandromeda.nfcpulse.ui.components.SingleLineText
 import io.github.leandromeda.nfcpulse.ui.theme.PulseEmerald
 
 @Composable
@@ -99,7 +102,7 @@ fun EmulateAutomateScreen(
                     onClick = { tab = idx },
                     shape = SegmentedButtonDefaults.itemShape(idx, 2)
                 ) {
-                    Text(label)
+                    SingleLineText(label)
                 }
             }
         }
@@ -175,7 +178,7 @@ fun EmulateAutomateScreen(
                         Button(onClick = { showNewHceDialog = true }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                             Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Novo Cartão")
+                            SingleLineText("Novo Cartão")
                         }
                     }
                 }
@@ -221,9 +224,9 @@ fun EmulateAutomateScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Monitor APDU HCE em Tempo Real (${hceLogs.size})", style = MaterialTheme.typography.titleMedium)
+                        Text("Monitor APDU HCE (${hceLogs.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                         if (hceLogs.isNotEmpty()) {
-                            TextButton(onClick = onClearHceLogs) { Text("Limpar") }
+                            TextButton(onClick = onClearHceLogs) { SingleLineText("Limpar") }
                         }
                     }
                 }
@@ -285,17 +288,28 @@ fun EmulateAutomateScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Spacer(Modifier.height(12.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = { showNewRuleDialog = true }) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = { showNewRuleDialog = true },
+                                    contentPadding = CompactButtonPadding,
+                                    modifier = Modifier.weight(1f)
+                                ) {
                                     Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Nova Automação")
+                                    Spacer(Modifier.width(4.dp))
+                                    SingleLineText("Nova Regra")
                                 }
                                 if (automationRules.isEmpty()) {
-                                    OutlinedButton(onClick = onCreateSampleAutomation) {
+                                    OutlinedButton(
+                                        onClick = onCreateSampleAutomation,
+                                        contentPadding = CompactButtonPadding,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
                                         Icon(Icons.Rounded.Bolt, null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("Criar Exemplo")
+                                        SingleLineText("Criar Exemplo")
                                     }
                                 }
                             }
@@ -314,7 +328,7 @@ fun EmulateAutomateScreen(
                                     Text(rule.name, style = MaterialTheme.typography.titleMedium)
                                     Text(
                                         text = if (rule.triggerUid.isNotBlank()) "Gatilho UID: ${rule.triggerUid} • ${rule.runCount}x executada"
-                                        else "Sem UID vinculado (toque em Vincular Tag ou Grave na Tag)",
+                                        else "Sem UID vinculado (toque em Vincular ou Gravar)",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.primary
                                     )
@@ -333,33 +347,43 @@ fun EmulateAutomateScreen(
                                 )
                             }
                             Spacer(Modifier.height(10.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(
-                                    onClick = { onBindAutomationUid(rule.id) },
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Icon(Icons.Rounded.Link, null, modifier = Modifier.size(15.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Vincular Tag")
+                                    OutlinedButton(
+                                        onClick = { onBindAutomationUid(rule.id) },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Link, null, modifier = Modifier.size(15.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        SingleLineText("Vincular")
+                                    }
+                                    OutlinedButton(
+                                        onClick = { onWriteAutomationToTag(rule) },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Nfc, null, modifier = Modifier.size(15.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        SingleLineText("Gravar")
+                                    }
+                                    Button(
+                                        onClick = { onTestRunAutomation(rule) },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(15.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        SingleLineText("Testar")
+                                    }
                                 }
-                                OutlinedButton(
-                                    onClick = { onWriteAutomationToTag(rule) },
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                                ) {
-                                    Icon(Icons.Rounded.Nfc, null, modifier = Modifier.size(15.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Gravar")
-                                }
-                                Button(
-                                    onClick = { onTestRunAutomation(rule) },
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                                ) {
-                                    Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(15.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Testar")
-                                }
-                                Spacer(Modifier.weight(1f))
-                                IconButton(onClick = { onDeleteAutomationRule(rule.id) }) {
+                                IconButton(onClick = { onDeleteAutomationRule(rule.id) }, modifier = Modifier.size(36.dp)) {
                                     Icon(Icons.Rounded.Delete, contentDescription = "Apagar", modifier = Modifier.size(18.dp))
                                 }
                             }
@@ -410,32 +434,47 @@ private fun NewHceProfileDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(name, { name = it }, label = { Text("Nome do cartão (ex: Meu Site)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = mode == "TYPE4_NDEF", onClick = { mode = "TYPE4_NDEF" }, label = { Text("Tag Type 4 NDEF") })
-                    FilterChip(selected = mode == "CUSTOM_AID", onClick = { mode = "CUSTOM_AID" }, label = { Text("Custom AID") })
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { SingleLineText("Nome do cartão") },
+                    placeholder = { SingleLineText("Ex: Meu Site") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(selected = mode == "TYPE4_NDEF", onClick = { mode = "TYPE4_NDEF" }, label = { SingleLineText("Tag Type 4") })
+                    FilterChip(selected = mode == "CUSTOM_AID", onClick = { mode = "CUSTOM_AID" }, label = { SingleLineText("Custom AID") })
                 }
                 if (mode == "TYPE4_NDEF") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         listOf(RecordKind.URL, RecordKind.TEXT, RecordKind.WIFI).forEach { k ->
-                            FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(k.titlePt) })
+                            FilterChip(selected = kind == k, onClick = { kind = k }, label = { SingleLineText(k.titlePt) })
                         }
                     }
                     OutlinedTextField(
-                        primary,
-                        { primary = it },
-                        label = { Text(if (kind == RecordKind.WIFI) "SSID do Wi-Fi" else if (kind == RecordKind.URL) "URL (https://...)" else "Texto") },
+                        value = primary,
+                        onValueChange = { primary = it },
+                        label = { SingleLineText(if (kind == RecordKind.WIFI) "SSID do Wi-Fi" else if (kind == RecordKind.URL) "URL" else "Texto") },
+                        placeholder = { SingleLineText(if (kind == RecordKind.URL) "https://..." else if (kind == RecordKind.WIFI) "Nome da rede" else "Conteúdo") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     if (kind == RecordKind.WIFI) {
-                        OutlinedTextField(secondary, { secondary = it }, label = { Text("Senha do Wi-Fi") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(secondary, { secondary = it }, label = { SingleLineText("Senha do Wi-Fi") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
                 } else {
                     OutlinedTextField(
-                        primary,
-                        { primary = it.uppercase() },
-                        label = { Text("Payload Hex ou Texto para AID F04E464350554C5345") },
+                        value = primary,
+                        onValueChange = { primary = it.uppercase() },
+                        label = { SingleLineText("Payload Hex / Texto") },
+                        placeholder = { SingleLineText("AID F04E464350554C5345") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -455,9 +494,9 @@ private fun NewHceProfileDialog(
                         isActive = true
                     )
                 )
-            }) { Text("Salvar e Ativar") }
+            }) { SingleLineText("Salvar") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+        dismissButton = { TextButton(onClick = onDismiss) { SingleLineText("Cancelar") } }
     )
 }
 
@@ -480,55 +519,62 @@ private fun NewAutomationRuleDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(name, { name = it }, label = { Text("Nome da automação") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(name, { name = it }, label = { SingleLineText("Nome da automação") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Text("Adicionar ação:", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(
                         AutomationActionType.TOGGLE_TORCH,
                         AutomationActionType.SPEAK_TTS,
                         AutomationActionType.OPEN_URL
                     ).forEach { t ->
-                        FilterChip(selected = selectedType == t, onClick = { selectedType = t }, label = { Text(t.labelPt) })
+                        FilterChip(selected = selectedType == t, onClick = { selectedType = t }, label = { SingleLineText(t.labelPt) })
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(
                         AutomationActionType.HTTP_WEBHOOK,
                         AutomationActionType.SET_RINGER_MODE,
                         AutomationActionType.SET_MEDIA_VOLUME
                     ).forEach { t ->
-                        FilterChip(selected = selectedType == t, onClick = { selectedType = t }, label = { Text(t.labelPt) })
+                        FilterChip(selected = selectedType == t, onClick = { selectedType = t }, label = { SingleLineText(t.labelPt) })
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(
                         AutomationActionType.LAUNCH_APP,
                         AutomationActionType.SHOW_NOTIFICATION,
                         AutomationActionType.OPEN_SETTINGS_PANEL
                     ).forEach { t ->
-                        FilterChip(selected = selectedType == t, onClick = { selectedType = t }, label = { Text(t.labelPt) })
+                        FilterChip(selected = selectedType == t, onClick = { selectedType = t }, label = { SingleLineText(t.labelPt) })
                     }
                 }
 
                 if (selectedType != AutomationActionType.TOGGLE_TORCH && selectedType != AutomationActionType.VIBRATE) {
-                    val hint1 = when (selectedType) {
-                        AutomationActionType.OPEN_URL -> "URL (ex: https://github.com/Leandromeda)"
-                        AutomationActionType.LAUNCH_APP -> "Pacote (ex: com.spotify.music)"
-                        AutomationActionType.SET_RINGER_MODE -> "Normal, Vibrar ou Silencioso"
-                        AutomationActionType.SET_MEDIA_VOLUME -> "Volume 0 a 100"
-                        AutomationActionType.SPEAK_TTS -> "Frase para o celular falar"
-                        AutomationActionType.HTTP_WEBHOOK -> "URL do Webhook (Home Assistant / IoT)"
-                        AutomationActionType.SHOW_NOTIFICATION -> "Título da notificação"
-                        AutomationActionType.OPEN_SETTINGS_PANEL -> "WIFI, BLUETOOTH, NFC ou VOLUME"
-                        else -> "Parâmetro"
+                    val (label1, placeholder1) = when (selectedType) {
+                        AutomationActionType.OPEN_URL -> "URL" to "https://github.com/Leandromeda"
+                        AutomationActionType.LAUNCH_APP -> "Pacote do app" to "com.spotify.music"
+                        AutomationActionType.SET_RINGER_MODE -> "Modo de som" to "Normal, Vibrar ou Silencioso"
+                        AutomationActionType.SET_MEDIA_VOLUME -> "Volume (0 a 100)" to "Ex: 70"
+                        AutomationActionType.SPEAK_TTS -> "Frase para falar" to "Ex: Modo casa ativado"
+                        AutomationActionType.HTTP_WEBHOOK -> "URL do Webhook" to "Home Assistant / IoT"
+                        AutomationActionType.SHOW_NOTIFICATION -> "Título" to "Ex: Tag detectada"
+                        AutomationActionType.OPEN_SETTINGS_PANEL -> "Painel" to "WIFI, BLUETOOTH, NFC"
+                        else -> "Parâmetro" to ""
                     }
-                    OutlinedTextField(p1, { p1 = it }, label = { Text(hint1) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(
+                        value = p1,
+                        onValueChange = { p1 = it },
+                        label = { SingleLineText(label1) },
+                        placeholder = if (placeholder1.isNotEmpty()) ({ SingleLineText(placeholder1) }) else null,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
                 if (selectedType == AutomationActionType.HTTP_WEBHOOK || selectedType == AutomationActionType.SHOW_NOTIFICATION) {
                     OutlinedTextField(
-                        p2,
-                        { p2 = it },
-                        label = { Text(if (selectedType == AutomationActionType.HTTP_WEBHOOK) "Método (GET ou POST)" else "Mensagem") },
+                        value = p2,
+                        onValueChange = { p2 = it },
+                        label = { SingleLineText(if (selectedType == AutomationActionType.HTTP_WEBHOOK) "Método (GET/POST)" else "Mensagem") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -540,11 +586,12 @@ private fun NewAutomationRuleDialog(
                         p1 = ""
                         p2 = ""
                     },
+                    contentPadding = CompactButtonPadding,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Adicionar Ação à Lista (${actions.size})")
+                    SingleLineText("Adicionar Ação (${actions.size})")
                 }
 
                 actions.forEachIndexed { idx, a ->
@@ -563,8 +610,8 @@ private fun NewAutomationRuleDialog(
                         )
                     )
                 }
-            ) { Text("Salvar Regra") }
+            ) { SingleLineText("Salvar") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+        dismissButton = { TextButton(onClick = onDismiss) { SingleLineText("Cancelar") } }
     )
 }

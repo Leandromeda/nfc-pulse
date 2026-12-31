@@ -1,6 +1,7 @@
 package io.github.leandromeda.nfcpulse.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -53,7 +54,9 @@ import io.github.leandromeda.nfcpulse.data.local.NdefTemplateEntity
 import io.github.leandromeda.nfcpulse.data.nfc.NdefCodec
 import io.github.leandromeda.nfcpulse.domain.model.RecordDraft
 import io.github.leandromeda.nfcpulse.domain.model.RecordKind
+import io.github.leandromeda.nfcpulse.ui.components.CompactButtonPadding
 import io.github.leandromeda.nfcpulse.ui.components.NfcWriteAnimation
+import io.github.leandromeda.nfcpulse.ui.components.SingleLineText
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -111,16 +114,20 @@ fun WriteScreen(
                     ) {
                         Button(
                             onClick = { showPickerSheet = true },
+                            contentPadding = CompactButtonPadding,
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Adicionar Registro")
+                            SingleLineText("Novo Registro")
                         }
-                        OutlinedButton(onClick = { showTemplatesDialog = true }) {
+                        OutlinedButton(
+                            onClick = { showTemplatesDialog = true },
+                            contentPadding = CompactButtonPadding
+                        ) {
                             Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Perfis (${savedTemplates.size})")
+                            SingleLineText("Perfis (${savedTemplates.size})")
                         }
                     }
                 }
@@ -156,11 +163,12 @@ fun WriteScreen(
                         ) {
                             Button(
                                 onClick = onStartWrite,
+                                contentPadding = CompactButtonPadding,
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Rounded.Nfc, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("Gravar na Tag ($estimatedBytes B)")
+                                Spacer(Modifier.width(6.dp))
+                                SingleLineText("Gravar Tag ($estimatedBytes B)")
                             }
                             IconButton(onClick = { showSaveTemplateDialog = true }) {
                                 Icon(Icons.Rounded.BookmarkAdd, contentDescription = "Salvar Perfil")
@@ -257,7 +265,7 @@ fun WriteScreen(
                                 shape = RoundedCornerShape(50),
                                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                             ) {
-                                Text(
+                                SingleLineText(
                                     kind.category,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                     style = MaterialTheme.typography.labelMedium,
@@ -294,7 +302,8 @@ fun WriteScreen(
                 OutlinedTextField(
                     value = templateName,
                     onValueChange = { templateName = it },
-                    label = { Text("Nome do perfil (ex: Wi-Fi Visitas)") },
+                    label = { SingleLineText("Nome do perfil") },
+                    placeholder = { SingleLineText("Ex: Wi-Fi Visitas") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -307,9 +316,9 @@ fun WriteScreen(
                             showSaveTemplateDialog = false
                         }
                     }
-                ) { Text("Salvar") }
+                ) { SingleLineText("Salvar") }
             },
-            dismissButton = { TextButton(onClick = { showSaveTemplateDialog = false }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { showSaveTemplateDialog = false }) { SingleLineText("Cancelar") } }
         )
     }
 
@@ -341,7 +350,7 @@ fun WriteScreen(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showTemplatesDialog = false }) { Text("Fechar") } }
+            confirmButton = { TextButton(onClick = { showTemplatesDialog = false }) { SingleLineText("Fechar") } }
         )
     }
 }
@@ -379,100 +388,113 @@ private fun RecordFormDialog(
             ) {
                 when (kind) {
                     RecordKind.TEXT -> {
-                        OutlinedTextField(f1, { f1 = it }, label = { Text("Mensagem de texto") }, minLines = 3, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(option, { option = it }, label = { Text("Idioma ISO (ex: pt, en)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Mensagem de texto") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(option, { option = it }, label = { SingleLineText("Idioma ISO") }, placeholder = { SingleLineText("Ex: pt, en") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
                     RecordKind.URL -> {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("https://", "http://", "").forEach { sc ->
-                                FilterChip(selected = option == sc, onClick = { option = sc }, label = { Text(sc.ifBlank { "Livre" }) })
+                                FilterChip(selected = option == sc, onClick = { option = sc }, label = { SingleLineText(sc.ifBlank { "Livre" }) })
                             }
                         }
-                        OutlinedTextField(f1, { f1 = it }, label = { Text("Endereço (ex: github.com/Leandromeda)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Endereço") }, placeholder = { SingleLineText("github.com/Leandromeda") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
                     RecordKind.WIFI -> {
-                        OutlinedTextField(f1, { f1 = it }, label = { Text("Nome da Rede (SSID)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Nome da Rede (SSID)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("WPA2", "WPA", "OPEN").forEach { auth ->
-                                FilterChip(selected = option == auth, onClick = { option = auth }, label = { Text(auth) })
+                                FilterChip(selected = option == auth, onClick = { option = auth }, label = { SingleLineText(auth) })
                             }
                         }
                         if (option != "OPEN") {
-                            OutlinedTextField(f2, { f2 = it }, label = { Text("Senha do Wi-Fi") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(f2, { f2 = it }, label = { SingleLineText("Senha do Wi-Fi") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         }
                     }
                     RecordKind.BLUETOOTH -> {
-                        OutlinedTextField(f1, { f1 = it }, label = { Text("Endereço MAC (ex: AA:BB:CC:DD:EE:FF)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(f2, { f2 = it }, label = { Text("Nome do Dispositivo (opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Endereço MAC") }, placeholder = { SingleLineText("AA:BB:CC:DD:EE:FF") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f2, { f2 = it }, label = { SingleLineText("Nome (opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
                     RecordKind.SOCIAL -> {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("GitHub", "Instagram", "WhatsApp").forEach { net ->
-                                FilterChip(selected = option == net, onClick = { option = net }, label = { Text(net) })
+                                FilterChip(selected = option == net, onClick = { option = net }, label = { SingleLineText(net) })
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("LinkedIn", "Telegram", "YouTube").forEach { net ->
-                                FilterChip(selected = option == net, onClick = { option = net }, label = { Text(net) })
+                                FilterChip(selected = option == net, onClick = { option = net }, label = { SingleLineText(net) })
                             }
                         }
-                        OutlinedTextField(f1, { f1 = it }, label = { Text(if (option == "WhatsApp") "Número com DDI (ex: 5511999999999)" else "Usuário / Handle") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(
+                            value = f1,
+                            onValueChange = { f1 = it },
+                            label = { SingleLineText(if (option == "WhatsApp") "Número com DDI" else "Usuário / Handle") },
+                            placeholder = { SingleLineText(if (option == "WhatsApp") "5511999999999" else "@usuario") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                     RecordKind.CONTACT -> {
-                        OutlinedTextField(f1, { f1 = it }, label = { Text("Nome Completo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(f2, { f2 = it }, label = { Text("Telefone") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(f3, { f3 = it }, label = { Text("E-mail") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(f4, { f4 = it }, label = { Text("Empresa / Cargo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Nome Completo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f2, { f2 = it }, label = { SingleLineText("Telefone") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f3, { f3 = it }, label = { SingleLineText("E-mail") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f4, { f4 = it }, label = { SingleLineText("Empresa / Cargo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
                     RecordKind.EMAIL -> {
-                        OutlinedTextField(f1, { f1 = it }, label = { Text("Destinatário") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(f2, { f2 = it }, label = { Text("Assunto") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(f3, { f3 = it }, label = { Text("Corpo da mensagem") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Destinatário") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f2, { f2 = it }, label = { SingleLineText("Assunto") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f3, { f3 = it }, label = { SingleLineText("Corpo da mensagem") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                     }
                     RecordKind.PHONE -> {
-                        OutlinedTextField(f1, { f1 = it }, label = { Text("Telefone (ex: +5511999999999)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Telefone") }, placeholder = { SingleLineText("+5511999999999") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
                     RecordKind.SMS -> {
-                        OutlinedTextField(f1, { f1 = it }, label = { Text("Número") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(f2, { f2 = it }, label = { Text("Mensagem") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Número") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f2, { f2 = it }, label = { SingleLineText("Mensagem") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                     }
                     RecordKind.LOCATION -> {
-                        OutlinedTextField(f1, { f1 = it }, label = { Text("Latitude (ex: -23.550520)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(f2, { f2 = it }, label = { Text("Longitude (ex: -46.633308)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(f3, { f3 = it }, label = { Text("Rótulo do local (opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Latitude") }, placeholder = { SingleLineText("-23.550520") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f2, { f2 = it }, label = { SingleLineText("Longitude") }, placeholder = { SingleLineText("-46.633308") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f3, { f3 = it }, label = { SingleLineText("Rótulo (opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
                     RecordKind.APP_AAR -> {
-                        OutlinedTextField(f1, { f1 = it }, label = { Text("Package Name (ex: com.whatsapp)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Package Name") }, placeholder = { SingleLineText("com.whatsapp") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
                     RecordKind.SMART_POSTER -> {
-                        OutlinedTextField(f2, { f2 = it }, label = { Text("Título do Smart Poster") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(f1, { f1 = it }, label = { Text("URL de destino") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f2, { f2 = it }, label = { SingleLineText("Título do Poster") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("URL de destino") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
                     RecordKind.EMERGENCY_ICE -> {
-                        OutlinedTextField(f1, { f1 = it }, label = { Text("Nome do Portador") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(option, { option = it }, label = { Text("Tipo Sanguíneo (ex: O+, A-)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(f2, { f2 = it }, label = { Text("Telefone de Emergência (ICE)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(f3, { f3 = it }, label = { Text("Alergias / Condições médicas") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Nome do Portador") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(option, { option = it }, label = { SingleLineText("Tipo Sanguíneo") }, placeholder = { SingleLineText("O+, A-") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f2, { f2 = it }, label = { SingleLineText("Telefone ICE") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f3, { f3 = it }, label = { SingleLineText("Alergias / Condições") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                     }
                     RecordKind.CRYPTO_PIX -> {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("PIX", "Bitcoin", "Ethereum").forEach { c ->
-                                FilterChip(selected = option == c, onClick = { option = c }, label = { Text(c) })
+                                FilterChip(selected = option == c, onClick = { option = c }, label = { SingleLineText(c) })
                             }
                         }
-                        OutlinedTextField(f1, { f1 = it }, label = { Text(if (option == "PIX") "Chave PIX ou Código Copia e Cola" else "Endereço da carteira") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(
+                            value = f1,
+                            onValueChange = { f1 = it },
+                            label = { SingleLineText(if (option == "PIX") "Chave PIX / Copia e Cola" else "Endereço da carteira") },
+                            minLines = 2,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                     RecordKind.CUSTOM_MIME -> {
-                        OutlinedTextField(f1, { f1 = it }, label = { Text("Tipo MIME (ex: application/json)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(f2, { f2 = it }, label = { Text("Conteúdo / Payload") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Tipo MIME") }, placeholder = { SingleLineText("application/json") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f2, { f2 = it }, label = { SingleLineText("Conteúdo / Payload") }, minLines = 3, modifier = Modifier.fillMaxWidth())
                     }
                     RecordKind.EXTERNAL_TYPE -> {
-                        OutlinedTextField(f1, { f1 = it }, label = { Text("Domínio (ex: nfcpulse.app)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(f2, { f2 = it }, label = { Text("Tipo (ex: badge)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(f3, { f3 = it }, label = { Text("Payload") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Domínio") }, placeholder = { SingleLineText("nfcpulse.app") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f2, { f2 = it }, label = { SingleLineText("Tipo") }, placeholder = { SingleLineText("badge") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f3, { f3 = it }, label = { SingleLineText("Payload") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                     }
                     else -> {
-                        OutlinedTextField(f1, { f1 = it }, label = { Text("Valor") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Valor") }, modifier = Modifier.fillMaxWidth())
                     }
                 }
             }
@@ -500,8 +522,8 @@ private fun RecordFormDialog(
                         )
                     )
                 }
-            ) { Text("Adicionar") }
+            ) { SingleLineText("Adicionar") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+        dismissButton = { TextButton(onClick = onDismiss) { SingleLineText("Cancelar") } }
     )
 }

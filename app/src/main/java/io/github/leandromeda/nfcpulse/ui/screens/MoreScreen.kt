@@ -63,7 +63,9 @@ import io.github.leandromeda.nfcpulse.domain.model.AppPreferences
 import io.github.leandromeda.nfcpulse.domain.model.ReleaseInfo
 import io.github.leandromeda.nfcpulse.domain.model.ThemeMode
 import io.github.leandromeda.nfcpulse.domain.model.UpdateState
+import io.github.leandromeda.nfcpulse.ui.components.CompactButtonPadding
 import io.github.leandromeda.nfcpulse.ui.components.SectionHeader
+import io.github.leandromeda.nfcpulse.ui.components.SingleLineText
 import io.github.leandromeda.nfcpulse.ui.components.formatBytes
 import io.github.leandromeda.nfcpulse.ui.theme.PulseAmber
 import io.github.leandromeda.nfcpulse.ui.theme.PulseCoral
@@ -180,7 +182,7 @@ fun MoreScreen(
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Visitar GitHub de @Leandromeda")
+                        SingleLineText("GitHub de @Leandromeda")
                     }
                     Spacer(Modifier.height(8.dp))
                     Row(
@@ -191,22 +193,24 @@ fun MoreScreen(
                             onClick = {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.WEBSITE_URL)))
                             },
+                            contentPadding = CompactButtonPadding,
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Rounded.Language, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Site Oficial")
+                            SingleLineText("Site Oficial")
                         }
                         OutlinedButton(
                             onClick = {
                                 val repoUrl = "https://github.com/${BuildConfig.GITHUB_OWNER}/${BuildConfig.GITHUB_REPO}"
                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(repoUrl)))
                             },
+                            contentPadding = CompactButtonPadding,
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Rounded.Code, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Repositório")
+                            SingleLineText("Repositório")
                         }
                     }
                 }
@@ -233,7 +237,7 @@ fun MoreScreen(
                             FilterChip(
                                 selected = preferences.themeMode == tm,
                                 onClick = { onSetThemeMode(tm) },
-                                label = { Text(tm.labelPt) }
+                                label = { SingleLineText(tm.labelPt) }
                             )
                         }
                     }
@@ -253,7 +257,7 @@ fun MoreScreen(
                 icon = Icons.Rounded.History,
                 action = {
                     if (historyItems.isNotEmpty()) {
-                        TextButton(onClick = onClearHistory) { Text("Limpar") }
+                        TextButton(onClick = onClearHistory) { SingleLineText("Limpar") }
                     }
                 }
             )
@@ -267,14 +271,15 @@ fun MoreScreen(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    label = { Text("Buscar por UID, chip ou conteúdo") },
+                    label = { SingleLineText("Buscar tag") },
+                    placeholder = { SingleLineText("UID, chip ou conteúdo") },
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
                 FilterChip(
                     selected = onlyFavorites,
                     onClick = { onlyFavorites = !onlyFavorites },
-                    label = { Text("Favoritos") },
+                    label = { SingleLineText("Favoritos") },
                     leadingIcon = { Icon(Icons.Rounded.Star, null, modifier = Modifier.size(16.dp)) }
                 )
             }
@@ -351,7 +356,7 @@ private fun UpdaterCard(
                     Button(onClick = onCheck) {
                         Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Verificar Atualizações Agora")
+                        SingleLineText("Verificar Atualizações")
                     }
                 }
 
@@ -372,7 +377,7 @@ private fun UpdaterCard(
                     OutlinedButton(onClick = onCheck) {
                         Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Verificar Novamente")
+                        SingleLineText("Verificar Novamente")
                     }
                 }
 
@@ -386,7 +391,7 @@ private fun UpdaterCard(
                     Button(onClick = { onDownload(rel) }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Rounded.Download, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Baixar e Atualizar (${formatBytes(rel.apkSizeBytes)})")
+                        SingleLineText("Baixar e Atualizar (${formatBytes(rel.apkSizeBytes)})")
                     }
                 }
 
@@ -419,7 +424,7 @@ private fun UpdaterCard(
                     Button(onClick = { onInstall(updateState.apkPath) }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Rounded.InstallMobile, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Instalar ${updateState.release.tagName} Agora")
+                        SingleLineText("Instalar ${updateState.release.tagName}")
                     }
                 }
 
@@ -429,7 +434,7 @@ private fun UpdaterCard(
                     OutlinedButton(onClick = onCheck) {
                         Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Tentar Novamente")
+                        SingleLineText("Tentar Novamente")
                     }
                 }
             }
