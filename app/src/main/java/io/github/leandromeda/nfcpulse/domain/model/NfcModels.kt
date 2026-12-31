@@ -1,0 +1,238 @@
+package io.github.leandromeda.nfcpulse.domain.model
+
+import kotlinx.serialization.Serializable
+import java.util.UUID
+
+enum class RecordKind(
+    val titlePt: String,
+    val subtitlePt: String,
+    val category: String
+) {
+    TEXT("Texto", "Mensagem em texto simples com idioma", "Básico"),
+    URL("URL / Link", "Site, app web ou deep link", "Básico"),
+    WIFI("Rede Wi-Fi", "Conexão automática via WSC binário", "Conectividade"),
+    BLUETOOTH("Bluetooth", "Emparelhamento OOB por endereço MAC", "Conectividade"),
+    SOCIAL("Rede Social", "GitHub, Instagram, WhatsApp, LinkedIn e mais", "Social"),
+    CONTACT("Contato (vCard)", "Cartão de visitas digital vCard 3.0", "Social"),
+    EMAIL("E-mail", "Destinatário, assunto e corpo", "Comunicação"),
+    PHONE("Telefone", "Discagem direta para um número", "Comunicação"),
+    SMS("SMS", "Número e mensagem pré-preenchida", "Comunicação"),
+    LOCATION("Localização (GPS)", "Latitude, longitude e mapa", "Utilidades"),
+    APP_AAR("Abrir App (AAR)", "Android Application Record por pacote", "Utilidades"),
+    SMART_POSTER("Smart Poster", "Link + título combinados no padrão NFC Forum", "Avançado"),
+    EMERGENCY_ICE("Emergência (ICE)", "Tipo sanguíneo, alergias e contato de emergência", "Utilidades"),
+    CRYPTO_PIX("PIX / Cripto", "Chave PIX Copia e Cola, Bitcoin ou Ethereum", "Pagamentos"),
+    AUTOMATION("Gatilho de Automação", "Executa ações no celular ao encostar a tag", "Automação"),
+    CUSTOM_MIME("MIME Personalizado", "Tipo MIME arbitrário com payload livre", "Avançado"),
+    EXTERNAL_TYPE("Tipo Externo (URN)", "Registro externo domínio:tipo personalizado", "Avançado"),
+    UNKNOWN("Dados Brutos", "Registro NDEF genérico ou proprietário", "Avançado")
+}
+
+@Serializable
+data class ParsedNdefRecord(
+    val index: Int,
+    val kind: RecordKind,
+    val tnfName: String,
+    val typeString: String,
+    val idString: String = "",
+    val title: String,
+    val content: String,
+    val details: Map<String, String> = emptyMap(),
+    val payloadSize: Int,
+    val payloadHex: String
+)
+
+@Serializable
+data class RecordDraft(
+    val id: String = UUID.randomUUID().toString(),
+    val kind: RecordKind,
+    val primaryValue: String = "",
+    val secondaryValue: String = "",
+    val tertiaryValue: String = "",
+    val quaternaryValue: String = "",
+    val extraFields: Map<String, String> = emptyMap()
+) {
+    fun summary(): String = when (kind) {
+        RecordKind.TEXT -> primaryValue.ifBlank { "Texto vazio" }
+        RecordKind.URL -> "${extraFields["scheme"] ?: "https://"}$primaryValue"
+        RecordKind.WIFI -> "SSID: ${primaryValue.ifBlank { "(sem nome)" }} (${extraFields["auth"] ?: "WPA2"})"
+        RecordKind.BLUETOOTH -> "${secondaryValue.ifBlank { "Dispositivo BT" }} • $primaryValue"
+        RecordKind.SOCIAL -> "${extraFields["network"] ?: "GitHub"}: $primaryValue"
+        RecordKind.CONTACT -> primaryValue.ifBlank { "Novo contato" }
+        RecordKind.EMAIL -> primaryValue.ifBlank { "E-mail" }
+        RecordKind.PHONE -> primaryValue.ifBlank { "Número" }
+        RecordKind.SMS -> "$primaryValue: ${secondaryValue.take(28)}"
+        RecordKind.LOCATION -> "$primaryValue, $secondaryValue"
+        RecordKind.APP_AAR -> primaryValue.ifBlank { "Pacote Android" }
+        RecordKind.SMART_POSTER -> "${secondaryValue.ifBlank { "Poster" }} → $primaryValue"
+        RecordKind.EMERGENCY_ICE -> "ICE: ${primaryValue.ifBlank { "Paciente" }} (${extraFields["bloodType"] ?: "?"})"
+        RecordKind.CRYPTO_PIX -> "${extraFields["coin"] ?: "PIX"}: ${primaryValue.take(28)}"
+        RecordKind.AUTOMATION -> "Automação: ${primaryValue.ifBlank { "Fluxo" }}"
+        RecordKind.CUSTOM_MIME -> "$primaryValue (${secondaryValue.length} chars)"
+        RecordKind.EXTERNAL_TYPE -> "$primaryValue:$secondaryValue"
+        RecordKind.UNKNOWN -> primaryValue.take(32)
+    }
+}
+
+@Serializable
+data class RawMemoryBlock(
+    val label: String,
+    val address: Int,
+    val hexData: String,
+    val asciiData: String,
+    val isLockedOrError: Boolean = false
+)
+
+@Serializable
+data class ScannedTagInfo(
+    val uidHex: String,
+    val uidColonHex: String,
+    val uidDecimal: String,
+    val uidReversedHex: String,
+    val manufacturer: String,
+    val chipModel: String,
+    val technologies: List<String>,
+    val atqa: String = "",
+    val sak: String = "",
+    val historicalBytes: String = "",
+    val dsfId: String = "",
+    val isNdefFormatted: Boolean = false,
+    val isNdefFormatable: Boolean = false,
+    val isWritable: Boolean = false,
+    val canMakeReadOnly: Boolean = false,
+    val maxNdefSizeBytes: Int = 0,
+    val usedNdefSizeBytes: Int = 0,
+    val ndefType: String = "",
+    val records: List<ParsedNdefRecord> = emptyList(),
+    val rawMemory: List<RawMemoryBlock> = emptyList(),
+    val rawNdefBase64: String? = null,
+    val scanLatencyMs: Long = 0L,
+    val scannedAtMillis: Long = System.currentTimeMillis()
+)
+
+@Serializable
+data class ApduExchange(
+    val id: String = UUID.randomUUID().toString(),
+    val timestamp: Long = System.currentTimeMillis(),
+    val commandHex: String,
+    val responseHex: String,
+    val statusWord: String,
+    val statusDescription: String,
+    val latencyMs: Long = 0L,
+    val directionLabel: String = "APDU"
+)
+
+@Serializable
+enum class AutomationActionType(val labelPt: String, val descriptionPt: String) {
+    OPEN_URL("Abrir Link", "Abre uma URL no navegador padrão"),
+    LAUNCH_APP("Abrir Aplicativo", "Inicia um app instalado pelo pacote"),
+    TOGGLE_TORCH("Alternar Lanterna", "Liga ou desliga o flash da câmera"),
+    SET_RINGER_MODE("Modo de Som", "Define Normal, Vibrar ou Silencioso"),
+    SET_MEDIA_VOLUME("Volume de Mídia", "Ajusta o volume de mídia (0–100%)"),
+    SPEAK_TTS("Falar Texto (Voz)", "Lê uma frase em voz alta usando TTS"),
+    COPY_CLIPBOARD("Copiar Texto", "Copia texto para a área de transferência"),
+    SHOW_NOTIFICATION("Enviar Notificação", "Exibe um alerta local no celular"),
+    HTTP_WEBHOOK("Webhook HTTP", "Dispara GET ou POST JSON (IoT / Home Assistant)"),
+    OPEN_SETTINGS_PANEL("Painel do Sistema", "Abre painel de Wi-Fi, Bluetooth, NFC ou Volume"),
+    VIBRATE("Vibrar Padrão", "Executa um pulso tátil de confirmação"),
+    DELAY("Aguardar (segundos)", "Pausa o fluxo antes da próxima ação")
+}
+
+@Serializable
+data class AutomationAction(
+    val id: String = UUID.randomUUID().toString(),
+    val type: AutomationActionType,
+    val param1: String = "",
+    val param2: String = "",
+    val param3: String = ""
+)
+
+@Serializable
+data class AutomationRule(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val triggerUid: String = "",
+    val enabled: Boolean = true,
+    val actions: List<AutomationAction> = emptyList(),
+    val runCount: Int = 0,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Serializable
+data class HceProfile(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val mode: String = "TYPE4_NDEF", // TYPE4_NDEF or CUSTOM_AID
+    val recordKind: RecordKind = RecordKind.URL,
+    val primaryValue: String = "https://github.com/Leandromeda",
+    val secondaryValue: String = "",
+    val customHexPayload: String = "",
+    val isActive: Boolean = false
+)
+
+sealed interface NfcOperationMode {
+    data object IdleRead : NfcOperationMode
+    data class Write(val drafts: List<RecordDraft>, val multiWrite: Boolean, val writtenCount: Int = 0) : NfcOperationMode
+    data class CloneCapture(val multiTarget: Boolean) : NfcOperationMode
+    data class CloneWrite(val rawNdefBytes: ByteArray, val sourceUid: String, val multiTarget: Boolean, val clonedCount: Int = 0) : NfcOperationMode
+    data object Erase : NfcOperationMode
+    data object FormatNdef : NfcOperationMode
+    data object WipeRawMemory : NfcOperationMode
+    data object LockReadOnly : NfcOperationMode
+    data class SetNtagPassword(val passwordHex: String, val packHex: String, val protectRead: Boolean) : NfcOperationMode
+    data class RemoveNtagPassword(val currentPasswordHex: String) : NfcOperationMode
+    data class RawMemoryRead(val customMifareKeyHex: String) : NfcOperationMode
+    data class ApduTransceive(val commandHex: String) : NfcOperationMode
+    data object SignalBenchmark : NfcOperationMode
+    data class BindAutomationUid(val ruleId: String) : NfcOperationMode
+}
+
+data class OperationFeedback(
+    val isSuccess: Boolean,
+    val title: String,
+    val message: String,
+    val timestamp: Long = System.currentTimeMillis()
+)
+
+data class ReleaseInfo(
+    val tagName: String,
+    val versionName: String,
+    val title: String,
+    val changelog: String,
+    val publishedAt: String,
+    val apkName: String,
+    val apkDownloadUrl: String,
+    val apkSizeBytes: Long,
+    val sha256Expected: String? = null,
+    val htmlUrl: String
+)
+
+sealed interface UpdateState {
+    data object Idle : UpdateState
+    data object Checking : UpdateState
+    data class UpToDate(val currentVersion: String) : UpdateState
+    data class Available(val release: ReleaseInfo) : UpdateState
+    data class Downloading(
+        val release: ReleaseInfo,
+        val bytesDownloaded: Long,
+        val totalBytes: Long,
+        val speedBytesPerSec: Long
+    ) : UpdateState
+    data class Verifying(val release: ReleaseInfo) : UpdateState
+    data class ReadyToInstall(val release: ReleaseInfo, val apkPath: String, val sha256Actual: String) : UpdateState
+    data class Error(val message: String) : UpdateState
+}
+
+enum class ThemeMode(val labelPt: String) {
+    SYSTEM("Sistema"),
+    DARK("Escuro"),
+    LIGHT("Claro")
+}
+
+data class AppPreferences(
+    val themeMode: ThemeMode = ThemeMode.DARK,
+    val vibrateOnScan: Boolean = true,
+    val autoSaveHistory: Boolean = true,
+    val autoRunAutomations: Boolean = true,
+    val deepMemoryScanOnRead: Boolean = false
+)

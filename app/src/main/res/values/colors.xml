@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="splash_bg">#081118</color>
+    <color name="pulse_teal">#00D4C4</color>
+    <color name="pulse_dark">#0B151E</color>
+</resources>

@@ -1,0 +1,700 @@
+package io.github.leandromeda.nfcpulse.ui.viewmodel
+
+import android.app.Application
+import android.content.Context
+import android.nfc.NdefMessage
+import android.nfc.Tag
+import android.util.Base64
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.leandromeda.nfcpulse.BuildConfig
+import io.github.leandromeda.nfcpulse.NfcPulseApp
+import io.github.leandromeda.nfcpulse.data.local.AutomationRuleEntity
+import io.github.leandromeda.nfcpulse.data.local.HceProfileEntity
+import io.github.leandromeda.nfcpulse.data.local.NdefTemplateEntity
+import io.github.leandromeda.nfcpulse.data.local.TagHistoryEntity
+import io.github.leandromeda.nfcpulse.data.nfc.AutomationEngine
+import io.github.leandromeda.nfcpulse.data.nfc.HceController
+import io.github.leandromeda.nfcpulse.data.nfc.HexUtils.toHex
+import io.github.leandromeda.nfcpulse.data.nfc.NdefCodec
+import io.github.leandromeda.nfcpulse.data.nfc.NfcRawMemoryEngine
+import io.github.leandromeda.nfcpulse.data.nfc.NfcTagEngine
+import io.github.leandromeda.nfcpulse.data.updater.VersionComparator
+import io.github.leandromeda.nfcpulse.domain.model.ApduExchange
+import io.github.leandromeda.nfcpulse.domain.model.AppPreferences
+import io.github.leandromeda.nfcpulse.domain.model.AutomationAction
+import io.github.leandromeda.nfcpulse.domain.model.AutomationActionType
+import io.github.leandromeda.nfcpulse.domain.model.AutomationRule
+import io.github.leandromeda.nfcpulse.domain.model.HceProfile
+import io.github.leandromeda.nfcpulse.domain.model.NfcOperationMode
+import io.github.leandromeda.nfcpulse.domain.model.OperationFeedback
+import io.github.leandromeda.nfcpulse.domain.model.RawMemoryBlock
+import io.github.leandromeda.nfcpulse.domain.model.RecordDraft
+import io.github.leandromeda.nfcpulse.domain.model.RecordKind
+import io.github.leandromeda.nfcpulse.domain.model.ReleaseInfo
+import io.github.leandromeda.nfcpulse.domain.model.ScannedTagInfo
+import io.github.leandromeda.nfcpulse.domain.model.ThemeMode
+import io.github.leandromeda.nfcpulse.domain.model.UpdateState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.io.File
+
+private val Context.dataStore by preferencesDataStore(name = "nfc_pulse_prefs")
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val app = application as NfcPulseApp
+    private val db = app.database
+    private val automationEngine = app.automationEngine
+    private val updater = app.appUpdater
+    private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
+
+    private val keyTheme = stringPreferencesKey("theme_mode")
+    private val keyVibrate = booleanPreferencesKey("vibrate_on_scan")
+    private val keyAutoHistory = booleanPreferencesKey("auto_save_history")
+    private val keyAutoRun = booleanPreferencesKey("auto_run_automations")
+    private val keyDeepRead = booleanPreferencesKey("deep_memory_read")
+
+    val preferences: StateFlow<AppPreferences> = app.dataStore.data
+        .map { p ->
+            AppPreferences(
+                themeMode = runCatching { ThemeMode.valueOf(p[keyTheme] ?: ThemeMode.DARK.name) }.getOrDefault(ThemeMode.DARK),
+                vibrateOnScan = p[keyVibrate] ?: true,
+                autoSaveHistory = p[keyAutoHistory] ?: true,
+                autoRunAutomations = p[keyAutoRun] ?: true,
+                deepMemoryScanOnRead = p[keyDeepRead] ?: false
+            )
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AppPreferences())
+
+    private val _hasNfcHardware = MutableStateFlow(true)
+    val hasNfcHardware = _hasNfcHardware.asStateFlow()
+
+    private val _isNfcEnabled = MutableStateFlow(true)
+    val isNfcEnabled = _isNfcEnabled.asStateFlow()
+
+    private val _operationMode = MutableStateFlow<NfcOperationMode>(NfcOperationMode.IdleRead)
+    val operationMode = _operationMode.asStateFlow()
+
+    private val _lastScannedTag = MutableStateFlow<ScannedTagInfo?>(null)
+    val lastScannedTag = _lastScannedTag.asStateFlow()
+
+    private val _feedback = MutableStateFlow<OperationFeedback?>(null)
+    val feedback = _feedback.asStateFlow()
+
+    // Writer records builder state
+    private val _writeDrafts = MutableStateFlow<List<RecordDraft>>(emptyList())
+    val writeDrafts = _writeDrafts.asStateFlow()
+
+    private val _multiWriteEnabled = MutableStateFlow(false)
+    val multiWriteEnabled = _multiWriteEnabled.asStateFlow()
+
+    // Tools: Raw memory dump & APDU Console
+    private val _rawMemoryBlocks = MutableStateFlow<List<RawMemoryBlock>>(emptyList())
+    val rawMemoryBlocks = _rawMemoryBlocks.asStateFlow()
+
+    private val _apduHistory = MutableStateFlow<List<ApduExchange>>(emptyList())
+    val apduHistory = _apduHistory.asStateFlow()
+
+    // HCE
+    val hceEnabled = HceController.isEnabled
+    val hceActiveProfile = HceController.activeProfile
+    private val _hceLogs = MutableStateFlow<List<ApduExchange>>(emptyList())
+    val hceLogs = _hceLogs.asStateFlow()
+
+    // Automation live execution status
+    private val _runningAutomationStep = MutableStateFlow<Pair<Int, String>?>(null)
+    val runningAutomationStep = _runningAutomationStep.asStateFlow()
+
+    // In-App Updater state
+    private val _updateState = MutableStateFlow<UpdateState>(UpdateState.Idle)
+    val updateState = _updateState.asStateFlow()
+
+    // Room flows
+    val historyItems: StateFlow<List<TagHistoryEntity>> = db.tagHistoryDao().observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val savedTemplates: StateFlow<List<NdefTemplateEntity>> = db.ndefTemplateDao().observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val automationRules: StateFlow<List<AutomationRule>> = db.automationRuleDao().observeAll()
+        .map { list -> list.mapNotNull { runCatching { json.decodeFromString<AutomationRule>(it.ruleJson) }.getOrNull() } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val hceProfiles: StateFlow<List<HceProfile>> = db.hceProfileDao().observeAll()
+        .map { list -> list.mapNotNull { runCatching { json.decodeFromString<HceProfile>(it.profileJson) }.getOrNull() } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    init {
+        viewModelScope.launch {
+            HceController.apduEvents.collect { event ->
+                _hceLogs.value = (listOf(event) + _hceLogs.value).take(50)
+            }
+        }
+        seedDefaultsIfEmpty()
+        checkForUpdates(silent = true)
+    }
+
+    private fun seedDefaultsIfEmpty() {
+        viewModelScope.launch(Dispatchers.IO) {
+            db.hceProfileDao().observeAll().collect { list ->
+                if (list.isEmpty()) {
+                    val defaultProfiles = listOf(
+                        HceProfile(
+                            id = "default_github",
+                            name = "Perfil GitHub (@Leandromeda)",
+                            mode = "TYPE4_NDEF",
+                            recordKind = RecordKind.URL,
+                            primaryValue = BuildConfig.GITHUB_PROFILE_URL,
+                            isActive = true
+                        ),
+                        HceProfile(
+                            id = "default_vcard",
+                            name = "Cartão de Visita Digital",
+                            mode = "TYPE4_NDEF",
+                            recordKind = RecordKind.TEXT,
+                            primaryValue = "NFC Pulse — Cartão Virtual Type 4 Tag",
+                            isActive = false
+                        ),
+                        HceProfile(
+                            id = "default_custom_aid",
+                            name = "AID Personalizado (NFC Pulse)",
+                            mode = "CUSTOM_AID",
+                            recordKind = RecordKind.TEXT,
+                            primaryValue = "NFCPULSE-OK-2026",
+                            customHexPayload = "4E464350554C5345",
+                            isActive = false
+                        )
+                    )
+                    defaultProfiles.forEach { p ->
+                        db.hceProfileDao().upsert(HceProfileEntity(p.id, p.name, json.encodeToString(p), p.isActive))
+                    }
+                    HceController.updateActiveProfile(defaultProfiles.first())
+                } else {
+                    val active = list.firstOrNull { it.isActive } ?: list.first()
+                    runCatching { json.decodeFromString<HceProfile>(active.profileJson) }
+                        .getOrNull()?.let { HceController.updateActiveProfile(it) }
+                }
+                return@collect
+            }
+        }
+    }
+
+    fun updateNfcHardwareState(hasHardware: Boolean, isEnabled: Boolean) {
+        _hasNfcHardware.value = hasHardware
+        _isNfcEnabled.value = isEnabled
+    }
+
+    fun setOperationMode(mode: NfcOperationMode) {
+        _operationMode.value = mode
+    }
+
+    fun cancelOperation() {
+        _operationMode.value = NfcOperationMode.IdleRead
+    }
+
+    fun clearFeedback() {
+        _feedback.value = null
+    }
+
+    private fun postFeedback(success: Boolean, title: String, message: String) {
+        _feedback.value = OperationFeedback(success, title, message)
+    }
+
+    /**
+     * Central dispatcher invoked by MainActivity whenever Android detects an NFC Tag.
+     */
+    fun onTagDiscovered(tag: Tag) {
+        val prefs = preferences.value
+        if (prefs.vibrateOnScan) {
+            AutomationEngine.vibratePulse(app)
+        }
+        val mode = _operationMode.value
+        viewModelScope.launch(Dispatchers.IO) {
+            when (mode) {
+                NfcOperationMode.IdleRead -> handleReadTag(tag, prefs)
+                is NfcOperationMode.Write -> handleWriteTag(tag, mode)
+                is NfcOperationMode.CloneCapture -> handleCloneCapture(tag, mode)
+                is NfcOperationMode.CloneWrite -> handleCloneWrite(tag, mode)
+                NfcOperationMode.Erase -> handleSimpleOp(NfcTagEngine.eraseTag(tag), "Tag Apagada")
+                NfcOperationMode.FormatNdef -> handleSimpleOp(NfcTagEngine.formatTag(tag), "Tag Formatada")
+                NfcOperationMode.WipeRawMemory -> handleSimpleOp(NfcRawMemoryEngine.wipeUltralightUserMemory(tag), "Memória Zerada")
+                NfcOperationMode.LockReadOnly -> handleSimpleOp(NfcTagEngine.lockTagReadOnly(tag), "Bloqueio Permanente")
+                is NfcOperationMode.SetNtagPassword -> handleSimpleOp(
+                    NfcRawMemoryEngine.setNtagPassword(tag, mode.passwordHex, mode.packHex, mode.protectRead),
+                    "Senha Configurada"
+                )
+                is NfcOperationMode.RemoveNtagPassword -> handleSimpleOp(
+                    NfcRawMemoryEngine.removeNtagPassword(tag, mode.currentPasswordHex),
+                    "Senha Removida"
+                )
+                is NfcOperationMode.RawMemoryRead -> handleRawMemoryDump(tag, mode.customMifareKeyHex)
+                is NfcOperationMode.ApduTransceive -> handleApduCommand(tag, mode.commandHex)
+                NfcOperationMode.SignalBenchmark -> handleSimpleOp(NfcTagEngine.runSignalBenchmark(tag), "Benchmark de Sinal RF")
+                is NfcOperationMode.BindAutomationUid -> handleBindAutomationUid(tag, mode.ruleId)
+            }
+        }
+    }
+
+    private suspend fun handleReadTag(tag: Tag, prefs: AppPreferences) {
+        val info = NfcTagEngine.inspectTag(tag, includeRawMemory = prefs.deepMemoryScanOnRead)
+        _lastScannedTag.value = info
+        if (info.rawMemory.isNotEmpty()) {
+            _rawMemoryBlocks.value = info.rawMemory
+        }
+        val summary = info.records.firstOrNull()?.let { "${it.title}: ${it.content.take(60)}" }
+            ?: "${info.chipModel} (${info.technologies.joinToString(", ")})"
+
+        if (prefs.autoSaveHistory) {
+            db.tagHistoryDao().insert(
+                TagHistoryEntity(
+                    uidHex = info.uidColonHex,
+                    chipModel = info.chipModel,
+                    manufacturer = info.manufacturer,
+                    summary = summary,
+                    tagInfoJson = json.encodeToString(info),
+                    scannedAtMillis = info.scannedAtMillis
+                )
+            )
+        }
+
+        // Trigger automations linked to this Tag UID or embedded Automation NDEF record
+        if (prefs.autoRunAutomations) {
+            val matching = db.automationRuleDao().findByUid(info.uidHex) +
+                db.automationRuleDao().findByUid(info.uidColonHex)
+            val distinctRules = matching.distinctBy { it.id }
+                .mapNotNull { runCatching { json.decodeFromString<AutomationRule>(it.ruleJson) }.getOrNull() }
+            if (distinctRules.isNotEmpty()) {
+                distinctRules.forEach { runAutomationRuleInternal(it) }
+                return
+            }
+            // Check embedded automation record
+            val autoRec = info.records.firstOrNull { it.kind == RecordKind.AUTOMATION }
+            if (autoRec != null) {
+                runCatching { json.decodeFromString<AutomationRule>(autoRec.content) }
+                    .getOrNull()?.let { embeddedRule ->
+                        runAutomationRuleInternal(embeddedRule)
+                        return
+                    }
+            }
+        }
+
+        postFeedback(
+            success = true,
+            title = "Tag Lida (${info.scanLatencyMs} ms)",
+            message = "${info.chipModel} • UID ${info.uidColonHex} • ${info.records.size} registro(s) NDEF"
+        )
+    }
+
+    private suspend fun handleWriteTag(tag: Tag, mode: NfcOperationMode.Write) {
+        val result = NfcTagEngine.writeDrafts(tag, mode.drafts)
+        result.fold(
+            onSuccess = { bytes ->
+                if (mode.multiWrite) {
+                    val nextCount = mode.writtenCount + 1
+                    _operationMode.value = mode.copy(writtenCount = nextCount)
+                    postFeedback(true, "Tag #$nextCount Gravada ($bytes B)", "Aproxime a próxima tag ou toque em Concluir Lote.")
+                } else {
+                    _operationMode.value = NfcOperationMode.IdleRead
+                    postFeedback(true, "Gravação Concluída!", "$bytes bytes gravados com sucesso na tag ${tag.id?.toHex(":") ?: ""}.")
+                }
+            },
+            onFailure = { err ->
+                if (!mode.multiWrite) _operationMode.value = NfcOperationMode.IdleRead
+                postFeedback(false, "Erro ao Gravar", err.message ?: "Não foi possível gravar na tag.")
+            }
+        )
+    }
+
+    private fun handleCloneCapture(tag: Tag, mode: NfcOperationMode.CloneCapture) {
+        val info = NfcTagEngine.inspectTag(tag, includeRawMemory = false)
+        val b64 = info.rawNdefBase64
+        if (b64.isNullOrBlank()) {
+            _operationMode.value = NfcOperationMode.IdleRead
+            postFeedback(false, "Tag sem Dados NDEF", "A tag ${info.uidColonHex} não contém uma mensagem NDEF copiável.")
+            return
+        }
+        val rawBytes = Base64.decode(b64, Base64.NO_WRAP)
+        _operationMode.value = NfcOperationMode.CloneWrite(
+            rawNdefBytes = rawBytes,
+            sourceUid = info.uidColonHex,
+            multiTarget = mode.multiTarget,
+            clonedCount = 0
+        )
+        postFeedback(true, "Tag Origem Capturada (${rawBytes.size} B)", "Agora encoste a tag de destino para concluir a clonagem.")
+    }
+
+    private fun handleCloneWrite(tag: Tag, mode: NfcOperationMode.CloneWrite) {
+        val msg = runCatching { NdefMessage(mode.rawNdefBytes) }.getOrElse {
+            _operationMode.value = NfcOperationMode.IdleRead
+            postFeedback(false, "Erro no Buffer", "Falha ao reconstruir mensagem NDEF.")
+            return
+        }
+        NfcTagEngine.writeMessage(tag, msg).fold(
+            onSuccess = { bytes ->
+                if (mode.multiTarget) {
+                    val count = mode.clonedCount + 1
+                    _operationMode.value = mode.copy(clonedCount = count)
+                    postFeedback(true, "Clone #$count Gravado ($bytes B)", "Aproxime a próxima tag para clonar novamente.")
+                } else {
+                    _operationMode.value = NfcOperationMode.IdleRead
+                    postFeedback(true, "Tag Clonada com Sucesso!", "$bytes bytes copiados de ${mode.sourceUid} para ${tag.id?.toHex(":") ?: ""}.")
+                }
+            },
+            onFailure = { err ->
+                if (!mode.multiTarget) _operationMode.value = NfcOperationMode.IdleRead
+                postFeedback(false, "Erro ao Clonar", err.message ?: "Falha na gravação da tag destino.")
+            }
+        )
+    }
+
+    private fun handleSimpleOp(result: Result<String>, successTitle: String) {
+        _operationMode.value = NfcOperationMode.IdleRead
+        result.fold(
+            onSuccess = { msg -> postFeedback(true, successTitle, msg) },
+            onFailure = { err -> postFeedback(false, "Operação Falhou", err.message ?: "Erro desconhecido.") }
+        )
+    }
+
+    private fun handleRawMemoryDump(tag: Tag, customKeyHex: String) {
+        val blocks = NfcRawMemoryEngine.readRawMemory(tag, customKeyHex)
+        _rawMemoryBlocks.value = blocks
+        val info = NfcTagEngine.inspectTag(tag, includeRawMemory = false).copy(rawMemory = blocks)
+        _lastScannedTag.value = info
+        _operationMode.value = NfcOperationMode.IdleRead
+        if (blocks.isEmpty()) {
+            postFeedback(false, "Memória Indisponível", "Esta tag não permitiu leitura de páginas/setores brutos.")
+        } else {
+            postFeedback(true, "Dump Hex Concluído", "${blocks.size} blocos/páginas lidos de ${info.chipModel} (${info.uidColonHex}).")
+        }
+    }
+
+    private fun handleApduCommand(tag: Tag, commandHex: String) {
+        _operationMode.value = NfcOperationMode.IdleRead
+        NfcRawMemoryEngine.sendApdu(tag, commandHex).fold(
+            onSuccess = { exchange ->
+                _apduHistory.value = (listOf(exchange) + _apduHistory.value).take(40)
+                postFeedback(
+                    success = exchange.statusWord == "9000",
+                    title = "APDU SW=${exchange.statusWord} (${exchange.latencyMs} ms)",
+                    message = exchange.statusDescription
+                )
+            },
+            onFailure = { err ->
+                postFeedback(false, "Erro APDU", err.message ?: "Falha ao enviar APDU.")
+            }
+        )
+    }
+
+    private suspend fun handleBindAutomationUid(tag: Tag, ruleId: String) {
+        val uid = tag.id?.toHex(":") ?: ""
+        _operationMode.value = NfcOperationMode.IdleRead
+        val existing = automationRules.value.firstOrNull { it.id == ruleId }
+        if (existing != null && uid.isNotBlank()) {
+            val updated = existing.copy(triggerUid = uid)
+            saveAutomationRule(updated)
+            postFeedback(true, "Tag Vinculada!", "A automação \"${existing.name}\" será disparada sempre que encostar $uid.")
+        } else {
+            postFeedback(false, "Falha ao Vincular", "Não foi possível ler o UID da tag.")
+        }
+    }
+
+    // ==================== WRITER & TEMPLATES ====================
+
+    fun addDraft(draft: RecordDraft) {
+        _writeDrafts.value = _writeDrafts.value + draft
+    }
+
+    fun removeDraft(id: String) {
+        _writeDrafts.value = _writeDrafts.value.filterNot { it.id == id }
+    }
+
+    fun moveDraft(index: Int, delta: Int) {
+        val list = _writeDrafts.value.toMutableList()
+        val target = index + delta
+        if (index in list.indices && target in list.indices) {
+            val item = list.removeAt(index)
+            list.add(target, item)
+            _writeDrafts.value = list
+        }
+    }
+
+    fun clearDrafts() {
+        _writeDrafts.value = emptyList()
+    }
+
+    fun setMultiWrite(enabled: Boolean) {
+        _multiWriteEnabled.value = enabled
+    }
+
+    fun loadTagIntoWriter(tag: ScannedTagInfo) {
+        val drafts = tag.records.map { rec ->
+            when (rec.kind) {
+                RecordKind.TEXT, RecordKind.EMERGENCY_ICE, RecordKind.CRYPTO_PIX ->
+                    RecordDraft(kind = RecordKind.TEXT, primaryValue = rec.content)
+                RecordKind.URL, RecordKind.SOCIAL ->
+                    RecordDraft(kind = RecordKind.URL, primaryValue = rec.content, extraFields = mapOf("scheme" to ""))
+                RecordKind.WIFI ->
+                    RecordDraft(
+                        kind = RecordKind.WIFI,
+                        primaryValue = rec.details["SSID"] ?: "",
+                        secondaryValue = rec.details["Senha"] ?: "",
+                        extraFields = mapOf("auth" to "WPA2", "enc" to "AES")
+                    )
+                RecordKind.PHONE ->
+                    RecordDraft(kind = RecordKind.PHONE, primaryValue = rec.content.removePrefix("tel:"))
+                RecordKind.EMAIL ->
+                    RecordDraft(kind = RecordKind.EMAIL, primaryValue = rec.content.removePrefix("mailto:"))
+                RecordKind.APP_AAR ->
+                    RecordDraft(kind = RecordKind.APP_AAR, primaryValue = rec.content)
+                else ->
+                    RecordDraft(kind = RecordKind.CUSTOM_MIME, primaryValue = rec.typeString.ifBlank { "text/plain" }, secondaryValue = rec.content)
+            }
+        }
+        _writeDrafts.value = drafts
+        postFeedback(true, "Registros Carregados", "${drafts.size} registro(s) enviados para a aba Gravar.")
+    }
+
+    fun saveCurrentDraftsAsTemplate(name: String) {
+        val drafts = _writeDrafts.value
+        if (drafts.isEmpty() || name.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            db.ndefTemplateDao().insert(
+                NdefTemplateEntity(
+                    name = name.trim(),
+                    draftsJson = json.encodeToString(drafts),
+                    recordCount = drafts.size,
+                    estimatedBytes = NdefCodec.estimateByteSize(drafts)
+                )
+            )
+            postFeedback(true, "Perfil Salvo", "O modelo \"${name.trim()}\" foi salvo localmente.")
+        }
+    }
+
+    fun loadTemplate(entity: NdefTemplateEntity) {
+        runCatching { json.decodeFromString<List<RecordDraft>>(entity.draftsJson) }
+            .onSuccess {
+                _writeDrafts.value = it
+                postFeedback(true, "Perfil Carregado", "\"${entity.name}\" carregado na fila de gravação.")
+            }
+    }
+
+    fun deleteTemplate(id: Long) {
+        viewModelScope.launch(Dispatchers.IO) { db.ndefTemplateDao().deleteById(id) }
+    }
+
+    // ==================== HISTORY ====================
+
+    fun toggleHistoryFavorite(item: TagHistoryEntity) {
+        viewModelScope.launch(Dispatchers.IO) {
+            db.tagHistoryDao().setFavorite(item.id, !item.isFavorite)
+        }
+    }
+
+    fun openHistoryItem(item: TagHistoryEntity) {
+        runCatching { json.decodeFromString<ScannedTagInfo>(item.tagInfoJson) }
+            .onSuccess { _lastScannedTag.value = it }
+    }
+
+    fun deleteHistoryItem(id: Long) {
+        viewModelScope.launch(Dispatchers.IO) { db.tagHistoryDao().deleteById(id) }
+    }
+
+    fun clearHistory() {
+        viewModelScope.launch(Dispatchers.IO) { db.tagHistoryDao().clearAll() }
+    }
+
+    fun exportLastTagJson(): String? = _lastScannedTag.value?.let { json.encodeToString(it) }
+
+    // ==================== HCE ====================
+
+    fun toggleHce(enabled: Boolean) {
+        HceController.setEnabled(enabled)
+        postFeedback(
+            true,
+            if (enabled) "Emulação HCE Ativada" else "Emulação HCE Pausada",
+            if (enabled) "Encoste outro celular NFC neste aparelho para ler o cartão virtual." else "Serviço HCE em espera."
+        )
+    }
+
+    fun selectHceProfile(profile: HceProfile) {
+        viewModelScope.launch(Dispatchers.IO) {
+            db.hceProfileDao().deactivateAll()
+            val updated = profile.copy(isActive = true)
+            db.hceProfileDao().upsert(HceProfileEntity(updated.id, updated.name, json.encodeToString(updated), true))
+            HceController.updateActiveProfile(updated)
+        }
+    }
+
+    fun saveHceProfile(profile: HceProfile) {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (profile.isActive) db.hceProfileDao().deactivateAll()
+            db.hceProfileDao().upsert(HceProfileEntity(profile.id, profile.name, json.encodeToString(profile), profile.isActive))
+            if (profile.isActive) HceController.updateActiveProfile(profile)
+        }
+    }
+
+    fun deleteHceProfile(id: String) {
+        viewModelScope.launch(Dispatchers.IO) { db.hceProfileDao().deleteById(id) }
+    }
+
+    fun clearHceLogs() {
+        _hceLogs.value = emptyList()
+    }
+
+    // ==================== AUTOMATIONS ====================
+
+    fun saveAutomationRule(rule: AutomationRule) {
+        viewModelScope.launch(Dispatchers.IO) {
+            db.automationRuleDao().upsert(
+                AutomationRuleEntity(
+                    id = rule.id,
+                    name = rule.name,
+                    triggerUid = rule.triggerUid,
+                    enabled = rule.enabled,
+                    ruleJson = json.encodeToString(rule),
+                    runCount = rule.runCount,
+                    createdAtMillis = rule.createdAt
+                )
+            )
+        }
+    }
+
+    fun deleteAutomationRule(id: String) {
+        viewModelScope.launch(Dispatchers.IO) { db.automationRuleDao().deleteById(id) }
+    }
+
+    fun writeAutomationRuleToTag(rule: AutomationRule) {
+        val draft = RecordDraft(
+            kind = RecordKind.AUTOMATION,
+            primaryValue = json.encodeToString(rule)
+        )
+        _operationMode.value = NfcOperationMode.Write(listOf(draft), multiWrite = false)
+    }
+
+    fun testRunAutomation(rule: AutomationRule) {
+        viewModelScope.launch { runAutomationRuleInternal(rule) }
+    }
+
+    private suspend fun runAutomationRuleInternal(rule: AutomationRule) {
+        val logs = automationEngine.executeRule(rule) { idx, label ->
+            _runningAutomationStep.value = idx to label
+        }
+        _runningAutomationStep.value = null
+        val updated = rule.copy(runCount = rule.runCount + 1)
+        saveAutomationRule(updated)
+        postFeedback(
+            true,
+            "Automação \"${rule.name}\" Executada",
+            logs.joinToString("\n")
+        )
+    }
+
+    fun createSampleAutomation(): AutomationRule = AutomationRule(
+        name = "Modo Mesa / Escritório",
+        actions = listOf(
+            AutomationAction(type = AutomationActionType.VIBRATE),
+            AutomationAction(type = AutomationActionType.SET_RINGER_MODE, param1 = "Vibrar"),
+            AutomationAction(type = AutomationActionType.SPEAK_TTS, param1 = "Modo escritório ativado pelo NFC Pulse"),
+            AutomationAction(type = AutomationActionType.SHOW_NOTIFICATION, param1 = "NFC Pulse", param2 = "Perfil Escritório aplicado!")
+        )
+    )
+
+    // ==================== IN-APP UPDATER ====================
+
+    fun checkForUpdates(silent: Boolean = false) {
+        viewModelScope.launch {
+            if (!silent) _updateState.value = UpdateState.Checking
+            updater.checkLatestRelease().fold(
+                onSuccess = { release ->
+                    if (release == null) {
+                        if (!silent) _updateState.value = UpdateState.UpToDate(BuildConfig.VERSION_NAME)
+                        return@fold
+                    }
+                    val cmp = VersionComparator.compare(release.versionName, BuildConfig.VERSION_NAME)
+                    if (cmp > 0) {
+                        _updateState.value = UpdateState.Available(release)
+                    } else if (!silent) {
+                        _updateState.value = UpdateState.UpToDate(BuildConfig.VERSION_NAME)
+                    }
+                },
+                onFailure = { err ->
+                    if (!silent) _updateState.value = UpdateState.Error(err.message ?: "Erro ao verificar atualizações.")
+                }
+            )
+        }
+    }
+
+    fun downloadUpdate(release: ReleaseInfo) {
+        viewModelScope.launch {
+            _updateState.value = UpdateState.Downloading(release, 0L, release.apkSizeBytes, 0L)
+            val result = updater.downloadAndVerifyApk(
+                release = release,
+                onProgress = { dl, total, speed ->
+                    _updateState.value = UpdateState.Downloading(release, dl, total, speed)
+                },
+                onVerifying = {
+                    _updateState.value = UpdateState.Verifying(release)
+                }
+            )
+            result.fold(
+                onSuccess = { (file, sha) ->
+                    _updateState.value = UpdateState.ReadyToInstall(release, file.absolutePath, sha)
+                },
+                onFailure = { err ->
+                    _updateState.value = UpdateState.Error(err.message ?: "Falha ao baixar atualização.")
+                }
+            )
+        }
+    }
+
+    fun installDownloadedApk(apkPath: String, onNeedPermission: () -> Unit, onLaunchInstaller: (android.content.Intent) -> Unit) {
+        if (!updater.canRequestPackageInstalls()) {
+            onNeedPermission()
+            return
+        }
+        val file = File(apkPath)
+        if (!file.exists()) {
+            _updateState.value = UpdateState.Error("Arquivo APK não encontrado no cache. Baixe novamente.")
+            return
+        }
+        onLaunchInstaller(updater.createInstallIntent(file))
+    }
+
+    fun getUnknownSourcesIntent() = updater.createUnknownSourcesPermissionIntent()
+
+    // ==================== PREFERENCES ====================
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { app.dataStore.edit { it[keyTheme] = mode.name } }
+    }
+
+    fun setVibrateOnScan(enabled: Boolean) {
+        viewModelScope.launch { app.dataStore.edit { it[keyVibrate] = enabled } }
+    }
+
+    fun setAutoSaveHistory(enabled: Boolean) {
+        viewModelScope.launch { app.dataStore.edit { it[keyAutoHistory] = enabled } }
+    }
+
+    fun setAutoRunAutomations(enabled: Boolean) {
+        viewModelScope.launch { app.dataStore.edit { it[keyAutoRun] = enabled } }
+    }
+
+    fun setDeepMemoryScanOnRead(enabled: Boolean) {
+        viewModelScope.launch { app.dataStore.edit { it[keyDeepRead] = enabled } }
+    }
+}

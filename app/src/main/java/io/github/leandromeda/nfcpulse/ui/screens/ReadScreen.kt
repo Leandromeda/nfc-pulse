@@ -1,0 +1,489 @@
+package io.github.leandromeda.nfcpulse.ui.screens
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.util.Base64
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FileCopy
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Nfc
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import io.github.leandromeda.nfcpulse.domain.model.NfcOperationMode
+import io.github.leandromeda.nfcpulse.domain.model.ParsedNdefRecord
+import io.github.leandromeda.nfcpulse.domain.model.RecordKind
+import io.github.leandromeda.nfcpulse.domain.model.ScannedTagInfo
+import io.github.leandromeda.nfcpulse.ui.components.InfoKeyValueRow
+import io.github.leandromeda.nfcpulse.ui.components.NfcScanAnimation
+import io.github.leandromeda.nfcpulse.ui.theme.PulseAmber
+import io.github.leandromeda.nfcpulse.ui.theme.PulseEmerald
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ReadScreen(
+    scannedTag: ScannedTagInfo?,
+    onCloneFromCurrent: (ByteArray, String) -> Unit,
+    onEditInWriter: (ScannedTagInfo) -> Unit,
+    onRequestDeepDump: () -> Unit,
+    onShareJson: () -> Unit
+) {
+    val context = LocalContext.current
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        if (scannedTag == null) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        NfcScanAnimation(size = 190.dp, isSuccess = false)
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = "Pronto para Ler",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Aproxime qualquer tag NFC, cartão contactless, chaveiro RFID 13.56 MHz ou outro celular em modo HCE na parte traseira do aparelho.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf("NTAG213/215/216", "MIFARE Classic", "DESFire", "ISO-DEP / EMV", "FeliCa", "ISO 15693", "NDEF").forEach { tech ->
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                ) {
+                                    Text(
+                                        text = tech,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            // Tag Hero Summary Card
+            item {
+                Card(
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            NfcScanAnimation(size = 76.dp, isSuccess = true)
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = scannedTag.chipModel,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = scannedTag.manufacturer,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = scannedTag.uidColonHex,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    IconButton(
+                                        onClick = { copyToClipboard(context, "UID NFC", scannedTag.uidColonHex) },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.ContentCopy, contentDescription = "Copiar UID", modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+
+                        // Memory usage meter
+                        if (scannedTag.maxNdefSizeBytes > 0) {
+                            val pct = (scannedTag.usedNdefSizeBytes.toFloat() / scannedTag.maxNdefSizeBytes.toFloat()).coerceIn(0f, 1f)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    "Memória NDEF: ${scannedTag.usedNdefSizeBytes} / ${scannedTag.maxNdefSizeBytes} bytes",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = if (scannedTag.isWritable) "Regravável" else "Somente Leitura",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (scannedTag.isWritable) PulseEmerald else PulseAmber
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            LinearProgressIndicator(
+                                progress = { pct },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(7.dp),
+                                trackColor = MaterialTheme.colorScheme.surfaceVariant
+                            )
+                            Spacer(Modifier.height(12.dp))
+                        }
+
+                        // Quick Action Chips Row
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (!scannedTag.rawNdefBase64.isNullOrBlank()) {
+                                FilledTonalButton(
+                                    onClick = {
+                                        val bytes = Base64.decode(scannedTag.rawNdefBase64, Base64.NO_WRAP)
+                                        onCloneFromCurrent(bytes, scannedTag.uidColonHex)
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                ) {
+                                    Icon(Icons.Rounded.FileCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Clonar")
+                                }
+                            }
+                            if (scannedTag.records.isNotEmpty()) {
+                                OutlinedButton(
+                                    onClick = { onEditInWriter(scannedTag) },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Editar")
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = onRequestDeepDump,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Icon(Icons.Rounded.Memory, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Ler Hex")
+                            }
+                            OutlinedButton(
+                                onClick = onShareJson,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Exportar")
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Segmented Tabs: NDEF | Técnico | Memória Hex
+            item {
+                val labels = listOf(
+                    "NDEF (${scannedTag.records.size})",
+                    "Técnico",
+                    "Hex (${scannedTag.rawMemory.size})"
+                )
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    labels.forEachIndexed { idx, label ->
+                        SegmentedButton(
+                            selected = selectedTab == idx,
+                            onClick = { selectedTab = idx },
+                            shape = SegmentedButtonDefaults.itemShape(idx, labels.size)
+                        ) {
+                            Text(label, maxLines = 1)
+                        }
+                    }
+                }
+            }
+
+            when (selectedTab) {
+                0 -> {
+                    if (scannedTag.records.isEmpty()) {
+                        item {
+                            Card(
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(20.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Icon(Icons.Rounded.Nfc, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(34.dp))
+                                    Spacer(Modifier.height(8.dp))
+                                    Text("Nenhum registro NDEF encontrado", style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        text = if (scannedTag.isNdefFormatable)
+                                            "Esta tag pode ser formatada e gravada na aba Gravar."
+                                        else
+                                            "Use a aba Hex ou o Console APDU em Ferramentas para inspecionar dados proprietários.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        items(scannedTag.records, key = { it.index }) { rec ->
+                            NdefRecordCard(record = rec)
+                        }
+                    }
+                }
+
+                1 -> {
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Text("Especificações de Hardware & RF", style = MaterialTheme.typography.titleMedium)
+                                Spacer(Modifier.height(8.dp))
+                                InfoKeyValueRow("Fabricante", scannedTag.manufacturer)
+                                InfoKeyValueRow("Modelo / Família", scannedTag.chipModel)
+                                InfoKeyValueRow("UID (Hex)", scannedTag.uidColonHex, monospace = true)
+                                InfoKeyValueRow("UID (Invertido)", scannedTag.uidReversedHex, monospace = true)
+                                InfoKeyValueRow("UID (Decimal)", scannedTag.uidDecimal, monospace = true)
+                                InfoKeyValueRow("ATQA / SAK", "${scannedTag.atqa.ifBlank { "—" }} / ${scannedTag.sak.ifBlank { "—" }}", monospace = true)
+                                if (scannedTag.historicalBytes.isNotBlank()) {
+                                    InfoKeyValueRow("Historical / App", scannedTag.historicalBytes, monospace = true)
+                                }
+                                if (scannedTag.dsfId.isNotBlank()) {
+                                    InfoKeyValueRow("DSF ID (ISO 15693)", scannedTag.dsfId, monospace = true)
+                                }
+                                InfoKeyValueRow("Tecnologias", scannedTag.technologies.joinToString(", "))
+                                InfoKeyValueRow("Tipo NDEF", scannedTag.ndefType.ifBlank { "Não formatada" })
+                                InfoKeyValueRow("Pode bloquear?", if (scannedTag.canMakeReadOnly) "Sim" else "Não")
+                                InfoKeyValueRow("Latência de leitura", "${scannedTag.scanLatencyMs} ms")
+                            }
+                        }
+                    }
+                }
+
+                2 -> {
+                    if (scannedTag.rawMemory.isEmpty()) {
+                        item {
+                            Card(
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(20.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text("Dump de memória ainda não capturado", style = MaterialTheme.typography.titleMedium)
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        "Toque abaixo e encoste a tag para ler todas as páginas NTAG/Ultralight, blocos ISO 15693 ou setores MIFARE Classic.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(Modifier.height(12.dp))
+                                    Button(onClick = onRequestDeepDump) {
+                                        Icon(Icons.Rounded.Memory, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("Capturar Memória Bruta (Hex)")
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        items(scannedTag.rawMemory) { block ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (block.isLockedOrError) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
+                                else MaterialTheme.colorScheme.surfaceContainerLow
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(block.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                        Text(block.asciiData, style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = block.hexData,
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NdefRecordCard(record: ParsedNdefRecord) {
+    val context = LocalContext.current
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Rounded.Verified, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "#${record.index + 1} • ${record.title}",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.secondaryContainer
+                ) {
+                    Text(
+                        text = "${record.payloadSize} B",
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = record.content.ifBlank { "(conteúdo vazio)" },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            if (record.details.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(Modifier.height(6.dp))
+                record.details.forEach { (k, v) ->
+                    if (v.isNotBlank()) InfoKeyValueRow(k, v)
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AssistChip(
+                    onClick = { copyToClipboard(context, record.title, record.content) },
+                    label = { Text("Copiar") },
+                    leadingIcon = { Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp)) }
+                )
+                val openableUri = when (record.kind) {
+                    RecordKind.URL, RecordKind.SOCIAL, RecordKind.EMAIL, RecordKind.PHONE, RecordKind.SMS, RecordKind.LOCATION -> record.content
+                    RecordKind.SMART_POSTER -> record.details["URI"]
+                    else -> null
+                }
+                if (!openableUri.isNullOrBlank()) {
+                    AssistChip(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(openableUri)))
+                            }.onFailure {
+                                Toast.makeText(context, "Nenhum app encontrado para abrir este link.", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        label = { Text("Abrir") },
+                        leadingIcon = { Icon(Icons.Rounded.OpenInNew, null, modifier = Modifier.size(16.dp)) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+fun copyToClipboard(context: Context, label: String, text: String) {
+    val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    cb.setPrimaryClip(ClipData.newPlainText(label, text))
+    Toast.makeText(context, "$label copiado!", Toast.LENGTH_SHORT).show()
+}

@@ -1,0 +1,416 @@
+package io.github.leandromeda.nfcpulse
+
+import android.app.PendingIntent
+import android.content.Intent
+import android.nfc.NfcAdapter
+import android.nfc.Tag
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Create
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Nfc
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import io.github.leandromeda.nfcpulse.domain.model.NfcOperationMode
+import io.github.leandromeda.nfcpulse.domain.model.UpdateState
+import io.github.leandromeda.nfcpulse.ui.components.ActiveNfcOperationDialog
+import io.github.leandromeda.nfcpulse.ui.components.FeedbackBanner
+import io.github.leandromeda.nfcpulse.ui.components.NfcStatusBanner
+import io.github.leandromeda.nfcpulse.ui.screens.AnimatedSplashScreen
+import io.github.leandromeda.nfcpulse.ui.screens.EmulateAutomateScreen
+import io.github.leandromeda.nfcpulse.ui.screens.MoreScreen
+import io.github.leandromeda.nfcpulse.ui.screens.ReadScreen
+import io.github.leandromeda.nfcpulse.ui.screens.ToolsScreen
+import io.github.leandromeda.nfcpulse.ui.screens.WriteScreen
+import io.github.leandromeda.nfcpulse.ui.theme.NfcPulseTheme
+import io.github.leandromeda.nfcpulse.ui.viewmodel.MainViewModel
+
+class MainActivity : ComponentActivity() {
+
+    private val viewModel: MainViewModel by viewModels()
+    private var nfcAdapter: NfcAdapter? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        nfcAdapter = NfcAdapter.getDefaultAdapter(this)
+        refreshNfcState()
+        handleNfcIntent(intent)
+
+        setContent {
+            val prefs by viewModel.preferences.collectAsState()
+            var showIntroSplash by rememberSaveable { mutableStateOf(true) }
+
+            NfcPulseTheme(themeMode = prefs.themeMode) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    if (!showIntroSplash) {
+                        NfcPulseMainScaffold(
+                            viewModel = viewModel,
+                            onOpenNfcSettings = { openNfcSettings() },
+                            onShareText = { title, content -> shareText(title, content) },
+                            onInstallApk = { apkPath ->
+                                viewModel.installDownloadedApk(
+                                    apkPath = apkPath,
+                                    onNeedPermission = {
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            "Permita instalar atualizações do NFC Pulse e toque novamente em Instalar.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                        startActivity(viewModel.getUnknownSourcesIntent())
+                                    },
+                                    onLaunchInstaller = { installIntent ->
+                                        startActivity(installIntent)
+                                    }
+                                )
+                            }
+                        )
+                    }
+
+                    AnimatedVisibility(
+                        visible = showIntroSplash,
+                        enter = fadeIn(),
+                        exit = fadeOut()
+                    ) {
+                        AnimatedSplashScreen(onFinished = { showIntroSplash = false })
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshNfcState()
+        enableNfcForegroundDispatch()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        disableNfcForegroundDispatch()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleNfcIntent(intent)
+    }
+
+    private fun refreshNfcState() {
+        val adapter = nfcAdapter
+        viewModel.updateNfcHardwareState(
+            hasHardware = adapter != null,
+            isEnabled = adapter?.isEnabled == true
+        )
+    }
+
+    private fun enableNfcForegroundDispatch() {
+        val adapter = nfcAdapter ?: return
+        if (!adapter.isEnabled) return
+        val intent = Intent(this, javaClass).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            PendingIntent.FLAG_MUTABLE
+        } else {
+            0
+        }
+        val pendingIntent = PendingIntent.getActivity(this, 0, intent, flags)
+        runCatching { adapter.enableForegroundDispatch(this, pendingIntent, null, null) }
+    }
+
+    private fun disableNfcForegroundDispatch() {
+        val adapter = nfcAdapter ?: return
+        runCatching { adapter.disableForegroundDispatch(this) }
+    }
+
+    private fun handleNfcIntent(intent: Intent?) {
+        if (intent == null) return
+        val action = intent.action
+        if (action == NfcAdapter.ACTION_TAG_DISCOVERED ||
+            action == NfcAdapter.ACTION_TECH_DISCOVERED ||
+            action == NfcAdapter.ACTION_NDEF_DISCOVERED
+        ) {
+            val tag: Tag? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(NfcAdapter.EXTRA_TAG, Tag::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra(NfcAdapter.EXTRA_TAG)
+            }
+            if (tag != null) {
+                viewModel.onTagDiscovered(tag)
+            }
+        }
+    }
+
+    private fun openNfcSettings() {
+        runCatching { startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) }
+            .onFailure { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+    }
+
+    private fun shareText(title: String, content: String) {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "application/json"
+            putExtra(Intent.EXTRA_SUBJECT, title)
+            putExtra(Intent.EXTRA_TEXT, content)
+        }
+        startActivity(Intent.createChooser(send, title))
+    }
+}
+
+private data class NavTab(val label: String, val icon: ImageVector)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NfcPulseMainScaffold(
+    viewModel: MainViewModel,
+    onOpenNfcSettings: () -> Unit,
+    onShareText: (String, String) -> Unit,
+    onInstallApk: (String) -> Unit
+) {
+    val tabs = listOf(
+        NavTab("Ler", Icons.Rounded.Nfc),
+        NavTab("Gravar", Icons.Rounded.Create),
+        NavTab("Ferramentas", Icons.Rounded.Build),
+        NavTab("Emular", Icons.Rounded.AutoAwesome),
+        NavTab("Mais", Icons.Rounded.Menu)
+    )
+    var currentTab by rememberSaveable { mutableIntStateOf(0) }
+
+    val hasHardware by viewModel.hasNfcHardware.collectAsState()
+    val isNfcEnabled by viewModel.isNfcEnabled.collectAsState()
+    val operationMode by viewModel.operationMode.collectAsState()
+    val scannedTag by viewModel.lastScannedTag.collectAsState()
+    val feedback by viewModel.feedback.collectAsState()
+    val drafts by viewModel.writeDrafts.collectAsState()
+    val multiWrite by viewModel.multiWriteEnabled.collectAsState()
+    val templates by viewModel.savedTemplates.collectAsState()
+    val rawMemory by viewModel.rawMemoryBlocks.collectAsState()
+    val apduHistory by viewModel.apduHistory.collectAsState()
+    val hceEnabled by viewModel.hceEnabled.collectAsState()
+    val hceProfiles by viewModel.hceProfiles.collectAsState()
+    val hceActive by viewModel.hceActiveProfile.collectAsState()
+    val hceLogs by viewModel.hceLogs.collectAsState()
+    val rules by viewModel.automationRules.collectAsState()
+    val runningStep by viewModel.runningAutomationStep.collectAsState()
+    val history by viewModel.historyItems.collectAsState()
+    val prefs by viewModel.preferences.collectAsState()
+    val updateState by viewModel.updateState.collectAsState()
+
+    val hasUpdateBadge = updateState is UpdateState.Available || updateState is UpdateState.ReadyToInstall
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text("NFC Pulse", fontWeight = FontWeight.Bold)
+                        Text(
+                            text = when (currentTab) {
+                                0 -> "Leitor & Inspetor Avançado"
+                                1 -> "Gravador NDEF Multi-Registro"
+                                2 -> "Clonagem, Segurança & APDU"
+                                3 -> "Emulação HCE & Automações"
+                                else -> "Histórico, Updates & Créditos"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                actions = {
+                    if (hasUpdateBadge) {
+                        IconButton(onClick = { currentTab = 4 }) {
+                            BadgedBox(badge = { Badge() }) {
+                                Icon(Icons.Rounded.SystemUpdate, contentDescription = "Nova atualização disponível")
+                            }
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                )
+            )
+        },
+        bottomBar = {
+            NavigationBar {
+                tabs.forEachIndexed { idx, tab ->
+                    NavigationBarItem(
+                        selected = currentTab == idx,
+                        onClick = { currentTab = idx },
+                        icon = {
+                            if (idx == 4 && hasUpdateBadge) {
+                                BadgedBox(badge = { Badge() }) {
+                                    Icon(tab.icon, contentDescription = tab.label)
+                                }
+                            } else {
+                                Icon(tab.icon, contentDescription = tab.label)
+                            }
+                        },
+                        label = { Text(tab.label, maxLines = 1) }
+                    )
+                }
+            }
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            NfcStatusBanner(
+                hasNfcHardware = hasHardware,
+                isNfcEnabled = isNfcEnabled,
+                onOpenSettings = onOpenNfcSettings,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+            FeedbackBanner(
+                feedback = feedback,
+                onDismiss = { viewModel.clearFeedback() },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+
+            Box(modifier = Modifier.weight(1f)) {
+                when (currentTab) {
+                    0 -> ReadScreen(
+                        scannedTag = scannedTag,
+                        onCloneFromCurrent = { bytes, uid ->
+                            viewModel.setOperationMode(
+                                NfcOperationMode.CloneWrite(
+                                    rawNdefBytes = bytes,
+                                    sourceUid = uid,
+                                    multiTarget = false
+                                )
+                            )
+                        },
+                        onEditInWriter = { tag ->
+                            viewModel.loadTagIntoWriter(tag)
+                            currentTab = 1
+                        },
+                        onRequestDeepDump = {
+                            viewModel.setOperationMode(NfcOperationMode.RawMemoryRead(""))
+                        },
+                        onShareJson = {
+                            viewModel.exportLastTagJson()?.let { json ->
+                                onShareText("NFC Pulse — Tag ${scannedTag?.uidColonHex ?: ""}", json)
+                            }
+                        }
+                    )
+
+                    1 -> WriteScreen(
+                        drafts = drafts,
+                        multiWriteEnabled = multiWrite,
+                        savedTemplates = templates,
+                        onAddDraft = { viewModel.addDraft(it) },
+                        onRemoveDraft = { viewModel.removeDraft(it) },
+                        onMoveDraft = { i, d -> viewModel.moveDraft(i, d) },
+                        onClearDrafts = { viewModel.clearDrafts() },
+                        onToggleMultiWrite = { viewModel.setMultiWrite(it) },
+                        onStartWrite = {
+                            if (drafts.isNotEmpty()) {
+                                viewModel.setOperationMode(NfcOperationMode.Write(drafts, multiWrite))
+                            }
+                        },
+                        onSaveTemplate = { viewModel.saveCurrentDraftsAsTemplate(it) },
+                        onLoadTemplate = { viewModel.loadTemplate(it) }
+                    )
+
+                    2 -> ToolsScreen(
+                        rawMemoryBlocks = rawMemory,
+                        apduHistory = apduHistory,
+                        onStartOperation = { viewModel.setOperationMode(it) }
+                    )
+
+                    3 -> EmulateAutomateScreen(
+                        hceEnabled = hceEnabled,
+                        hceProfiles = hceProfiles,
+                        hceActiveProfile = hceActive,
+                        hceLogs = hceLogs,
+                        automationRules = rules,
+                        runningAutomationStep = runningStep,
+                        onToggleHce = { viewModel.toggleHce(it) },
+                        onSelectHceProfile = { viewModel.selectHceProfile(it) },
+                        onSaveHceProfile = { viewModel.saveHceProfile(it) },
+                        onDeleteHceProfile = { viewModel.deleteHceProfile(it) },
+                        onClearHceLogs = { viewModel.clearHceLogs() },
+                        onSaveAutomationRule = { viewModel.saveAutomationRule(it) },
+                        onDeleteAutomationRule = { viewModel.deleteAutomationRule(it) },
+                        onBindAutomationUid = { ruleId ->
+                            viewModel.setOperationMode(NfcOperationMode.BindAutomationUid(ruleId))
+                        },
+                        onWriteAutomationToTag = { rule -> viewModel.writeAutomationRuleToTag(rule) },
+                        onTestRunAutomation = { rule -> viewModel.testRunAutomation(rule) },
+                        onCreateSampleAutomation = {
+                            viewModel.saveAutomationRule(viewModel.createSampleAutomation())
+                        }
+                    )
+
+                    4 -> MoreScreen(
+                        historyItems = history,
+                        preferences = prefs,
+                        updateState = updateState,
+                        onOpenHistoryTag = { entity ->
+                            viewModel.openHistoryItem(entity)
+                            currentTab = 0
+                        },
+                        onToggleFavorite = { viewModel.toggleHistoryFavorite(it) },
+                        onDeleteHistory = { viewModel.deleteHistoryItem(it) },
+                        onClearHistory = { viewModel.clearHistory() },
+                        onSetThemeMode = { viewModel.setThemeMode(it) },
+                        onSetVibrate = { viewModel.setVibrateOnScan(it) },
+                        onSetAutoHistory = { viewModel.setAutoSaveHistory(it) },
+                        onSetAutoRun = { viewModel.setAutoRunAutomations(it) },
+                        onSetDeepRead = { viewModel.setDeepMemoryScanOnRead(it) },
+                        onCheckUpdates = { viewModel.checkForUpdates(silent = false) },
+                        onDownloadUpdate = { viewModel.downloadUpdate(it) },
+                        onInstallApk = onInstallApk
+                    )
+                }
+            }
+        }
+
+        ActiveNfcOperationDialog(
+            mode = operationMode,
+            onCancel = { viewModel.cancelOperation() }
+        )
+    }
+}

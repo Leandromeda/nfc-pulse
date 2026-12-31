@@ -1,0 +1,86 @@
+name: Build & Release Signed APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.1)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Decode permanent signing keystore from Secrets
+        run: |
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > "${{ runner.temp }}/nfc-pulse-release.jks"
+
+      - name: Run unit tests and assemble signed Release APK
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/nfc-pulse-release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest assembleRelease --no-daemon
+
+      - name: Verify APK alignment, signature and compute SHA-256
+        id: verify
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          RAW_APK="app/build/outputs/apk/release/app-release.apk"
+          VERSIONED_APK="NFC-Pulse-${TAG}.apk"
+          LATEST_APK="NFC-Pulse-latest.apk"
+
+          cp "$RAW_APK" "$VERSIONED_APK"
+          cp "$RAW_APK" "$LATEST_APK"
+
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          "$APKSIGNER" verify --verbose --print-certs "$VERSIONED_APK"
+
+          SHA256=$(sha256sum "$VERSIONED_APK" | awk '{print $1}')
+          echo "$SHA256  $VERSIONED_APK" > "${VERSIONED_APK}.sha256"
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "versioned_apk=$VERSIONED_APK" >> "$GITHUB_OUTPUT"
+          echo "latest_apk=$LATEST_APK" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release with verified APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.verify.outputs.tag }}
+          name: NFC Pulse ${{ steps.verify.outputs.tag }}
+          generate_release_notes: true
+          body: |
+            ## NFC Pulse ${{ steps.verify.outputs.tag }}
+
+            APK de release assinado com a keystore permanente oficial (RSA-4096) para garantir atualizações contínuas sem perder dados.
+
+            - **SHA-256:** `${{ steps.verify.outputs.sha256 }}`
+            - **Site Oficial:** https://leandromeda.github.io/nfc-pulse/
+            - **Autor:** [@Leandromeda](https://github.com/Leandromeda)
+          files: |
+            ${{ steps.verify.outputs.versioned_apk }}
+            ${{ steps.verify.outputs.latest_apk }}
+            ${{ steps.verify.outputs.versioned_apk }}.sha256
