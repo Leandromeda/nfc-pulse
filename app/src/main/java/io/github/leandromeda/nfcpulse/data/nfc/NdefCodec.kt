@@ -17,6 +17,8 @@ object NdefCodec {
     const val MIME_VCARD = "text/vcard"
     const val MIME_VCARD_ALT = "text/x-vcard"
     const val MIME_AUTOMATION = "application/vnd.nfcpulse.auto"
+    const val MIME_FILAMENT_3D = "application/vnd.openprinttag+json"
+    const val MIME_FILAMENT_3D_ALT = "application/x-filament-3d"
 
     private val URI_PREFIXES = arrayOf(
         "",
@@ -100,6 +102,7 @@ object NdefCodec {
                 MIME_WIFI_WSC -> parseWifiWsc(index, tnfName, typeStr, idStr, payload, hex)
                 MIME_BLUETOOTH_OOB -> parseBluetoothOob(index, tnfName, typeStr, idStr, payload, hex)
                 MIME_VCARD, MIME_VCARD_ALT -> parseVCard(index, tnfName, typeStr, idStr, payload, hex)
+                MIME_FILAMENT_3D, MIME_FILAMENT_3D_ALT -> parseFilament3d(index, tnfName, typeStr, idStr, payload, hex)
                 MIME_AUTOMATION -> ParsedNdefRecord(
                     index = index,
                     kind = RecordKind.AUTOMATION,
@@ -178,6 +181,48 @@ object NdefCodec {
         }
     }
 
+    private fun parseFilament3d(
+        index: Int,
+        tnfName: String,
+        typeStr: String,
+        idStr: String,
+        payload: ByteArray,
+        hex: String
+    ): ParsedNdefRecord {
+        val raw = String(payload, StandardCharsets.UTF_8)
+        fun extractField(key: String): String {
+            val m = Regex("\"$key\"\\s*:\\s*\"?([^\",}]+)\"?").find(raw)
+            return m?.groupValues?.getOrNull(1)?.trim().orEmpty()
+        }
+        val brand = extractField("brand")
+        val material = extractField("material")
+        val color = extractField("color")
+        val diameter = extractField("diameter_mm")
+        val nozzle = extractField("nozzle_c")
+        val bed = extractField("bed_c")
+        val weight = extractField("weight_g")
+        val details = linkedMapOf<String, String>()
+        if (brand.isNotBlank()) details["Marca"] = brand
+        if (material.isNotBlank()) details["Material"] = material
+        if (color.isNotBlank()) details["Cor"] = color
+        if (diameter.isNotBlank()) details["Diâmetro"] = "$diameter mm"
+        if (nozzle.isNotBlank()) details["Temp. Bico"] = "$nozzle °C"
+        if (bed.isNotBlank()) details["Temp. Mesa"] = "$bed °C"
+        if (weight.isNotBlank()) details["Peso"] = "$weight g"
+        return ParsedNdefRecord(
+            index = index,
+            kind = RecordKind.FILAMENT_3D,
+            tnfName = tnfName,
+            typeString = typeStr,
+            idString = idStr,
+            title = "Filamento 3D: ${material.ifBlank { "PLA" }} ${brand.ifBlank { "" }}".trim(),
+            content = raw,
+            details = details,
+            payloadSize = payload.size,
+            payloadHex = hex
+        )
+    }
+
     private fun parseText(
         index: Int,
         tnfName: String,
@@ -245,15 +290,44 @@ object NdefCodec {
             fullUri.startsWith("mailto:", ignoreCase = true) -> RecordKind.EMAIL to "E-mail"
             fullUri.startsWith("tel:", ignoreCase = true) -> RecordKind.PHONE to "Telefone"
             fullUri.startsWith("sms:", ignoreCase = true) || fullUri.startsWith("smsto:", ignoreCase = true) -> RecordKind.SMS to "SMS"
+            fullUri.startsWith("google.navigation:", ignoreCase = true) || fullUri.contains("waze.com/ul", true) -> RecordKind.DESTINATION to "Navegação GPS"
+            fullUri.startsWith("google.streetview:", ignoreCase = true) -> RecordKind.STREET_VIEW to "Vista da Rua (Street View)"
+            fullUri.startsWith("geo:0,0?q=", ignoreCase = true) -> RecordKind.ADDRESS to "Endereço / Mapa"
+            fullUri.startsWith("geo:", ignoreCase = true) && fullUri.contains("z=", true) -> RecordKind.CUSTOM_LOCATION to "Local Personalizado"
             fullUri.startsWith("geo:", ignoreCase = true) -> RecordKind.LOCATION to "Localização GPS"
-            fullUri.startsWith("bitcoin:", ignoreCase = true) || fullUri.startsWith("ethereum:", ignoreCase = true) -> RecordKind.CRYPTO_PIX to "Criptomoeda"
+            fullUri.startsWith("file://", ignoreCase = true) ||
+                fullUri.contains("drive.google.com/", true) ||
+                fullUri.contains("dropbox.com/", true) ||
+                fullUri.contains("1drv.ms/", true) -> RecordKind.FILE_LINK to "Arquivo / Nuvem"
+            fullUri.startsWith("bitcoin:", ignoreCase = true) ||
+                fullUri.startsWith("ethereum:", ignoreCase = true) ||
+                fullUri.contains("paypal.me/", true) ||
+                fullUri.contains("picpay.me/", true) ||
+                fullUri.contains("mpago.la/", true) ||
+                fullUri.contains("mercadopago", true) -> RecordKind.CRYPTO_PIX to "Link de Pagamento"
+            fullUri.contains("linktr.ee/", true) ||
+                fullUri.contains("unit.link/", true) ||
+                fullUri.contains("beacons.ai/", true) ||
+                fullUri.contains("bento.me/", true) -> RecordKind.LINK_IN_BIO to "Link Único (Bio)"
+            fullUri.contains("youtube.com/watch", true) ||
+                fullUri.contains("youtu.be/", true) ||
+                fullUri.contains("vimeo.com/", true) ||
+                fullUri.contains("twitch.tv/", true) -> RecordKind.VIDEO to "Vídeo"
+            fullUri.contains("google.com/search", true) ||
+                fullUri.contains("duckduckgo.com/?q=", true) ||
+                fullUri.contains("bing.com/search", true) ||
+                fullUri.contains("wikipedia.org/wiki/", true) -> RecordKind.SEARCH to "Pesquisa Web"
             fullUri.contains("github.com/", true) ||
                 fullUri.contains("instagram.com/", true) ||
                 fullUri.contains("linkedin.com/", true) ||
                 fullUri.contains("wa.me/", true) ||
                 fullUri.contains("t.me/", true) ||
                 fullUri.contains("x.com/", true) ||
-                fullUri.contains("youtube.com/", true) -> RecordKind.SOCIAL to "Perfil Social"
+                fullUri.contains("tiktok.com/", true) ||
+                fullUri.contains("facebook.com/", true) ||
+                fullUri.contains("discord.gg/", true) ||
+                fullUri.contains("youtube.com/@", true) -> RecordKind.SOCIAL to "Perfil Social"
+            !fullUri.startsWith("http://", true) && !fullUri.startsWith("https://", true) && fullUri.contains(":") -> RecordKind.CUSTOM_URI to "URI Personalizada"
             else -> RecordKind.URL to "URL / Link"
         }
         return ParsedNdefRecord(
@@ -497,10 +571,41 @@ object NdefCodec {
             createUriRecord(full)
         }
 
+        RecordKind.CUSTOM_URI -> {
+            createUriRecord(draft.primaryValue.trim())
+        }
+
+        RecordKind.LINK_IN_BIO -> {
+            val platform = draft.extraFields["platform"] ?: "Linktree"
+            val handle = draft.primaryValue.trim().removePrefix("@")
+            val url = if (handle.contains("://")) handle else when (platform) {
+                "Linktree" -> "https://linktr.ee/$handle"
+                "Unit.link" -> "https://unit.link/$handle"
+                "Beacons" -> "https://beacons.ai/$handle"
+                "Bento" -> "https://bento.me/$handle"
+                else -> "https://$handle"
+            }
+            createUriRecord(url)
+        }
+
+        RecordKind.SEARCH -> {
+            val engine = draft.extraFields["engine"] ?: "Google"
+            val q = encodeQueryParam(draft.primaryValue.trim())
+            val url = when (engine) {
+                "YouTube" -> "https://www.youtube.com/results?search_query=$q"
+                "DuckDuckGo" -> "https://duckduckgo.com/?q=$q"
+                "Wikipedia" -> "https://pt.wikipedia.org/wiki/Especial:Pesquisar?search=$q"
+                "Amazon" -> "https://www.amazon.com.br/s?k=$q"
+                "Bing" -> "https://www.bing.com/search?q=$q"
+                else -> "https://www.google.com/search?q=$q"
+            }
+            createUriRecord(url)
+        }
+
         RecordKind.SOCIAL -> {
             val network = draft.extraFields["network"] ?: "GitHub"
             val handle = draft.primaryValue.trim().removePrefix("@")
-            val url = when (network) {
+            val url = if (handle.contains("://")) handle else when (network) {
                 "GitHub" -> "https://github.com/$handle"
                 "Instagram" -> "https://instagram.com/$handle"
                 "LinkedIn" -> "https://linkedin.com/in/$handle"
@@ -509,8 +614,29 @@ object NdefCodec {
                 "X / Twitter" -> "https://x.com/$handle"
                 "YouTube" -> "https://youtube.com/@$handle"
                 "TikTok" -> "https://tiktok.com/@$handle"
+                "Facebook" -> "https://facebook.com/$handle"
+                "Discord" -> "https://discord.gg/$handle"
                 else -> "https://$handle"
             }
+            createUriRecord(url)
+        }
+
+        RecordKind.VIDEO -> {
+            val platform = draft.extraFields["platform"] ?: "YouTube"
+            val value = draft.primaryValue.trim()
+            val url = if (value.contains("://")) value else when (platform) {
+                "YouTube" -> "https://youtu.be/$value"
+                "Vimeo" -> "https://vimeo.com/$value"
+                "Twitch" -> "https://twitch.tv/$value"
+                "TikTok" -> "https://tiktok.com/$value"
+                else -> "https://$value"
+            }
+            createUriRecord(url)
+        }
+
+        RecordKind.FILE_LINK -> {
+            val value = draft.primaryValue.trim()
+            val url = if (value.contains("://") || value.startsWith("file:")) value else "https://$value"
             createUriRecord(url)
         }
 
@@ -570,6 +696,48 @@ object NdefCodec {
             createUriRecord(uri)
         }
 
+        RecordKind.CUSTOM_LOCATION -> {
+            val lat = draft.primaryValue.trim().ifBlank { "0.0" }
+            val lng = draft.secondaryValue.trim().ifBlank { "0.0" }
+            val label = draft.tertiaryValue.trim()
+            val zoom = draft.extraFields["zoom"]?.filter(Char::isDigit).orEmpty().ifBlank { "16" }
+            val uri = if (label.isNotBlank()) {
+                "geo:$lat,$lng?z=$zoom&q=$lat,$lng(${encodeQueryParam(label)})"
+            } else {
+                "geo:$lat,$lng?z=$zoom"
+            }
+            createUriRecord(uri)
+        }
+
+        RecordKind.ADDRESS -> {
+            val addr = encodeQueryParam(draft.primaryValue.trim())
+            createUriRecord("geo:0,0?q=$addr")
+        }
+
+        RecordKind.DESTINATION -> {
+            val navApp = draft.extraFields["navApp"] ?: "Google Maps"
+            val dest = encodeQueryParam(draft.primaryValue.trim())
+            val uri = if (navApp == "Waze") {
+                "https://waze.com/ul?q=$dest&navigate=yes"
+            } else {
+                "google.navigation:q=$dest"
+            }
+            createUriRecord(uri)
+        }
+
+        RecordKind.NEARBY_SEARCH -> {
+            val poi = encodeQueryParam(draft.primaryValue.trim())
+            val lat = draft.secondaryValue.trim().ifBlank { "0" }
+            val lng = draft.tertiaryValue.trim().ifBlank { "0" }
+            createUriRecord("geo:$lat,$lng?q=$poi")
+        }
+
+        RecordKind.STREET_VIEW -> {
+            val lat = draft.primaryValue.trim().ifBlank { "0.0" }
+            val lng = draft.secondaryValue.trim().ifBlank { "0.0" }
+            createUriRecord("google.streetview:cbll=$lat,$lng")
+        }
+
         RecordKind.APP_AAR -> NdefRecord.createApplicationRecord(draft.primaryValue.trim())
 
         RecordKind.SMART_POSTER -> {
@@ -596,10 +764,25 @@ object NdefCodec {
             val coin = draft.extraFields["coin"] ?: "PIX"
             val value = draft.primaryValue.trim()
             when (coin) {
+                "PayPal" -> createUriRecord(if (value.contains("://")) value else "https://paypal.me/${value.removePrefix("@")}")
+                "PicPay" -> createUriRecord(if (value.contains("://")) value else "https://picpay.me/${value.removePrefix("@")}")
+                "Link" -> createUriRecord(if (value.contains("://")) value else "https://$value")
                 "Bitcoin" -> createUriRecord(if (value.startsWith("bitcoin:")) value else "bitcoin:$value")
                 "Ethereum" -> createUriRecord(if (value.startsWith("ethereum:")) value else "ethereum:$value")
                 else -> createTextRecord(value, "pt") // PIX BR Code / Chave PIX
             }
+        }
+
+        RecordKind.FILAMENT_3D -> {
+            val brand = draft.primaryValue.trim().ifBlank { "Generic" }.replace("\"", "'")
+            val color = draft.secondaryValue.trim().ifBlank { "#FFFFFF" }.replace("\"", "")
+            val nozzle = draft.tertiaryValue.trim().filter(Char::isDigit).ifBlank { "210" }
+            val bed = draft.quaternaryValue.trim().filter(Char::isDigit).ifBlank { "60" }
+            val material = (draft.extraFields["material"] ?: "PLA").replace("\"", "")
+            val diameter = (draft.extraFields["diameter"] ?: "1.75").replace("\"", "")
+            val weight = (draft.extraFields["weightGrams"] ?: "1000").filter(Char::isDigit).ifBlank { "1000" }
+            val jsonPayload = """{"brand":"$brand","material":"$material","color":"$color","diameter_mm":$diameter,"nozzle_c":$nozzle,"bed_c":$bed,"weight_g":$weight}"""
+            NdefRecord.createMime(MIME_FILAMENT_3D, jsonPayload.toByteArray(StandardCharsets.UTF_8))
         }
 
         RecordKind.AUTOMATION -> {

@@ -9,21 +9,32 @@ enum class RecordKind(
     val category: String
 ) {
     TEXT("Texto", "Mensagem em texto simples com idioma", "Básico"),
-    URL("URL / Link", "Site, app web ou deep link", "Básico"),
-    WIFI("Rede Wi-Fi", "Conexão automática via WSC binário", "Conectividade"),
-    BLUETOOTH("Bluetooth", "Emparelhamento OOB por endereço MAC", "Conectividade"),
-    SOCIAL("Rede Social", "GitHub, Instagram, WhatsApp, LinkedIn e mais", "Social"),
-    CONTACT("Contato (vCard)", "Cartão de visitas digital vCard 3.0", "Social"),
+    URL("URL / URI", "Site, app web ou link HTTP/HTTPS", "Básico"),
+    CUSTOM_URI("URI Personalizada", "Esquema livre (myapp://, spotify:, ftp://...)", "Básico"),
+    LINK_IN_BIO("Link Único (Bio)", "Linktree, Unit.link, Beacons ou página única", "Social"),
+    SEARCH("Pesquisa Web", "Link de busca no Google, YouTube, Wikipedia...", "Básico"),
+    CRYPTO_PIX("Link de Pagamento", "PIX, PayPal.me, PicPay, Mercado Pago ou Cripto", "Pagamentos"),
+    SOCIAL("Redes Sociais", "GitHub, Instagram, WhatsApp, TikTok, LinkedIn...", "Social"),
+    VIDEO("Vídeo", "YouTube, Vimeo, TikTok, Twitch ou URL de vídeo", "Mídia"),
+    FILE_LINK("Arquivo / Nuvem", "Link de arquivo, Drive, Dropbox ou file://", "Mídia"),
+    APP_AAR("Aplicativo (AAR)", "Abre app Android instalado pelo pacote", "Utilidades"),
     EMAIL("E-mail", "Destinatário, assunto e corpo", "Comunicação"),
+    CONTACT("Contato (vCard)", "Cartão de visitas digital vCard 3.0", "Social"),
     PHONE("Telefone", "Discagem direta para um número", "Comunicação"),
     SMS("SMS", "Número e mensagem pré-preenchida", "Comunicação"),
-    LOCATION("Localização (GPS)", "Latitude, longitude e mapa", "Utilidades"),
-    APP_AAR("Abrir App (AAR)", "Android Application Record por pacote", "Utilidades"),
+    LOCATION("Localização", "Coordenadas de latitude e longitude", "Mapas"),
+    CUSTOM_LOCATION("Local Personalizado", "Coordenadas com rótulo e zoom no mapa", "Mapas"),
+    ADDRESS("Endereço", "Abre um endereço postal direto no mapa", "Mapas"),
+    DESTINATION("Endereço de Destino", "Inicia navegação GPS no Google Maps ou Waze", "Mapas"),
+    NEARBY_SEARCH("Pesquisa Proximidades", "Busca pontos de interesse perto de um local", "Mapas"),
+    STREET_VIEW("Vista da Rua", "Abre Google Street View nas coordenadas", "Mapas"),
+    EMERGENCY_ICE("Emergência (ICE)", "Tipo sanguíneo, alergias e contato ICE", "Utilidades"),
+    BLUETOOTH("Bluetooth", "Emparelhamento OOB por endereço MAC", "Conectividade"),
+    WIFI("Rede Wi-Fi", "Conexão automática via WSC binário", "Conectividade"),
+    FILAMENT_3D("Impressão 3D", "Configura filamento (material, cor, temps.)", "Maker 3D"),
     SMART_POSTER("Smart Poster", "Link + título combinados no padrão NFC Forum", "Avançado"),
-    EMERGENCY_ICE("Emergência (ICE)", "Tipo sanguíneo, alergias e contato de emergência", "Utilidades"),
-    CRYPTO_PIX("PIX / Cripto", "Chave PIX Copia e Cola, Bitcoin ou Ethereum", "Pagamentos"),
-    AUTOMATION("Gatilho de Automação", "Executa ações no celular ao encostar a tag", "Automação"),
-    CUSTOM_MIME("MIME Personalizado", "Tipo MIME arbitrário com payload livre", "Avançado"),
+    AUTOMATION("Gatilho de Automação", "Executa ações no aparelho ao encostar a tag", "Automação"),
+    CUSTOM_MIME("Dados / MIME", "Tipo MIME arbitrário com payload livre", "Avançado"),
     EXTERNAL_TYPE("Tipo Externo (URN)", "Registro externo domínio:tipo personalizado", "Avançado"),
     UNKNOWN("Dados Brutos", "Registro NDEF genérico ou proprietário", "Avançado")
 }
@@ -55,18 +66,29 @@ data class RecordDraft(
     fun summary(): String = when (kind) {
         RecordKind.TEXT -> primaryValue.ifBlank { "Texto vazio" }
         RecordKind.URL -> "${extraFields["scheme"] ?: "https://"}$primaryValue"
-        RecordKind.WIFI -> "SSID: ${primaryValue.ifBlank { "(sem nome)" }} (${extraFields["auth"] ?: "WPA2"})"
-        RecordKind.BLUETOOTH -> "${secondaryValue.ifBlank { "Dispositivo BT" }} • $primaryValue"
+        RecordKind.CUSTOM_URI -> primaryValue.ifBlank { "URI personalizada" }
+        RecordKind.LINK_IN_BIO -> "${extraFields["platform"] ?: "Link"}: $primaryValue"
+        RecordKind.SEARCH -> "${extraFields["engine"] ?: "Google"}: $primaryValue"
+        RecordKind.CRYPTO_PIX -> "${extraFields["coin"] ?: "PIX"}: ${primaryValue.take(28)}"
         RecordKind.SOCIAL -> "${extraFields["network"] ?: "GitHub"}: $primaryValue"
-        RecordKind.CONTACT -> primaryValue.ifBlank { "Novo contato" }
+        RecordKind.VIDEO -> "${extraFields["platform"] ?: "Vídeo"}: ${primaryValue.take(32)}"
+        RecordKind.FILE_LINK -> primaryValue.ifBlank { "Link de arquivo" }
+        RecordKind.APP_AAR -> primaryValue.ifBlank { "Pacote Android" }
         RecordKind.EMAIL -> primaryValue.ifBlank { "E-mail" }
+        RecordKind.CONTACT -> primaryValue.ifBlank { "Novo contato" }
         RecordKind.PHONE -> primaryValue.ifBlank { "Número" }
         RecordKind.SMS -> "$primaryValue: ${secondaryValue.take(28)}"
         RecordKind.LOCATION -> "$primaryValue, $secondaryValue"
-        RecordKind.APP_AAR -> primaryValue.ifBlank { "Pacote Android" }
-        RecordKind.SMART_POSTER -> "${secondaryValue.ifBlank { "Poster" }} → $primaryValue"
+        RecordKind.CUSTOM_LOCATION -> "${tertiaryValue.ifBlank { "Pin" }} ($primaryValue, $secondaryValue)"
+        RecordKind.ADDRESS -> primaryValue.ifBlank { "Endereço" }
+        RecordKind.DESTINATION -> "${extraFields["navApp"] ?: "Maps"} → ${primaryValue.take(28)}"
+        RecordKind.NEARBY_SEARCH -> "Procurar: ${primaryValue.ifBlank { "POI" }}"
+        RecordKind.STREET_VIEW -> "Street View: $primaryValue, $secondaryValue"
         RecordKind.EMERGENCY_ICE -> "ICE: ${primaryValue.ifBlank { "Paciente" }} (${extraFields["bloodType"] ?: "?"})"
-        RecordKind.CRYPTO_PIX -> "${extraFields["coin"] ?: "PIX"}: ${primaryValue.take(28)}"
+        RecordKind.BLUETOOTH -> "${secondaryValue.ifBlank { "Dispositivo BT" }} • $primaryValue"
+        RecordKind.WIFI -> "SSID: ${primaryValue.ifBlank { "(sem nome)" }} (${extraFields["auth"] ?: "WPA2"})"
+        RecordKind.FILAMENT_3D -> "${extraFields["material"] ?: "PLA"} ${primaryValue.ifBlank { "Genérico" }} • ${secondaryValue.ifBlank { "#FFFFFF" }} (${tertiaryValue.ifBlank { "210" }}°C)"
+        RecordKind.SMART_POSTER -> "${secondaryValue.ifBlank { "Poster" }} → $primaryValue"
         RecordKind.AUTOMATION -> "Automação: ${primaryValue.ifBlank { "Fluxo" }}"
         RecordKind.CUSTOM_MIME -> "$primaryValue (${secondaryValue.length} chars)"
         RecordKind.EXTERNAL_TYPE -> "$primaryValue:$secondaryValue"
@@ -173,6 +195,7 @@ data class HceProfile(
 sealed interface NfcOperationMode {
     data object IdleRead : NfcOperationMode
     data class Write(val drafts: List<RecordDraft>, val multiWrite: Boolean, val writtenCount: Int = 0) : NfcOperationMode
+    data object ImportDraftsFromTag : NfcOperationMode
     data class CloneCapture(val multiTarget: Boolean) : NfcOperationMode
     data class CloneWrite(val rawNdefBytes: ByteArray, val sourceUid: String, val multiTarget: Boolean, val clonedCount: Int = 0) : NfcOperationMode
     data object Erase : NfcOperationMode
@@ -186,6 +209,20 @@ sealed interface NfcOperationMode {
     data object SignalBenchmark : NfcOperationMode
     data class BindAutomationUid(val ruleId: String) : NfcOperationMode
 }
+
+@Serializable
+data class ProfileExportItem(
+    val name: String,
+    val drafts: List<RecordDraft>
+)
+
+@Serializable
+data class ProfileExportBundle(
+    val app: String = "NFC Pulse",
+    val version: Int = 1,
+    val exportedAtMillis: Long = System.currentTimeMillis(),
+    val profiles: List<ProfileExportItem> = emptyList()
+)
 
 data class OperationFeedback(
     val isSuccess: Boolean,

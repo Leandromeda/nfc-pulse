@@ -239,8 +239,9 @@ fun ActiveNfcOperationDialog(
     val (title, hint) = when (mode) {
         is NfcOperationMode.Write -> {
             val countText = if (mode.multiWrite) " (${mode.writtenCount} gravadas — modo lote)" else ""
-            "Aproxime a Tag para Gravar$countText" to "Mantenha a tag NFC encostada atrás do celular até concluir a transferência."
+            "Aproxime a Tag para Gravar$countText" to "Mantenha a tag NFC encostada na antena até concluir a transferência."
         }
+        NfcOperationMode.ImportDraftsFromTag -> "Importar Registros da Tag" to "Encoste uma tag NFC existente para adicionar os registros dela à sua lista atual."
         is NfcOperationMode.CloneCapture -> "Passo 1/2: Ler Tag de Origem" to "Encoste a tag que deseja copiar para capturar todos os registros NDEF."
         is NfcOperationMode.CloneWrite -> {
             val extra = if (mode.multiTarget) " (${mode.clonedCount} clonadas)" else ""
@@ -273,6 +274,7 @@ fun ActiveNfcOperationDialog(
             ) {
                 when (mode) {
                     is NfcOperationMode.Write -> NfcWriteAnimation(size = 155.dp)
+                    NfcOperationMode.ImportDraftsFromTag -> NfcScanAnimation(size = 150.dp, isSuccess = false)
                     is NfcOperationMode.CloneCapture -> NfcCloneAnimation(isWritingTargetPhase = false, size = 145.dp)
                     is NfcOperationMode.CloneWrite -> NfcCloneAnimation(isWritingTargetPhase = true, size = 145.dp)
                     NfcOperationMode.Erase, NfcOperationMode.FormatNdef, NfcOperationMode.WipeRawMemory -> NfcEraseAnimation(size = 145.dp)

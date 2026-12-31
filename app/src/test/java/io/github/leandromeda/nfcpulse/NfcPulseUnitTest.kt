@@ -134,4 +134,30 @@ class NfcPulseUnitTest {
         )
         assertArrayEquals(raw, decoded)
     }
+
+    @Test
+    fun csvRecordImporter_parsesMultipleRecordTypes() {
+        val csv = """
+            TIPO,valor1,valor2,valor3,valor4,valor5
+            TEXT,"Olá, NFC Pulse!",pt
+            URL,github.com/Leandromeda
+            WIFI;Casa5G;MinhaSenha;WPA2
+            ADDRESS,"Av. Paulista, 1578"
+            DESTINATION,Aeroporto GRU,Waze
+            FILAMENT_3D,Bambu Lab,#00D1B2,215,60,PLA
+        """.trimIndent()
+        val drafts = io.github.leandromeda.nfcpulse.data.nfc.CsvRecordImporter.parseCsv(csv)
+        assertEquals(6, drafts.size)
+        assertEquals(RecordKind.TEXT, drafts[0].kind)
+        assertEquals("Olá, NFC Pulse!", drafts[0].primaryValue)
+        assertEquals(RecordKind.URL, drafts[1].kind)
+        assertEquals(RecordKind.WIFI, drafts[2].kind)
+        assertEquals("Casa5G", drafts[2].primaryValue)
+        assertEquals(RecordKind.ADDRESS, drafts[3].kind)
+        assertEquals(RecordKind.DESTINATION, drafts[4].kind)
+        assertEquals("Waze", drafts[4].extraFields["navApp"])
+        assertEquals(RecordKind.FILAMENT_3D, drafts[5].kind)
+        assertTrue(drafts[5].summary().contains("PLA"))
+        assertTrue(drafts[5].summary().contains("Bambu Lab"))
+    }
 }

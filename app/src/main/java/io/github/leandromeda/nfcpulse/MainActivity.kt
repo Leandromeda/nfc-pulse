@@ -388,6 +388,7 @@ private fun NfcPulseMainScaffold(
                         drafts = drafts,
                         multiWriteEnabled = multiWrite,
                         savedTemplates = templates,
+                        isEmulatingWriterDrafts = hceEnabled && hceActive?.id == "writer_live_emulation",
                         onAddDraft = { viewModel.addDraft(it) },
                         onRemoveDraft = { viewModel.removeDraft(it) },
                         onMoveDraft = { i, d -> viewModel.moveDraft(i, d) },
@@ -399,7 +400,17 @@ private fun NfcPulseMainScaffold(
                             }
                         },
                         onSaveTemplate = { viewModel.saveCurrentDraftsAsTemplate(it) },
-                        onLoadTemplate = { viewModel.loadTemplate(it) }
+                        onLoadTemplate = { tpl, append -> viewModel.loadTemplate(tpl, append) },
+                        onRenameTemplate = { id, newName -> viewModel.renameTemplate(id, newName) },
+                        onDuplicateTemplate = { viewModel.duplicateTemplate(it) },
+                        onDeleteTemplate = { viewModel.deleteTemplate(it) },
+                        onExportAllTemplatesJson = { viewModel.exportAllTemplatesJson() },
+                        onImportTemplatesJson = { viewModel.importTemplatesFromJson(it) },
+                        onImportFromTag = { viewModel.setOperationMode(NfcOperationMode.ImportDraftsFromTag) },
+                        onImportCsv = { viewModel.importDraftsFromCsv(it) },
+                        onEmulateDrafts = { viewModel.emulateCurrentDraftsViaHce() },
+                        onStopEmulate = { viewModel.toggleHce(false) },
+                        onShareText = onShareText
                     )
 
                     2 -> ChameleonScreen(viewModel = chameleonViewModel)

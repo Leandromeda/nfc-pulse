@@ -18,6 +18,7 @@ import io.github.leandromeda.nfcpulse.data.local.HceProfileEntity
 import io.github.leandromeda.nfcpulse.data.local.NdefTemplateEntity
 import io.github.leandromeda.nfcpulse.data.local.TagHistoryEntity
 import io.github.leandromeda.nfcpulse.data.nfc.AutomationEngine
+import io.github.leandromeda.nfcpulse.data.nfc.CsvRecordImporter
 import io.github.leandromeda.nfcpulse.data.nfc.HceController
 import io.github.leandromeda.nfcpulse.data.nfc.HexUtils.toHex
 import io.github.leandromeda.nfcpulse.data.nfc.NdefCodec
@@ -32,6 +33,8 @@ import io.github.leandromeda.nfcpulse.domain.model.AutomationRule
 import io.github.leandromeda.nfcpulse.domain.model.HceProfile
 import io.github.leandromeda.nfcpulse.domain.model.NfcOperationMode
 import io.github.leandromeda.nfcpulse.domain.model.OperationFeedback
+import io.github.leandromeda.nfcpulse.domain.model.ProfileExportBundle
+import io.github.leandromeda.nfcpulse.domain.model.ProfileExportItem
 import io.github.leandromeda.nfcpulse.domain.model.RawMemoryBlock
 import io.github.leandromeda.nfcpulse.domain.model.RecordDraft
 import io.github.leandromeda.nfcpulse.domain.model.RecordKind
@@ -226,6 +229,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             when (mode) {
                 NfcOperationMode.IdleRead -> handleReadTag(tag, prefs)
                 is NfcOperationMode.Write -> handleWriteTag(tag, mode)
+                NfcOperationMode.ImportDraftsFromTag -> handleImportDraftsFromTag(tag)
                 is NfcOperationMode.CloneCapture -> handleCloneCapture(tag, mode)
                 is NfcOperationMode.CloneWrite -> handleCloneWrite(tag, mode)
                 NfcOperationMode.Erase -> handleSimpleOp(NfcTagEngine.eraseTag(tag), "Tag Apagada")
@@ -439,13 +443,47 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _multiWriteEnabled.value = enabled
     }
 
-    fun loadTagIntoWriter(tag: ScannedTagInfo) {
-        val drafts = tag.records.map { rec ->
+    private fun handleImportDraftsFromTag(tag: Tag) {
+        _operationMode.value = NfcOperationMode.IdleRead
+        val info = NfcTagEngine.inspectTag(tag, includeRawMemory = false)
+        val imported = convertTagToDrafts(info)
+        if (imported.isEmpty()) {
+            postFeedback(false, "Tag sem Registros NDEF", "A tag ${info.uidColonHex} não possui registros NDEF importáveis.")
+            return
+        }
+        _writeDrafts.value = _writeDrafts.value + imported
+        postFeedback(
+            true,
+            "${imported.size} Registro(s) Importado(s)",
+            "Registros da tag ${info.uidColonHex} adicionados à fila de gravação."
+        )
+    }
+
+    private fun convertTagToDrafts(tag: ScannedTagInfo): List<RecordDraft> =
+        tag.records.map { rec ->
             when (rec.kind) {
-                RecordKind.TEXT, RecordKind.EMERGENCY_ICE, RecordKind.CRYPTO_PIX ->
+                RecordKind.TEXT, RecordKind.EMERGENCY_ICE ->
                     RecordDraft(kind = RecordKind.TEXT, primaryValue = rec.content)
-                RecordKind.URL, RecordKind.SOCIAL ->
+                RecordKind.CRYPTO_PIX ->
+                    if (rec.content.startsWith("http://", true) || rec.content.startsWith("https://", true))
+                        RecordDraft(kind = RecordKind.CRYPTO_PIX, primaryValue = rec.content, extraFields = mapOf("coin" to "Link"))
+                    else
+                        RecordDraft(kind = RecordKind.CRYPTO_PIX, primaryValue = rec.content, extraFields = mapOf("coin" to "PIX"))
+                RecordKind.URL,
+                RecordKind.SOCIAL,
+                RecordKind.LINK_IN_BIO,
+                RecordKind.SEARCH,
+                RecordKind.VIDEO,
+                RecordKind.FILE_LINK ->
                     RecordDraft(kind = RecordKind.URL, primaryValue = rec.content, extraFields = mapOf("scheme" to ""))
+                RecordKind.CUSTOM_URI,
+                RecordKind.LOCATION,
+                RecordKind.CUSTOM_LOCATION,
+                RecordKind.ADDRESS,
+                RecordKind.DESTINATION,
+                RecordKind.NEARBY_SEARCH,
+                RecordKind.STREET_VIEW ->
+                    RecordDraft(kind = RecordKind.CUSTOM_URI, primaryValue = rec.content)
                 RecordKind.WIFI ->
                     RecordDraft(
                         kind = RecordKind.WIFI,
@@ -459,10 +497,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     RecordDraft(kind = RecordKind.EMAIL, primaryValue = rec.content.removePrefix("mailto:"))
                 RecordKind.APP_AAR ->
                     RecordDraft(kind = RecordKind.APP_AAR, primaryValue = rec.content)
+                RecordKind.FILAMENT_3D ->
+                    RecordDraft(
+                        kind = RecordKind.FILAMENT_3D,
+                        primaryValue = rec.details["Marca"] ?: "",
+                        secondaryValue = rec.details["Cor"] ?: "#FFFFFF",
+                        tertiaryValue = rec.details["Temp. Bico"]?.filter(Char::isDigit) ?: "210",
+                        quaternaryValue = rec.details["Temp. Mesa"]?.filter(Char::isDigit) ?: "60",
+                        extraFields = mapOf(
+                            "material" to (rec.details["Material"] ?: "PLA"),
+                            "diameter" to (rec.details["Diâmetro"]?.replace(" mm", "")?.trim() ?: "1.75"),
+                            "weightGrams" to (rec.details["Peso"]?.filter(Char::isDigit) ?: "1000")
+                        )
+                    )
                 else ->
                     RecordDraft(kind = RecordKind.CUSTOM_MIME, primaryValue = rec.typeString.ifBlank { "text/plain" }, secondaryValue = rec.content)
             }
         }
+
+    fun loadTagIntoWriter(tag: ScannedTagInfo) {
+        val drafts = convertTagToDrafts(tag)
         _writeDrafts.value = drafts
         postFeedback(true, "Registros Carregados", "${drafts.size} registro(s) enviados para a aba Gravar.")
     }
@@ -479,20 +533,124 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     estimatedBytes = NdefCodec.estimateByteSize(drafts)
                 )
             )
-            postFeedback(true, "Perfil Salvo", "O modelo \"${name.trim()}\" foi salvo localmente.")
+            postFeedback(true, "Perfil Salvo", "O perfil \"${name.trim()}\" foi salvo localmente.")
         }
     }
 
-    fun loadTemplate(entity: NdefTemplateEntity) {
+    fun loadTemplate(entity: NdefTemplateEntity, append: Boolean = false) {
         runCatching { json.decodeFromString<List<RecordDraft>>(entity.draftsJson) }
-            .onSuccess {
-                _writeDrafts.value = it
-                postFeedback(true, "Perfil Carregado", "\"${entity.name}\" carregado na fila de gravação.")
+            .onSuccess { loaded ->
+                val freshIds = loaded.map { it.copy(id = java.util.UUID.randomUUID().toString()) }
+                _writeDrafts.value = if (append) _writeDrafts.value + freshIds else freshIds
+                postFeedback(
+                    true,
+                    if (append) "Perfil Adicionado" else "Perfil Carregado",
+                    "\"${entity.name}\" (${loaded.size} registro(s)) pronto para gravação."
+                )
             }
     }
 
+    fun renameTemplate(id: Long, newName: String) {
+        val trimmed = newName.trim()
+        if (trimmed.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            db.ndefTemplateDao().rename(id, trimmed)
+            postFeedback(true, "Perfil Renomeado", "Renomeado para \"$trimmed\".")
+        }
+    }
+
+    fun duplicateTemplate(entity: NdefTemplateEntity) {
+        viewModelScope.launch(Dispatchers.IO) {
+            db.ndefTemplateDao().insert(
+                entity.copy(
+                    id = 0,
+                    name = "${entity.name} (cópia)",
+                    updatedAtMillis = System.currentTimeMillis()
+                )
+            )
+            postFeedback(true, "Perfil Duplicado", "\"${entity.name} (cópia)\" criado.")
+        }
+    }
+
     fun deleteTemplate(id: Long) {
-        viewModelScope.launch(Dispatchers.IO) { db.ndefTemplateDao().deleteById(id) }
+        viewModelScope.launch(Dispatchers.IO) {
+            db.ndefTemplateDao().deleteById(id)
+            postFeedback(true, "Perfil Excluído", "O perfil foi removido da lista.")
+        }
+    }
+
+    fun exportAllTemplatesJson(): String? {
+        val list = savedTemplates.value
+        if (list.isEmpty()) {
+            postFeedback(false, "Nenhum Perfil Salvo", "Salve pelo menos um perfil antes de exportar.")
+            return null
+        }
+        val items = list.mapNotNull { entity ->
+            runCatching { json.decodeFromString<List<RecordDraft>>(entity.draftsJson) }
+                .getOrNull()
+                ?.let { ProfileExportItem(name = entity.name, drafts = it) }
+        }
+        val bundle = ProfileExportBundle(profiles = items)
+        return json.encodeToString(bundle)
+    }
+
+    fun importTemplatesFromJson(rawJson: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val importedProfiles: List<ProfileExportItem> = runCatching {
+                json.decodeFromString<ProfileExportBundle>(rawJson).profiles
+            }.recoverCatching {
+                json.decodeFromString<List<ProfileExportItem>>(rawJson)
+            }.recoverCatching {
+                val singleDrafts = json.decodeFromString<List<RecordDraft>>(rawJson)
+                listOf(ProfileExportItem(name = "Perfil Importado", drafts = singleDrafts))
+            }.getOrElse { err ->
+                postFeedback(false, "JSON Inválido", "Não foi possível ler os perfis: ${err.message ?: "formato inválido"}")
+                return@launch
+            }
+
+            if (importedProfiles.isEmpty()) {
+                postFeedback(false, "Arquivo Vazio", "Nenhum perfil encontrado no JSON informado.")
+                return@launch
+            }
+
+            importedProfiles.forEach { item ->
+                val safeDrafts = item.drafts.map { it.copy(id = java.util.UUID.randomUUID().toString()) }
+                db.ndefTemplateDao().insert(
+                    NdefTemplateEntity(
+                        name = item.name.ifBlank { "Perfil Importado" },
+                        draftsJson = json.encodeToString(safeDrafts),
+                        recordCount = safeDrafts.size,
+                        estimatedBytes = NdefCodec.estimateByteSize(safeDrafts)
+                    )
+                )
+            }
+            postFeedback(true, "Perfis Importados!", "${importedProfiles.size} perfil(is) importado(s) com sucesso.")
+        }
+    }
+
+    fun importDraftsFromCsv(csvText: String) {
+        val parsed = CsvRecordImporter.parseCsv(csvText)
+        if (parsed.isEmpty()) {
+            postFeedback(false, "CSV Vazio ou Inválido", "Use linhas como: TEXT,Olá mundo ou URL,https://github.com/Leandromeda")
+            return
+        }
+        _writeDrafts.value = _writeDrafts.value + parsed
+        postFeedback(true, "CSV Importado!", "${parsed.size} registro(s) adicionado(s) à lista de gravação.")
+    }
+
+    fun emulateCurrentDraftsViaHce() {
+        val drafts = _writeDrafts.value
+        if (drafts.isEmpty()) {
+            postFeedback(false, "Lista Vazia", "Adicione pelo menos um registro antes de emular como tag NFC.")
+            return
+        }
+        HceController.updateActiveDrafts("Emulação do Gravador (${drafts.size})", drafts)
+        val size = NdefCodec.estimateByteSize(drafts)
+        postFeedback(
+            true,
+            "Emulando Tag NFC (HCE Ativo)!",
+            "${drafts.size} registro(s) ($size B) ativos como Tag Type 4. Encoste outro leitor NFC neste aparelho!"
+        )
     }
 
     // ==================== HISTORY ====================

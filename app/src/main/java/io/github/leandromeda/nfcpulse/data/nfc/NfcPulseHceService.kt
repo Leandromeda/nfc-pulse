@@ -67,6 +67,22 @@ object HceController {
         }
     }
 
+    fun updateActiveDrafts(label: String, drafts: List<RecordDraft>) {
+        if (drafts.isEmpty()) return
+        val msgBytes = runCatching { NdefCodec.buildMessage(drafts).toByteArray() }
+            .getOrElse { android.nfc.NdefMessage(arrayOf(NdefCodec.createTextRecord("NFC Pulse"))).toByteArray() }
+        ndefFileBytes = buildNdefFile(msgBytes)
+        _activeProfile.value = HceProfile(
+            id = "writer_live_emulation",
+            name = label,
+            mode = "TYPE4_NDEF",
+            recordKind = drafts.first().kind,
+            primaryValue = "${drafts.size} registro(s) • ${msgBytes.size} B",
+            isActive = true
+        )
+        _isEnabled.value = true
+    }
+
     fun emitLog(cmd: ByteArray, resp: ByteArray, label: String) {
         val sw = if (resp.size >= 2) {
             "%02X%02X".format(resp[resp.size - 2].toInt() and 0xFF, resp[resp.size - 1].toInt() and 0xFF)
@@ -107,7 +123,7 @@ class NfcPulseHceService : HostApduService() {
         private val SW_CONDITIONS_NOT_SATISFIED = byteArrayOf(0x69.toByte(), 0x85.toByte())
 
         // NFC Forum Type 4 Tag Capability Container (15 bytes):
-        // CCLEN=000F, Version=2.0 (20), MLe=00FF, MLc=00FF, NDEF TLV (04 06 E104 0400 00 FF)
+        // CCLEN=000F, Version=2.0 (20), MLe=00FF, MLc=00FF, NDEF TLV (04 06 E104 1000 00 FF)
         private val CC_FILE = byteArrayOf(
             0x00, 0x0F,
             0x20,
@@ -115,7 +131,7 @@ class NfcPulseHceService : HostApduService() {
             0x00, 0xFF.toByte(),
             0x04, 0x06,
             0xE1.toByte(), 0x04,
-            0x04, 0x00, // Max NDEF size 1024 bytes
+            0x10, 0x00, // Max NDEF size 4096 bytes
             0x00,       // Read access: granted without security
             0xFF.toByte() // Write access: read-only emulation
         )

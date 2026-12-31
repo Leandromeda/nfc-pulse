@@ -471,7 +471,28 @@ private fun NdefRecordCard(record: ParsedNdefRecord) {
                     leadingIcon = { Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp)) }
                 )
                 val openableUri = when (record.kind) {
-                    RecordKind.URL, RecordKind.SOCIAL, RecordKind.EMAIL, RecordKind.PHONE, RecordKind.SMS, RecordKind.LOCATION -> record.content
+                    RecordKind.URL,
+                    RecordKind.CUSTOM_URI,
+                    RecordKind.LINK_IN_BIO,
+                    RecordKind.SEARCH,
+                    RecordKind.SOCIAL,
+                    RecordKind.VIDEO,
+                    RecordKind.FILE_LINK,
+                    RecordKind.EMAIL,
+                    RecordKind.PHONE,
+                    RecordKind.SMS,
+                    RecordKind.LOCATION,
+                    RecordKind.CUSTOM_LOCATION,
+                    RecordKind.ADDRESS,
+                    RecordKind.DESTINATION,
+                    RecordKind.NEARBY_SEARCH,
+                    RecordKind.STREET_VIEW -> record.content
+                    RecordKind.CRYPTO_PIX -> record.content.takeIf {
+                        it.startsWith("http://", true) ||
+                            it.startsWith("https://", true) ||
+                            it.startsWith("bitcoin:", true) ||
+                            it.startsWith("ethereum:", true)
+                    }
                     RecordKind.SMART_POSTER -> record.details["URI"]
                     else -> null
                 }

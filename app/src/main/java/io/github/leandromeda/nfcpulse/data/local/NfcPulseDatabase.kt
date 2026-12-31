@@ -93,6 +93,9 @@ interface NdefTemplateDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: NdefTemplateEntity): Long
 
+    @Query("UPDATE ndef_templates SET name = :name, updatedAtMillis = :updatedAt WHERE id = :id")
+    suspend fun rename(id: Long, name: String, updatedAt: Long = System.currentTimeMillis())
+
     @Query("DELETE FROM ndef_templates WHERE id = :id")
     suspend fun deleteById(id: Long)
 }

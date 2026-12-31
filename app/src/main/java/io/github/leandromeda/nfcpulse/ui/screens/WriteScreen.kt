@@ -1,5 +1,8 @@
 package io.github.leandromeda.nfcpulse.ui.screens
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -23,9 +26,19 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Contactless
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Nfc
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -49,6 +62,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import io.github.leandromeda.nfcpulse.data.local.NdefTemplateEntity
 import io.github.leandromeda.nfcpulse.data.nfc.NdefCodec
@@ -57,6 +73,7 @@ import io.github.leandromeda.nfcpulse.domain.model.RecordKind
 import io.github.leandromeda.nfcpulse.ui.components.CompactButtonPadding
 import io.github.leandromeda.nfcpulse.ui.components.NfcWriteAnimation
 import io.github.leandromeda.nfcpulse.ui.components.SingleLineText
+import io.github.leandromeda.nfcpulse.ui.theme.PulseEmerald
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,6 +81,7 @@ fun WriteScreen(
     drafts: List<RecordDraft>,
     multiWriteEnabled: Boolean,
     savedTemplates: List<NdefTemplateEntity>,
+    isEmulatingWriterDrafts: Boolean,
     onAddDraft: (RecordDraft) -> Unit,
     onRemoveDraft: (String) -> Unit,
     onMoveDraft: (Int, Int) -> Unit,
@@ -71,19 +89,109 @@ fun WriteScreen(
     onToggleMultiWrite: (Boolean) -> Unit,
     onStartWrite: () -> Unit,
     onSaveTemplate: (String) -> Unit,
-    onLoadTemplate: (NdefTemplateEntity) -> Unit
+    onLoadTemplate: (NdefTemplateEntity, Boolean) -> Unit,
+    onRenameTemplate: (Long, String) -> Unit,
+    onDuplicateTemplate: (NdefTemplateEntity) -> Unit,
+    onDeleteTemplate: (Long) -> Unit,
+    onExportAllTemplatesJson: () -> String?,
+    onImportTemplatesJson: (String) -> Unit,
+    onImportFromTag: () -> Unit,
+    onImportCsv: (String) -> Unit,
+    onEmulateDrafts: () -> Unit,
+    onStopEmulate: () -> Unit,
+    onShareText: (String, String) -> Unit
 ) {
+    val context = LocalContext.current
     var showPickerSheet by remember { mutableStateOf(false) }
+    var showOptionsSheet by remember { mutableStateOf(false) }
     var editingKind by remember { mutableStateOf<RecordKind?>(null) }
     var showSaveTemplateDialog by remember { mutableStateOf(false) }
     var showTemplatesDialog by remember { mutableStateOf(false) }
+    var showManageTemplatesDialog by remember { mutableStateOf(false) }
+    var renamingTemplate by remember { mutableStateOf<NdefTemplateEntity?>(null) }
+    var showImportProfilesDialog by remember { mutableStateOf(false) }
+    var showImportCsvDialog by remember { mutableStateOf(false) }
+    var pendingExportJson by remember { mutableStateOf<String?>(null) }
     val estimatedBytes = remember(drafts) { NdefCodec.estimateByteSize(drafts) }
+
+    // SAF File Pickers for Export JSON, Import JSON, and Import CSV
+    val createJsonLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        val content = pendingExportJson
+        pendingExportJson = null
+        if (uri != null && content != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(content.toByteArray()) }
+            }.onSuccess {
+                Toast.makeText(context, "Perfis exportados com sucesso!", Toast.LENGTH_SHORT).show()
+            }.onFailure {
+                Toast.makeText(context, "Erro ao salvar arquivo: ${it.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    val openJsonLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
+            }.onSuccess { text ->
+                if (text.isNotBlank()) onImportTemplatesJson(text)
+            }.onFailure {
+                Toast.makeText(context, "Erro ao ler arquivo JSON.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val openCsvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
+            }.onSuccess { text ->
+                if (text.isNotBlank()) onImportCsv(text)
+            }.onFailure {
+                Toast.makeText(context, "Erro ao ler arquivo CSV.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Live Writer HCE Emulation Banner
+        if (isEmulatingWriterDrafts) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = PulseEmerald.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, PulseEmerald.copy(alpha = 0.55f))
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Contactless, null, tint = PulseEmerald, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Emulando Tag NFC (HCE)", style = MaterialTheme.typography.titleSmall, color = PulseEmerald)
+                            Text(
+                                "Aproxime outro leitor NFC para ler seus ${drafts.size} registro(s) atuais.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        TextButton(onClick = onStopEmulate) { SingleLineText("Pausar") }
+                    }
+                }
+            }
+        }
+
         // Hero Write Card with Animation
         item {
             Card(
@@ -101,9 +209,9 @@ fun WriteScreen(
                     Text("Construtor de Registros NDEF", style = MaterialTheme.typography.titleLarge)
                     Text(
                         text = if (drafts.isEmpty())
-                            "Monte um ou mais registros (Wi-Fi, Link, Contato, PIX, Social, Automação...) e grave em segundos."
+                            "Monte registros (Wi-Fi, Link, Contato, PIX, Mapas, Filamento 3D...), importe CSV ou emule via HCE."
                         else
-                            "${drafts.size} registro(s) • Tamanho estimado: $estimatedBytes bytes (NTAG213: 144 B | NTAG215: 504 B | NTAG216: 888 B)",
+                            "${drafts.size} registro(s) • Estimado: $estimatedBytes B (NTAG213: 144 B | 215: 504 B | 216: 888 B)",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -122,19 +230,19 @@ fun WriteScreen(
                             SingleLineText("Novo Registro")
                         }
                         OutlinedButton(
-                            onClick = { showTemplatesDialog = true },
+                            onClick = { showOptionsSheet = true },
                             contentPadding = CompactButtonPadding
                         ) {
-                            Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            SingleLineText("Perfis (${savedTemplates.size})")
+                            Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            SingleLineText("Opções")
                         }
                     }
                 }
             }
         }
 
-        // Batch / Multi-write option & Save Template
+        // Batch / Multi-write option, Save Template & Emulate HCE
         if (drafts.isNotEmpty()) {
             item {
                 Card(
@@ -168,7 +276,15 @@ fun WriteScreen(
                             ) {
                                 Icon(Icons.Rounded.Nfc, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                SingleLineText("Gravar Tag ($estimatedBytes B)")
+                                SingleLineText("Gravar ($estimatedBytes B)")
+                            }
+                            OutlinedButton(
+                                onClick = onEmulateDrafts,
+                                contentPadding = CompactButtonPadding
+                            ) {
+                                Icon(Icons.Rounded.Contactless, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
+                                SingleLineText("Emular")
                             }
                             IconButton(onClick = { showSaveTemplateDialog = true }) {
                                 Icon(Icons.Rounded.BookmarkAdd, contentDescription = "Salvar Perfil")
@@ -224,10 +340,125 @@ fun WriteScreen(
         }
     }
 
-    // Bottom Sheet: Pick Record Type
+    // ==================== BOTTOM SHEET: 9 WRITER & PROFILE OPTIONS ====================
+    if (showOptionsSheet) {
+        ModalBottomSheet(onDismissRequest = { showOptionsSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Opções de Registros & Perfis", style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    "Gerencie sua lista atual, importe de tags físicas ou CSV, exporte perfis e emule via HCE.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(4.dp))
+
+                WriterOptionRow(
+                    icon = Icons.Rounded.DeleteSweep,
+                    title = "Limpar lista de registros",
+                    subtitle = "Remove todos os registros atuais da fila (${drafts.size})"
+                ) {
+                    showOptionsSheet = false
+                    onClearDrafts()
+                }
+                WriterOptionRow(
+                    icon = Icons.Rounded.BookmarkAdd,
+                    title = "Salvar tag no perfil",
+                    subtitle = "Salve seus registros atuais como um perfil reutilizável"
+                ) {
+                    showOptionsSheet = false
+                    if (drafts.isEmpty()) {
+                        Toast.makeText(context, "Adicione pelo menos 1 registro antes de salvar.", Toast.LENGTH_SHORT).show()
+                    } else {
+                        showSaveTemplateDialog = true
+                    }
+                }
+                WriterOptionRow(
+                    icon = Icons.Rounded.FolderOpen,
+                    title = "Carregar tag de um perfil",
+                    subtitle = "Carregue perfis salvos (${savedTemplates.size} disponível(is))"
+                ) {
+                    showOptionsSheet = false
+                    showTemplatesDialog = true
+                }
+                WriterOptionRow(
+                    icon = Icons.Rounded.Edit,
+                    title = "Gerenciar tags de perfis",
+                    subtitle = "Renomeie, duplique ou exclua perfis salvos"
+                ) {
+                    showOptionsSheet = false
+                    showManageTemplatesDialog = true
+                }
+                WriterOptionRow(
+                    icon = Icons.Rounded.FileUpload,
+                    title = "Exportar todos os perfis de tags",
+                    subtitle = "Salve backup em JSON no aparelho ou compartilhe"
+                ) {
+                    showOptionsSheet = false
+                    val exported = onExportAllTemplatesJson()
+                    if (exported != null) {
+                        pendingExportJson = exported
+                        runCatching { createJsonLauncher.launch("nfc-pulse-perfis.json") }
+                            .onFailure { onShareText("NFC Pulse — Perfis Exportados", exported) }
+                    }
+                }
+                WriterOptionRow(
+                    icon = Icons.Rounded.FileDownload,
+                    title = "Importar tag de perfis",
+                    subtitle = "Restaure perfis a partir de arquivo JSON ou texto"
+                ) {
+                    showOptionsSheet = false
+                    showImportProfilesDialog = true
+                }
+                WriterOptionRow(
+                    icon = Icons.Rounded.Nfc,
+                    title = "Importar registros da tag",
+                    subtitle = "Encoste uma tag existente para adicionar os registros dela"
+                ) {
+                    showOptionsSheet = false
+                    onImportFromTag()
+                }
+                WriterOptionRow(
+                    icon = Icons.Rounded.TableChart,
+                    title = "Importar de CSV",
+                    subtitle = "Importe vários registros de um arquivo .csv ou texto"
+                ) {
+                    showOptionsSheet = false
+                    showImportCsvDialog = true
+                }
+                WriterOptionRow(
+                    icon = Icons.Rounded.Contactless,
+                    title = "Emular uma tag NFC (HCE)",
+                    subtitle = "Emule seus registros atuais como etiqueta NFC Type 4"
+                ) {
+                    showOptionsSheet = false
+                    onEmulateDrafts()
+                }
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+
+    // ==================== BOTTOM SHEET: PICK RECORD TYPE (ALL 27 TYPES) ====================
     if (showPickerSheet) {
+        var selectedCategory by remember { mutableStateOf("Todos") }
+        val creatableKinds = remember {
+            RecordKind.entries.filter { it != RecordKind.UNKNOWN && it != RecordKind.AUTOMATION }
+        }
+        val categories = remember(creatableKinds) {
+            listOf("Todos") + creatableKinds.map { it.category }.distinct()
+        }
+        val filteredKinds = remember(selectedCategory, creatableKinds) {
+            if (selectedCategory == "Todos") creatableKinds
+            else creatableKinds.filter { it.category == selectedCategory }
+        }
+
         ModalBottomSheet(onDismissRequest = { showPickerSheet = false }) {
-            val creatableKinds = remember { RecordKind.entries.filter { it != RecordKind.UNKNOWN && it != RecordKind.AUTOMATION } }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -235,14 +466,27 @@ fun WriteScreen(
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Escolha o Tipo de Registro", style = MaterialTheme.typography.headlineMedium)
+                Text("Adicionar Registro (${filteredKinds.size})", style = MaterialTheme.typography.headlineMedium)
                 Text(
-                    "Suporte completo ao padrão NFC Forum NDEF, WSC Wi-Fi, Bluetooth OOB, vCard e muito mais.",
+                    "Texto, URLs, Bio, Pagamentos, Mapas, Navegação GPS, Street View, Wi-Fi, Bluetooth, Filamento 3D e mais.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(6.dp))
-                creatableKinds.forEach { kind ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    categories.forEach { cat ->
+                        FilterChip(
+                            selected = selectedCategory == cat,
+                            onClick = { selectedCategory = cat },
+                            label = { SingleLineText(cat) }
+                        )
+                    }
+                }
+                filteredKinds.forEach { kind ->
                     Surface(
                         onClick = {
                             showPickerSheet = false
@@ -261,6 +505,7 @@ fun WriteScreen(
                                 Text(kind.titlePt, style = MaterialTheme.typography.titleMedium)
                                 Text(kind.subtitlePt, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                            Spacer(Modifier.width(8.dp))
                             Surface(
                                 shape = RoundedCornerShape(50),
                                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
@@ -322,20 +567,31 @@ fun WriteScreen(
         )
     }
 
-    // Load Templates Dialog
+    // Load Templates Dialog (Replace or Append)
     if (showTemplatesDialog) {
+        var appendMode by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { showTemplatesDialog = false },
-            title = { Text("Perfis Salvos") },
+            title = { Text("Carregar Perfil Salvo") },
             text = {
                 if (savedTemplates.isEmpty()) {
-                    Text("Você ainda não salvou nenhum perfil. Monte registros e toque no ícone de salvar.")
+                    Text("Você ainda não salvou nenhum perfil. Monte registros e use Opções → Salvar tag no perfil.")
                 } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Adicionar à lista atual", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                            Switch(checked = appendMode, onCheckedChange = { appendMode = it })
+                        }
                         savedTemplates.forEach { tpl ->
                             Surface(
                                 onClick = {
-                                    onLoadTemplate(tpl)
+                                    onLoadTemplate(tpl, appendMode)
                                     showTemplatesDialog = false
                                 },
                                 shape = RoundedCornerShape(12.dp),
@@ -353,6 +609,203 @@ fun WriteScreen(
             confirmButton = { TextButton(onClick = { showTemplatesDialog = false }) { SingleLineText("Fechar") } }
         )
     }
+
+    // Manage Templates Dialog (Rename, Duplicate, Share, Delete)
+    if (showManageTemplatesDialog) {
+        AlertDialog(
+            onDismissRequest = { showManageTemplatesDialog = false },
+            title = { Text("Gerenciar Perfis (${savedTemplates.size})") },
+            text = {
+                if (savedTemplates.isEmpty()) {
+                    Text("Nenhum perfil salvo ainda.")
+                } else {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        savedTemplates.forEach { tpl ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(tpl.name, style = MaterialTheme.typography.titleSmall)
+                                        Text("${tpl.recordCount} reg. • ${tpl.estimatedBytes} B", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    IconButton(onClick = { renamingTemplate = tpl }, modifier = Modifier.size(34.dp)) {
+                                        Icon(Icons.Rounded.Edit, contentDescription = "Renomear", modifier = Modifier.size(18.dp))
+                                    }
+                                    IconButton(onClick = { onDuplicateTemplate(tpl) }, modifier = Modifier.size(34.dp)) {
+                                        Icon(Icons.Rounded.ContentCopy, contentDescription = "Duplicar", modifier = Modifier.size(18.dp))
+                                    }
+                                    IconButton(onClick = { onDeleteTemplate(tpl.id) }, modifier = Modifier.size(34.dp)) {
+                                        Icon(Icons.Rounded.Delete, contentDescription = "Excluir", modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val exported = onExportAllTemplatesJson()
+                                if (exported != null) onShareText("NFC Pulse — Backup de Perfis", exported)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.Share, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            SingleLineText("Compartilhar Backup JSON")
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showManageTemplatesDialog = false }) { SingleLineText("Fechar") } }
+        )
+    }
+
+    renamingTemplate?.let { tpl ->
+        var draftName by remember(tpl.id) { mutableStateOf(tpl.name) }
+        AlertDialog(
+            onDismissRequest = { renamingTemplate = null },
+            title = { Text("Renomear Perfil") },
+            text = {
+                OutlinedTextField(
+                    value = draftName,
+                    onValueChange = { draftName = it },
+                    label = { SingleLineText("Novo nome") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    onRenameTemplate(tpl.id, draftName)
+                    renamingTemplate = null
+                }) { SingleLineText("Salvar") }
+            },
+            dismissButton = { TextButton(onClick = { renamingTemplate = null }) { SingleLineText("Cancelar") } }
+        )
+    }
+
+    // Import Profiles JSON Dialog
+    if (showImportProfilesDialog) {
+        var jsonInput by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showImportProfilesDialog = false },
+            title = { Text("Importar Perfis (JSON)") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            showImportProfilesDialog = false
+                            openJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.FileOpen, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        SingleLineText("Escolher Arquivo .json")
+                    }
+                    OutlinedTextField(
+                        value = jsonInput,
+                        onValueChange = { jsonInput = it },
+                        label = { SingleLineText("Ou cole o JSON aqui") },
+                        minLines = 4,
+                        textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = jsonInput.isNotBlank(),
+                    onClick = {
+                        onImportTemplatesJson(jsonInput)
+                        showImportProfilesDialog = false
+                    }
+                ) { SingleLineText("Importar") }
+            },
+            dismissButton = { TextButton(onClick = { showImportProfilesDialog = false }) { SingleLineText("Cancelar") } }
+        )
+    }
+
+    // Import CSV Dialog
+    if (showImportCsvDialog) {
+        var csvInput by remember {
+            mutableStateOf("TEXT,Olá NFC Pulse,pt\nURL,https://github.com/Leandromeda\nWIFI,Casa5G,Senha123,WPA2")
+        }
+        AlertDialog(
+            onDismissRequest = { showImportCsvDialog = false },
+            title = { Text("Importar Registros de CSV") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Formato por linha: TIPO,valor1,valor2... (ex: TEXT, URL, WIFI, CONTACT, PHONE, EMAIL, ADDRESS, FILAMENT_3D).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            showImportCsvDialog = false
+                            openCsvLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*"))
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.FileOpen, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        SingleLineText("Escolher Arquivo .csv")
+                    }
+                    OutlinedTextField(
+                        value = csvInput,
+                        onValueChange = { csvInput = it },
+                        label = { SingleLineText("Conteúdo CSV") },
+                        minLines = 4,
+                        textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = csvInput.isNotBlank(),
+                    onClick = {
+                        onImportCsv(csvInput)
+                        showImportCsvDialog = false
+                    }
+                ) { SingleLineText("Importar") }
+            },
+            dismissButton = { TextButton(onClick = { showImportCsvDialog = false }) { SingleLineText("Cancelar") } }
+        )
+    }
+}
+
+@Composable
+private fun WriterOptionRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
 }
 
 @Composable
@@ -362,21 +815,28 @@ private fun RecordFormDialog(
     onSave: (RecordDraft) -> Unit
 ) {
     var f1 by remember { mutableStateOf("") }
-    var f2 by remember { mutableStateOf("") }
-    var f3 by remember { mutableStateOf("") }
-    var f4 by remember { mutableStateOf("") }
+    var f2 by remember { mutableStateOf(if (kind == RecordKind.FILAMENT_3D) "#00D1B2" else "") }
+    var f3 by remember { mutableStateOf(if (kind == RecordKind.FILAMENT_3D) "210" else "") }
+    var f4 by remember { mutableStateOf(if (kind == RecordKind.FILAMENT_3D) "60" else "") }
     var option by remember {
         mutableStateOf(
             when (kind) {
                 RecordKind.URL -> "https://"
+                RecordKind.LINK_IN_BIO -> "Linktree"
+                RecordKind.SEARCH -> "Google"
                 RecordKind.WIFI -> "WPA2"
                 RecordKind.SOCIAL -> "GitHub"
+                RecordKind.VIDEO -> "YouTube"
+                RecordKind.DESTINATION -> "Google Maps"
+                RecordKind.CUSTOM_LOCATION -> "16"
                 RecordKind.EMERGENCY_ICE -> "O+"
                 RecordKind.CRYPTO_PIX -> "PIX"
+                RecordKind.FILAMENT_3D -> "PLA"
                 else -> "pt"
             }
         )
     }
+    var option2 by remember { mutableStateOf(if (kind == RecordKind.FILAMENT_3D) "1.75" else "1000") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -399,6 +859,104 @@ private fun RecordFormDialog(
                         }
                         OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Endereço") }, placeholder = { SingleLineText("github.com/Leandromeda") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
+                    RecordKind.CUSTOM_URI -> {
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("spotify:", "tg://", "ftp://", "rtsp://", "myapp://").forEach { preset ->
+                                FilterChip(selected = f1.startsWith(preset), onClick = { f1 = preset }, label = { SingleLineText(preset) })
+                            }
+                        }
+                        OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("URI completa") }, placeholder = { SingleLineText("Ex: spotify:track:...") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    }
+                    RecordKind.LINK_IN_BIO -> {
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("Linktree", "Unit.link", "Beacons", "Bento", "URL").forEach { p ->
+                                FilterChip(selected = option == p, onClick = { option = p }, label = { SingleLineText(p) })
+                            }
+                        }
+                        OutlinedTextField(
+                            value = f1,
+                            onValueChange = { f1 = it },
+                            label = { SingleLineText(if (option == "URL") "Link completo" else "Usuário / Slug") },
+                            placeholder = { SingleLineText(if (option == "URL") "https://meuslinks.com" else "Leandromeda") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    RecordKind.SEARCH -> {
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("Google", "YouTube", "Wikipedia", "DuckDuckGo", "Amazon", "Bing").forEach { eng ->
+                                FilterChip(selected = option == eng, onClick = { option = eng }, label = { SingleLineText(eng) })
+                            }
+                        }
+                        OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Termo de pesquisa") }, placeholder = { SingleLineText("Ex: NFC Pulse") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    }
+                    RecordKind.CRYPTO_PIX -> {
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("PIX", "PayPal", "PicPay", "Link", "Bitcoin", "Ethereum").forEach { c ->
+                                FilterChip(selected = option == c, onClick = { option = c }, label = { SingleLineText(c) })
+                            }
+                        }
+                        val (lbl, ph) = when (option) {
+                            "PIX" -> "Chave PIX / Copia e Cola" to "Chave ou código BR Code"
+                            "PayPal" -> "Usuário PayPal.me" to "Ex: leandromeda"
+                            "PicPay" -> "Usuário PicPay" to "Ex: @leandromeda"
+                            "Link" -> "Link de Pagamento" to "https://mpago.la/..."
+                            else -> "Endereço da carteira" to "Endereço cripto"
+                        }
+                        OutlinedTextField(
+                            value = f1,
+                            onValueChange = { f1 = it },
+                            label = { SingleLineText(lbl) },
+                            placeholder = { SingleLineText(ph) },
+                            minLines = if (option == "PIX") 2 else 1,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    RecordKind.SOCIAL -> {
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("GitHub", "Instagram", "WhatsApp", "LinkedIn", "Telegram").forEach { net ->
+                                FilterChip(selected = option == net, onClick = { option = net }, label = { SingleLineText(net) })
+                            }
+                        }
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("YouTube", "TikTok", "X / Twitter", "Facebook", "Discord").forEach { net ->
+                                FilterChip(selected = option == net, onClick = { option = net }, label = { SingleLineText(net) })
+                            }
+                        }
+                        OutlinedTextField(
+                            value = f1,
+                            onValueChange = { f1 = it },
+                            label = { SingleLineText(if (option == "WhatsApp") "Número com DDI" else "Usuário / Handle") },
+                            placeholder = { SingleLineText(if (option == "WhatsApp") "5511999999999" else "@usuario") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    RecordKind.VIDEO -> {
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("YouTube", "Vimeo", "Twitch", "TikTok", "URL").forEach { p ->
+                                FilterChip(selected = option == p, onClick = { option = p }, label = { SingleLineText(p) })
+                            }
+                        }
+                        OutlinedTextField(
+                            value = f1,
+                            onValueChange = { f1 = it },
+                            label = { SingleLineText("Link ou ID do vídeo") },
+                            placeholder = { SingleLineText("https://youtu.be/...") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    RecordKind.FILE_LINK -> {
+                        OutlinedTextField(
+                            value = f1,
+                            onValueChange = { f1 = it },
+                            label = { SingleLineText("Link do arquivo") },
+                            placeholder = { SingleLineText("https://drive.google.com/... ou file://...") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                     RecordKind.WIFI -> {
                         OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Nome da Rede (SSID)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -413,26 +971,6 @@ private fun RecordFormDialog(
                     RecordKind.BLUETOOTH -> {
                         OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Endereço MAC") }, placeholder = { SingleLineText("AA:BB:CC:DD:EE:FF") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(f2, { f2 = it }, label = { SingleLineText("Nome (opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    }
-                    RecordKind.SOCIAL -> {
-                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("GitHub", "Instagram", "WhatsApp").forEach { net ->
-                                FilterChip(selected = option == net, onClick = { option = net }, label = { SingleLineText(net) })
-                            }
-                        }
-                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("LinkedIn", "Telegram", "YouTube").forEach { net ->
-                                FilterChip(selected = option == net, onClick = { option = net }, label = { SingleLineText(net) })
-                            }
-                        }
-                        OutlinedTextField(
-                            value = f1,
-                            onValueChange = { f1 = it },
-                            label = { SingleLineText(if (option == "WhatsApp") "Número com DDI" else "Usuário / Handle") },
-                            placeholder = { SingleLineText(if (option == "WhatsApp") "5511999999999" else "@usuario") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     }
                     RecordKind.CONTACT -> {
                         OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Nome Completo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -457,6 +995,32 @@ private fun RecordFormDialog(
                         OutlinedTextField(f2, { f2 = it }, label = { SingleLineText("Longitude") }, placeholder = { SingleLineText("-46.633308") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(f3, { f3 = it }, label = { SingleLineText("Rótulo (opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
+                    RecordKind.CUSTOM_LOCATION -> {
+                        OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Latitude") }, placeholder = { SingleLineText("-23.550520") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f2, { f2 = it }, label = { SingleLineText("Longitude") }, placeholder = { SingleLineText("-46.633308") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f3, { f3 = it }, label = { SingleLineText("Nome do marcador") }, placeholder = { SingleLineText("Ex: Escritório") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(option, { option = it.filter(Char::isDigit).take(2) }, label = { SingleLineText("Zoom (1–21)") }, placeholder = { SingleLineText("16") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    }
+                    RecordKind.ADDRESS -> {
+                        OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Endereço completo") }, placeholder = { SingleLineText("Av. Paulista, 1578 - São Paulo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    }
+                    RecordKind.DESTINATION -> {
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("Google Maps", "Waze").forEach { app ->
+                                FilterChip(selected = option == app, onClick = { option = app }, label = { SingleLineText(app) })
+                            }
+                        }
+                        OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Destino da rota") }, placeholder = { SingleLineText("Endereço ou lat,lon") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    }
+                    RecordKind.NEARBY_SEARCH -> {
+                        OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Ponto de interesse") }, placeholder = { SingleLineText("Ex: Farmácia, Café, Posto") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f2, { f2 = it }, label = { SingleLineText("Latitude (opcional)") }, placeholder = { SingleLineText("0 = local atual") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f3, { f3 = it }, label = { SingleLineText("Longitude (opcional)") }, placeholder = { SingleLineText("0 = local atual") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    }
+                    RecordKind.STREET_VIEW -> {
+                        OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Latitude") }, placeholder = { SingleLineText("-23.561414") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f2, { f2 = it }, label = { SingleLineText("Longitude") }, placeholder = { SingleLineText("-46.655881") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    }
                     RecordKind.APP_AAR -> {
                         OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Package Name") }, placeholder = { SingleLineText("com.whatsapp") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
@@ -470,19 +1034,36 @@ private fun RecordFormDialog(
                         OutlinedTextField(f2, { f2 = it }, label = { SingleLineText("Telefone ICE") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(f3, { f3 = it }, label = { SingleLineText("Alergias / Condições") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                     }
-                    RecordKind.CRYPTO_PIX -> {
+                    RecordKind.FILAMENT_3D -> {
                         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("PIX", "Bitcoin", "Ethereum").forEach { c ->
-                                FilterChip(selected = option == c, onClick = { option = c }, label = { SingleLineText(c) })
+                            listOf("PLA", "PETG", "ABS", "TPU", "ASA", "PA-CF").forEach { mat ->
+                                FilterChip(
+                                    selected = option == mat,
+                                    onClick = {
+                                        option = mat
+                                        when (mat) {
+                                            "PLA" -> { f3 = "210"; f4 = "60" }
+                                            "PETG" -> { f3 = "240"; f4 = "80" }
+                                            "ABS", "ASA" -> { f3 = "255"; f4 = "100" }
+                                            "TPU" -> { f3 = "225"; f4 = "50" }
+                                            "PA-CF" -> { f3 = "280"; f4 = "90" }
+                                        }
+                                    },
+                                    label = { SingleLineText(mat) }
+                                )
                             }
                         }
-                        OutlinedTextField(
-                            value = f1,
-                            onValueChange = { f1 = it },
-                            label = { SingleLineText(if (option == "PIX") "Chave PIX / Copia e Cola" else "Endereço da carteira") },
-                            minLines = 2,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Marca do filamento") }, placeholder = { SingleLineText("Ex: Bambu Lab, 3D Lab, eSUN") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f2, { f2 = it.uppercase().take(7) }, label = { SingleLineText("Cor (Hex)") }, placeholder = { SingleLineText("#00D1B2") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(f3, { f3 = it.filter(Char::isDigit).take(3) }, label = { SingleLineText("Bico °C") }, singleLine = true, modifier = Modifier.weight(1f))
+                            OutlinedTextField(f4, { f4 = it.filter(Char::isDigit).take(3) }, label = { SingleLineText("Mesa °C") }, singleLine = true, modifier = Modifier.weight(1f))
+                        }
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("1.75", "2.85").forEach { d ->
+                                FilterChip(selected = option2 == d, onClick = { option2 = d }, label = { SingleLineText("$d mm") })
+                            }
+                        }
                     }
                     RecordKind.CUSTOM_MIME -> {
                         OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Tipo MIME") }, placeholder = { SingleLineText("application/json") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -505,10 +1086,16 @@ private fun RecordFormDialog(
                     val extras = when (kind) {
                         RecordKind.TEXT -> mapOf("lang" to option)
                         RecordKind.URL -> mapOf("scheme" to option)
+                        RecordKind.LINK_IN_BIO -> mapOf("platform" to option)
+                        RecordKind.SEARCH -> mapOf("engine" to option)
                         RecordKind.WIFI -> mapOf("auth" to option, "enc" to if (option == "OPEN") "NONE" else "AES")
                         RecordKind.SOCIAL -> mapOf("network" to option)
+                        RecordKind.VIDEO -> mapOf("platform" to option)
+                        RecordKind.DESTINATION -> mapOf("navApp" to option)
+                        RecordKind.CUSTOM_LOCATION -> mapOf("zoom" to option.ifBlank { "16" })
                         RecordKind.EMERGENCY_ICE -> mapOf("bloodType" to option)
                         RecordKind.CRYPTO_PIX -> mapOf("coin" to option)
+                        RecordKind.FILAMENT_3D -> mapOf("material" to option, "diameter" to option2, "weightGrams" to "1000")
                         else -> emptyMap()
                     }
                     onSave(
