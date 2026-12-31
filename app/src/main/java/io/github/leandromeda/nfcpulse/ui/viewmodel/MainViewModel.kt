@@ -134,6 +134,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val hceLogs = _hceLogs.asStateFlow()
     private val _openHceScreenEvent = MutableStateFlow(0)
     val openHceScreenEvent = _openHceScreenEvent.asStateFlow()
+    private val _walletModeActive = MutableStateFlow(false)
+    val walletModeActive = _walletModeActive.asStateFlow()
 
     // Automation live execution status
     private val _runningAutomationStep = MutableStateFlow<Pair<Int, String>?>(null)
@@ -845,6 +847,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 HceController.updateActiveProfile(updated)
                 HceController.setEnabled(true)
                 _openHceScreenEvent.value = _openHceScreenEvent.value + 1
+                _walletModeActive.value = true
                 postFeedback(
                     true,
                     "Emulando: ${updated.name}",
@@ -854,6 +857,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 postFeedback(false, "Cartão Não Encontrado", "O cartão virtual vinculado a este atalho foi removido.")
             }
         }
+    }
+
+    fun openWalletMode() {
+        if (HceController.activeProfile.value != null) {
+            if (!HceController.isEnabled.value) {
+                HceController.setEnabled(true)
+            }
+            _walletModeActive.value = true
+        }
+    }
+
+    fun closeWalletMode() {
+        _walletModeActive.value = false
     }
 
     fun pinHceCardShortcut(profile: HceProfile, customLabel: String) {

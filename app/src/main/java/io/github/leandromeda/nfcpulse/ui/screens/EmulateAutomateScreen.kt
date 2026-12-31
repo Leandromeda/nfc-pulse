@@ -88,6 +88,7 @@ fun EmulateAutomateScreen(
     onSaveHceProfile: (HceProfile) -> Unit,
     onDeleteHceProfile: (String) -> Unit,
     onPinHceCardShortcut: (HceProfile, String) -> Unit,
+    onOpenWalletMode: () -> Unit = {},
     onClearHceLogs: () -> Unit,
     onSaveAutomationRule: (AutomationRule) -> Unit,
     onDeleteAutomationRule: (String) -> Unit,
@@ -171,21 +172,35 @@ fun EmulateAutomateScreen(
                                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         SingleLineText("Cartão Ativo: ${hceActiveProfile.name}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                         Text(
                                             text = if (hceActiveProfile.mode == "CUSTOM_AID") "AID F04E464350554C5345 • ${hceActiveProfile.customHexPayload.ifBlank { hceActiveProfile.primaryValue }}"
                                             else "${hceActiveProfile.recordKind.titlePt}: ${hceActiveProfile.primaryValue}",
                                             style = MaterialTheme.typography.bodySmall
                                         )
-                                        OutlinedButton(
-                                            onClick = { pinHceTarget = hceActiveProfile },
-                                            contentPadding = CompactButtonPadding,
-                                            modifier = Modifier.fillMaxWidth()
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            Icon(Icons.AutoMirrored.Rounded.AddToHomeScreen, null, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(6.dp))
-                                            SingleLineText("Fixar na Tela Inicial")
+                                            Button(
+                                                onClick = onOpenWalletMode,
+                                                contentPadding = CompactButtonPadding,
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Icon(Icons.Rounded.Contactless, null, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(5.dp))
+                                                SingleLineText("Tela Cheia")
+                                            }
+                                            OutlinedButton(
+                                                onClick = { pinHceTarget = hceActiveProfile },
+                                                contentPadding = CompactButtonPadding,
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Icon(Icons.AutoMirrored.Rounded.AddToHomeScreen, null, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(5.dp))
+                                                SingleLineText("Fixar Atalho")
+                                            }
                                         }
                                     }
                                 }
@@ -397,21 +412,13 @@ fun EmulateAutomateScreen(
                         )
                     ) {
                         Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+                            // Row 1: Title + Switch + Delete
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    SingleLineText(rule.name, style = MaterialTheme.typography.titleMedium)
-                                    Text(
-                                        text = if (!rule.enabled) {
-                                            "Pausada (não dispara ao encostar tag)"
-                                        } else if (rule.triggerUid.isNotBlank()) {
-                                            "Ativa • UID ${rule.triggerUid} • ${rule.runCount}x"
-                                        } else {
-                                            "Ativa • Sem UID vinculado (Vincular ou Gravar)"
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (rule.enabled) PulseEmerald else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                                SingleLineText(
+                                    rule.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier.weight(1f)
+                                )
                                 Switch(
                                     checked = rule.enabled,
                                     onCheckedChange = { onSaveAutomationRule(rule.copy(enabled = it)) }
@@ -421,6 +428,34 @@ fun EmulateAutomateScreen(
                                     modifier = Modifier.size(36.dp)
                                 ) {
                                     Icon(Icons.Rounded.Delete, contentDescription = "Apagar", modifier = Modifier.size(18.dp))
+                                }
+                            }
+                            // Row 2: Status + Strategic "Testar" primary button right under the thumb!
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = if (!rule.enabled) {
+                                        "Pausada (não dispara ao encostar tag)"
+                                    } else if (rule.triggerUid.isNotBlank()) {
+                                        "Ativa • UID ${rule.triggerUid} • ${rule.runCount}x"
+                                    } else {
+                                        "Ativa • Sem UID vinculado"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (rule.enabled) PulseEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Button(
+                                    onClick = { onTestRunAutomation(rule) },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                    modifier = Modifier.height(34.dp)
+                                ) {
+                                    Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    SingleLineText("Testar", style = MaterialTheme.typography.labelMedium)
                                 }
                             }
                             if (rule.conditions.isNotEmpty()) {
@@ -453,53 +488,37 @@ fun EmulateAutomateScreen(
                                 )
                             }
                             Spacer(Modifier.height(10.dp))
-                            // 2x2 fully visible action grid — no hidden horizontal scroll buttons!
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            // Single 1-row 3-column grid: all options visible, zero hidden scroll!
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { onBindAutomationUid(rule.id) },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                                    modifier = Modifier.weight(1f)
                                 ) {
-                                    OutlinedButton(
-                                        onClick = { onBindAutomationUid(rule.id) },
-                                        contentPadding = CompactButtonPadding,
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Icon(Icons.Rounded.Link, null, modifier = Modifier.size(15.dp))
-                                        Spacer(Modifier.width(5.dp))
-                                        SingleLineText("Vincular Tag")
-                                    }
-                                    OutlinedButton(
-                                        onClick = { onWriteAutomationToTag(rule) },
-                                        contentPadding = CompactButtonPadding,
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Icon(Icons.Rounded.Nfc, null, modifier = Modifier.size(15.dp))
-                                        Spacer(Modifier.width(5.dp))
-                                        SingleLineText("Gravar Tag")
-                                    }
+                                    Icon(Icons.Rounded.Link, null, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    SingleLineText("Vincular", style = MaterialTheme.typography.labelMedium)
                                 }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                OutlinedButton(
+                                    onClick = { onWriteAutomationToTag(rule) },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                                    modifier = Modifier.weight(1f)
                                 ) {
-                                    OutlinedButton(
-                                        onClick = { pinRuleTarget = rule },
-                                        contentPadding = CompactButtonPadding,
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Icon(Icons.AutoMirrored.Rounded.AddToHomeScreen, null, modifier = Modifier.size(15.dp))
-                                        Spacer(Modifier.width(5.dp))
-                                        SingleLineText("Fixar Atalho")
-                                    }
-                                    Button(
-                                        onClick = { onTestRunAutomation(rule) },
-                                        contentPadding = CompactButtonPadding,
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(15.dp))
-                                        Spacer(Modifier.width(5.dp))
-                                        SingleLineText("Testar")
-                                    }
+                                    Icon(Icons.Rounded.Nfc, null, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    SingleLineText("Gravar", style = MaterialTheme.typography.labelMedium)
+                                }
+                                OutlinedButton(
+                                    onClick = { pinRuleTarget = rule },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.AutoMirrored.Rounded.AddToHomeScreen, null, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    SingleLineText("Fixar", style = MaterialTheme.typography.labelMedium)
                                 }
                             }
                         }

@@ -67,8 +67,9 @@ import io.github.leandromeda.nfcpulse.ui.screens.AnimatedSplashScreen
 import io.github.leandromeda.nfcpulse.ui.screens.CardPuterAdvScreen
 import io.github.leandromeda.nfcpulse.ui.screens.ChameleonScreen
 import io.github.leandromeda.nfcpulse.ui.screens.EmulateAutomateScreen
-import io.github.leandromeda.nfcpulse.ui.screens.MoreScreen
 import io.github.leandromeda.nfcpulse.ui.screens.HardwareDiagnosticsFullScreen
+import io.github.leandromeda.nfcpulse.ui.screens.HceWalletFullScreen
+import io.github.leandromeda.nfcpulse.ui.screens.MoreScreen
 import io.github.leandromeda.nfcpulse.ui.screens.ReadScreen
 import io.github.leandromeda.nfcpulse.ui.screens.ToolsScreen
 import io.github.leandromeda.nfcpulse.ui.screens.WriteScreen
@@ -269,6 +270,7 @@ private fun NfcPulseMainScaffold(
     val hceActive by viewModel.hceActiveProfile.collectAsState()
     val hceLogs by viewModel.hceLogs.collectAsState()
     val openHceEvent by viewModel.openHceScreenEvent.collectAsState()
+    val walletModeActive by viewModel.walletModeActive.collectAsState()
     val rules by viewModel.automationRules.collectAsState()
     val runningStep by viewModel.runningAutomationStep.collectAsState()
     val history by viewModel.historyItems.collectAsState()
@@ -287,6 +289,18 @@ private fun NfcPulseMainScaffold(
     val chameleonSavedCards by chameleonViewModel.savedCards.collectAsState()
 
     val hasUpdateBadge = updateState is UpdateState.Available || updateState is UpdateState.ReadyToInstall
+
+    val activeWalletCard = hceActive
+    if (walletModeActive && activeWalletCard != null) {
+        HceWalletFullScreen(
+            profile = activeWalletCard,
+            hceEnabled = hceEnabled,
+            latestApdu = hceLogs.firstOrNull(),
+            onToggleHce = { viewModel.toggleHce(it) },
+            onClose = { viewModel.closeWalletMode() }
+        )
+        return
+    }
 
     if (showHardwareDiagnostics) {
         HardwareDiagnosticsFullScreen(
@@ -497,6 +511,7 @@ private fun NfcPulseMainScaffold(
                                     onSaveHceProfile = { viewModel.saveHceProfile(it) },
                                     onDeleteHceProfile = { viewModel.deleteHceProfile(it) },
                                     onPinHceCardShortcut = { profile, label -> viewModel.pinHceCardShortcut(profile, label) },
+                                    onOpenWalletMode = { viewModel.openWalletMode() },
                                     onClearHceLogs = { viewModel.clearHceLogs() },
                                     onSaveAutomationRule = { viewModel.saveAutomationRule(it) },
                                     onDeleteAutomationRule = { viewModel.deleteAutomationRule(it) },
