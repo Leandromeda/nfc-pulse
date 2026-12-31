@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,7 +46,6 @@ import androidx.compose.ui.unit.dp
 import io.github.leandromeda.nfcpulse.data.chameleon.ChameleonSlotState
 import io.github.leandromeda.nfcpulse.ui.theme.PulseAmber
 import io.github.leandromeda.nfcpulse.ui.theme.PulseEmerald
-import io.github.leandromeda.nfcpulse.ui.theme.PulseSky
 import io.github.leandromeda.nfcpulse.ui.theme.PulseTeal
 import kotlin.math.PI
 import kotlin.math.cos
@@ -63,8 +63,8 @@ val ChameleonSlotPalette = listOf(
 )
 
 /**
- * Friendly animated Chameleon mascot whose skin smoothly camouflages to the active slot/mode,
- * with a swiveling turret eye, curled spiral RF tail, and subtle breathing motion.
+ * Polished animated Chameleon mascot whose skin shifts cohesively to the active slot/mode,
+ * with organic curved silhouette, smooth coiled tail, grounded feet on branch, and expressive eye.
  */
 @Composable
 fun ChameleonMascotAnimation(
@@ -74,63 +74,75 @@ fun ChameleonMascotAnimation(
     modifier: Modifier = Modifier,
     size: Dp = 156.dp
 ) {
-    val targetColor = when {
-        !isConnected -> MaterialTheme.colorScheme.outline
+    val targetBody = when {
+        !isConnected -> Color(0xFF4C6878)
         isReaderMode -> PulseAmber
         else -> ChameleonSlotPalette[activeSlot.coerceIn(0, 7)]
     }
-    val skinColor by animateColorAsState(
-        targetValue = targetColor,
-        animationSpec = tween(550, easing = FastOutSlowInEasing),
-        label = "chameleonSkin"
-    )
-    val accentGlow = if (isReaderMode) PulseSky else PulseTeal
+    val targetShade = when {
+        !isConnected -> Color(0xFF2F4552)
+        isReaderMode -> Color(0xFFD97706)
+        else -> ChameleonSlotPalette[activeSlot.coerceIn(0, 7)].copy(
+            red = (ChameleonSlotPalette[activeSlot.coerceIn(0, 7)].red * 0.72f).coerceIn(0f, 1f),
+            green = (ChameleonSlotPalette[activeSlot.coerceIn(0, 7)].green * 0.80f).coerceIn(0f, 1f),
+            blue = (ChameleonSlotPalette[activeSlot.coerceIn(0, 7)].blue * 0.88f).coerceIn(0f, 1f)
+        )
+    }
+
+    val skinColor by animateColorAsState(targetBody, tween(500, easing = FastOutSlowInEasing), label = "chameleonSkin")
+    val shadeColor by animateColorAsState(targetShade, tween(500, easing = FastOutSlowInEasing), label = "chameleonShade")
 
     val inf = rememberInfiniteTransition(label = "chameleonHero")
-    val breathe by inf.animateFloat(-2.5f, 2.5f, infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breathe")
-    val eyeAngle by inf.animateFloat(-0.6f, 0.9f, infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "eye")
-    val rfWave by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1900, easing = LinearEasing)), label = "rf")
+    val breathe by inf.animateFloat(-1.8f, 1.8f, infiniteRepeatable(tween(1900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breathe")
+    val eyeAngle by inf.animateFloat(-0.55f, 0.75f, infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "eye")
+    val rfWave by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(2000, easing = LinearEasing)), label = "rf")
 
-    Canvas(modifier = modifier.size(width = size * 1.25f, height = size)) {
+    Canvas(modifier = modifier.size(width = size * 1.28f, height = size)) {
         val w = this.size.width
         val h = this.size.height
 
-        // RF waves radiating from curled spiral tail when connected
+        // Subtle RF ripples behind curled tail when connected
         if (isConnected) {
-            val tailCenter = Offset(w * 0.24f, h * 0.62f)
+            val tailCenter = Offset(w * 0.24f, h * 0.59f)
             for (i in 0..1) {
                 val p = (rfWave + i * 0.5f) % 1f
                 drawCircle(
-                    color = skinColor.copy(alpha = (1f - p) * 0.45f),
-                    radius = h * (0.12f + 0.26f * p),
+                    color = skinColor.copy(alpha = (1f - p) * 0.42f),
+                    radius = h * (0.11f + 0.24f * p),
                     center = tailCenter,
-                    style = Stroke(2.5.dp.toPx())
+                    style = Stroke(2.2.dp.toPx())
                 )
             }
         }
 
         // Branch perch
+        val branchY = h * 0.81f
         drawLine(
-            color = skinColor.copy(alpha = 0.26f),
-            start = Offset(w * 0.14f, h * 0.80f),
-            end = Offset(w * 0.88f, h * 0.80f),
-            strokeWidth = 4.dp.toPx(),
+            color = skinColor.copy(alpha = 0.30f),
+            start = Offset(w * 0.14f, branchY),
+            end = Offset(w * 0.88f, branchY),
+            strokeWidth = 4.5.dp.toPx(),
             cap = StrokeCap.Round
         )
 
-        drawStylizedChameleon(
-            bodyOffset = Offset(0f, breathe),
+        drawRefinedChameleon(
+            ox = 0f,
+            oy = 0f,
+            sw = w,
+            sh = h,
+            breatheOffsetY = breathe,
+            branchY = branchY,
             skinColor = skinColor,
-            highlightColor = accentGlow,
+            shadeColor = shadeColor,
             eyeAngleRad = eyeAngle,
-            mouthOpenFraction = 0f
+            showSmile = true
         )
     }
 }
 
 /**
- * Friendly Chameleon flicking an electromagnetic "tongue" pulse to capture an HF 13.56 MHz
- * or LF 125 kHz card and pull its data back!
+ * Friendly Chameleon flicking an electromagnetic "tongue" straight out of its mouth
+ * to capture an HF 13.56 MHz or LF 125 kHz card!
  */
 @Composable
 fun ChameleonTongueScanAnimation(
@@ -143,63 +155,82 @@ fun ChameleonTongueScanAnimation(
         animationSpec = tween(400),
         label = "scanSkin"
     )
+    val shadeColor by animateColorAsState(
+        targetValue = if (isLfFrequency) Color(0xFFD97706) else Color(0xFF008F85),
+        animationSpec = tween(400),
+        label = "scanShade"
+    )
     val surfaceVariant = MaterialTheme.colorScheme.surfaceContainerHigh
     val inf = rememberInfiniteTransition(label = "tongueScan")
-    val cycle by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(if (isScanning) 1100 else 2400, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "tongue")
+    val cycle by inf.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween(if (isScanning) 1150 else 2400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "tongue"
+    )
 
-    Canvas(modifier = modifier.size(width = 270.dp, height = 115.dp)) {
+    Canvas(modifier = modifier.size(width = 276.dp, height = 118.dp)) {
         val w = this.size.width
         val h = this.size.height
 
-        // Exact transform shared between chameleon drawing and mouth anchor
-        val ox = -w * 0.04f
+        val ox = -w * 0.02f
         val oy = h * 0.02f
-        val sx = 0.56f
-        val sy = 0.94f
-        val sw = w * sx
-        val sh = h * sy
+        val sw = w * 0.56f
+        val sh = h * 0.94f
+        val branchY = oy + sh * 0.82f
 
-        // Mouth opening sits cleanly between snout tip (0.91, 0.49) and lower jaw (0.84, 0.55)
-        val mouthX = ox + sw * 0.855f
-        val mouthY = oy + sh * 0.515f
+        // Exact mouth cavity coordinates matching drawRefinedChameleon snout
+        val mouthX = ox + sw * 0.865f
+        val mouthY = oy + sh * 0.545f
 
-        // Right: Target RFID/NFC tag card
+        // Branch under chameleon
+        drawLine(
+            color = skinColor.copy(alpha = 0.25f),
+            start = Offset(ox + sw * 0.16f, branchY),
+            end = Offset(ox + sw * 0.86f, branchY),
+            strokeWidth = 3.5.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+
+        // Right: Target RFID/NFC card
         val tagX = w * 0.72f
-        val tagY = h * 0.28f
+        val tagY = h * 0.27f
         val tagW = w * 0.23f
         val tagH = h * 0.46f
         drawRoundRect(surfaceVariant, Offset(tagX, tagY), Size(tagW, tagH), CornerRadius(10.dp.toPx()))
         drawRoundRect(skinColor, Offset(tagX, tagY), Size(tagW, tagH), CornerRadius(10.dp.toPx()), style = Stroke(2.2.dp.toPx()))
-        drawCircle(skinColor.copy(alpha = 0.5f), radius = 6.dp.toPx(), center = Offset(tagX + tagW * 0.5f, tagY + tagH * 0.5f), style = Stroke(2.dp.toPx()))
+        drawCircle(skinColor.copy(alpha = 0.55f), radius = 6.dp.toPx(), center = Offset(tagX + tagW * 0.5f, tagY + tagH * 0.5f), style = Stroke(2.dp.toPx()))
 
-        // Electromagnetic "tongue" drawn first from inside the mouth so there is zero gap
-        val reach = if (isScanning) cycle else cycle * 0.72f
+        // Tongue drawn directly from inside mouth cavity to target card
+        val reach = if (isScanning) cycle else cycle * 0.78f
         val targetX = tagX + tagW * 0.22f
         val tipX = mouthX + (targetX - mouthX) * reach
-        val tipY = mouthY - sin(reach * PI).toFloat() * 7.dp.toPx()
+        val tipY = mouthY - sin(reach * PI).toFloat() * 6.dp.toPx()
         if (reach > 0.04f) {
             drawLine(
                 brush = Brush.horizontalGradient(listOf(skinColor, Color(0xFFFF6B9D))),
-                start = Offset(mouthX - 4.dp.toPx(), mouthY),
+                start = Offset(mouthX - 6.dp.toPx(), mouthY),
                 end = Offset(tipX, tipY),
-                strokeWidth = 4.2.dp.toPx(),
+                strokeWidth = 4.dp.toPx(),
                 cap = StrokeCap.Round
             )
-            drawCircle(Color(0xFFFF6B9D), radius = 5.5.dp.toPx(), center = Offset(tipX, tipY))
-            if (reach > 0.85f) {
-                drawCircle(skinColor.copy(alpha = 0.4f), radius = 13.dp.toPx(), center = Offset(tipX, tipY), style = Stroke(2.dp.toPx()))
+            drawCircle(Color(0xFFFF6B9D), radius = 5.2.dp.toPx(), center = Offset(tipX, tipY))
+            if (reach > 0.84f) {
+                drawCircle(skinColor.copy(alpha = 0.42f), radius = 12.dp.toPx(), center = Offset(tipX, tipY), style = Stroke(2.dp.toPx()))
             }
         }
 
-        // Draw chameleon on top so the tongue emerges naturally from the mouth cavity
-        drawStylizedChameleon(
-            bodyOffset = Offset(ox, oy),
-            scaleX = sx,
-            scaleY = sy,
+        // Draw chameleon on top so tongue emerges seamlessly from mouth
+        drawRefinedChameleon(
+            ox = ox,
+            oy = oy,
+            sw = sw,
+            sh = sh,
+            breatheOffsetY = 0f,
+            branchY = branchY,
             skinColor = skinColor,
-            highlightColor = PulseEmerald,
-            eyeAngleRad = 0.1f,
-            mouthOpenFraction = if (isScanning) cycle else cycle * 0.45f
+            shadeColor = shadeColor,
+            eyeAngleRad = 0.05f,
+            showSmile = false
         )
     }
 }
@@ -222,7 +253,6 @@ fun ChameleonSniffEyeAnimation(
         val cy = this.size.height / 2f
         val r = this.size.minDimension * 0.42f
 
-        // Outer concentric chameleon eye lid rings
         drawCircle(accent.copy(alpha = 0.14f), radius = r, center = Offset(cx, cy))
         drawCircle(accent, radius = r, center = Offset(cx, cy), style = Stroke(2.5.dp.toPx()))
         drawCircle(accent.copy(alpha = 0.5f), radius = r * 0.68f, center = Offset(cx, cy), style = Stroke(1.8.dp.toPx()))
@@ -238,7 +268,6 @@ fun ChameleonSniffEyeAnimation(
             )
         }
 
-        // Swiveling pupil following the scan angle
         val rad = Math.toRadians(sweep.toDouble())
         val pupilOffset = if (isActive) Offset((cos(rad) * r * 0.22f).toFloat(), (sin(rad) * r * 0.22f).toFloat()) else Offset.Zero
         drawCircle(Color(0xFF071017), radius = r * 0.30f, center = Offset(cx, cy) + pupilOffset)
@@ -272,7 +301,7 @@ fun ChameleonSlotLedBar(
                     .clickable { onSelectSlot(idx) },
                 shape = RoundedCornerShape(14.dp),
                 color = if (isSelected) slotColor.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = if (isSelected) androidx.compose.foundation.BorderStroke(1.8.dp, slotColor) else null
+                border = if (isSelected) BorderStroke(1.8.dp, slotColor) else null
             ) {
                 Column(
                     modifier = Modifier.padding(vertical = 8.dp, horizontal = 2.dp),
@@ -286,14 +315,7 @@ fun ChameleonSlotLedBar(
                     )
                     Spacer(Modifier.height(4.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .let {
-                                    it.padding(0.dp)
-                                }
-                        ) {
+                        Box(modifier = Modifier.size(6.dp).clip(CircleShape)) {
                             Canvas(modifier = Modifier.size(6.dp)) {
                                 drawCircle(if (slot.hfEnabled) PulseTeal else Color.Gray.copy(alpha = 0.25f))
                             }
@@ -310,78 +332,154 @@ fun ChameleonSlotLedBar(
     }
 }
 
-private fun DrawScope.drawStylizedChameleon(
-    bodyOffset: Offset,
-    scaleX: Float = 1f,
-    scaleY: Float = 1f,
+/**
+ * Refined, cohesive vector chameleon illustration:
+ * - Grounded bent legs gripping the branch (never floating or stabbing through)
+ * - Smooth organic curved casque crest (no harsh triangle)
+ * - Seamless rump-to-spiral tail
+ * - Cohesive shading gradient & expressive well-proportioned chameleon eye + gentle smile
+ */
+private fun DrawScope.drawRefinedChameleon(
+    ox: Float,
+    oy: Float,
+    sw: Float,
+    sh: Float,
+    breatheOffsetY: Float,
+    branchY: Float,
     skinColor: Color,
-    highlightColor: Color,
+    shadeColor: Color,
     eyeAngleRad: Float,
-    mouthOpenFraction: Float
+    showSmile: Boolean
 ) {
-    val w = size.width * scaleX
-    val h = size.height * scaleY
-    val ox = bodyOffset.x
-    val oy = bodyOffset.y
+    val by = oy + breatheOffsetY
 
-    // Curled spiral tail on the left
+    // 1. Back (far) limbs drawn behind torso, firmly gripping the branch
+    val backLegColor = shadeColor.copy(alpha = 0.85f)
+    val limbWidth = (sw * 0.036f).coerceIn(3.5.dp.toPx(), 6.5.dp.toPx())
+    val backRearLeg = Path().apply {
+        moveTo(ox + sw * 0.45f, by + sh * 0.62f)
+        quadraticTo(ox + sw * 0.41f, by + sh * 0.72f, ox + sw * 0.46f, branchY - 1.dp.toPx())
+    }
+    val backFrontLeg = Path().apply {
+        moveTo(ox + sw * 0.66f, by + sh * 0.61f)
+        quadraticTo(ox + sw * 0.71f, by + sh * 0.71f, ox + sw * 0.68f, branchY - 1.dp.toPx())
+    }
+    drawPath(backRearLeg, backLegColor, style = Stroke(limbWidth, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    drawPath(backFrontLeg, backLegColor, style = Stroke(limbWidth, cap = StrokeCap.Round, join = StrokeJoin.Round))
+
+    // 2. Smooth spiral tail flowing organically from the lower back
     val tailPath = Path().apply {
-        moveTo(ox + w * 0.34f, oy + h * 0.65f)
-        cubicTo(ox + w * 0.16f, oy + h * 0.72f, ox + w * 0.14f, oy + h * 0.48f, ox + w * 0.25f, oy + h * 0.48f)
-        cubicTo(ox + w * 0.33f, oy + h * 0.48f, ox + w * 0.32f, oy + h * 0.60f, ox + w * 0.25f, oy + h * 0.59f)
+        moveTo(ox + sw * 0.36f, by + sh * 0.61f)
+        cubicTo(
+            ox + sw * 0.16f, by + sh * 0.73f,
+            ox + sw * 0.13f, by + sh * 0.46f,
+            ox + sw * 0.25f, by + sh * 0.47f
+        )
+        cubicTo(
+            ox + sw * 0.33f, by + sh * 0.48f,
+            ox + sw * 0.31f, by + sh * 0.59f,
+            ox + sw * 0.25f, by + sh * 0.58f
+        )
     }
     drawPath(
         path = tailPath,
-        color = skinColor,
-        style = Stroke(width = 7.dp.toPx() * scaleX.coerceAtLeast(0.7f), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        brush = Brush.linearGradient(
+            colors = listOf(shadeColor, skinColor),
+            start = Offset(ox + sw * 0.14f, by + sh * 0.46f),
+            end = Offset(ox + sw * 0.36f, by + sh * 0.66f)
+        ),
+        style = Stroke(width = (sw * 0.048f).coerceIn(4.5.dp.toPx(), 8.5.dp.toPx()), cap = StrokeCap.Round, join = StrokeJoin.Round)
     )
 
-    // Arched chameleon torso + casque head crest
+    // 3. Organic arched chameleon torso + rounded casque head
     val bodyPath = Path().apply {
-        moveTo(ox + w * 0.32f, oy + h * 0.65f)
-        cubicTo(ox + w * 0.34f, oy + h * 0.28f, ox + w * 0.62f, oy + h * 0.24f, ox + w * 0.72f, oy + h * 0.34f)
-        // Iconic chameleon head helmet/casque
-        lineTo(ox + w * 0.77f, oy + h * 0.22f)
-        cubicTo(ox + w * 0.85f, oy + h * 0.28f, ox + w * 0.90f, oy + h * 0.40f, ox + w * 0.91f, oy + h * 0.49f)
-        // Snout & lower jaw
-        lineTo(ox + w * 0.84f, oy + h * (0.55f + mouthOpenFraction * 0.05f))
-        cubicTo(ox + w * 0.76f, oy + h * 0.66f, ox + w * 0.50f, oy + h * 0.70f, ox + w * 0.32f, oy + h * 0.65f)
+        moveTo(ox + sw * 0.33f, by + sh * 0.61f)
+        // Smooth arched back
+        cubicTo(
+            ox + sw * 0.34f, by + sh * 0.28f,
+            ox + sw * 0.58f, by + sh * 0.23f,
+            ox + sw * 0.70f, by + sh * 0.33f
+        )
+        // Gentle rounded casque crest on top of head (smooth curve, no sharp spike)
+        cubicTo(
+            ox + sw * 0.74f, by + sh * 0.22f,
+            ox + sw * 0.81f, by + sh * 0.23f,
+            ox + sw * 0.84f, by + sh * 0.33f
+        )
+        // Rounded snout
+        cubicTo(
+            ox + sw * 0.90f, by + sh * 0.40f,
+            ox + sw * 0.92f, by + sh * 0.49f,
+            ox + sw * 0.87f, by + sh * 0.55f
+        )
+        // Chin and soft curved belly
+        cubicTo(
+            ox + sw * 0.80f, by + sh * 0.65f,
+            ox + sw * 0.54f, by + sh * 0.68f,
+            ox + sw * 0.33f, by + sh * 0.61f
+        )
         close()
     }
+
     drawPath(
         path = bodyPath,
-        brush = Brush.linearGradient(
-            colors = listOf(skinColor.copy(alpha = 0.85f), skinColor, highlightColor.copy(alpha = 0.85f)),
-            start = Offset(ox + w * 0.3f, oy + h * 0.25f),
-            end = Offset(ox + w * 0.9f, oy + h * 0.7f)
+        brush = Brush.verticalGradient(
+            colors = listOf(skinColor, shadeColor),
+            startY = by + sh * 0.22f,
+            endY = by + sh * 0.70f
         )
     )
 
-    // Camouflage stripes on torso
+    // Subtle soft belly highlight along bottom curve
+    val bellyPath = Path().apply {
+        moveTo(ox + sw * 0.40f, by + sh * 0.61f)
+        quadraticTo(ox + sw * 0.62f, by + sh * 0.66f, ox + sw * 0.82f, by + sh * 0.57f)
+    }
+    drawPath(bellyPath, Color.White.copy(alpha = 0.16f), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+
+    // 4. Organic curved camouflage tiger-stripes matching the spine arch
     for (i in 0..2) {
-        val sx = ox + w * (0.44f + i * 0.085f)
-        drawLine(
-            color = Color.White.copy(alpha = 0.22f),
-            start = Offset(sx, oy + h * 0.37f),
-            end = Offset(sx - w * 0.02f, oy + h * 0.56f),
-            strokeWidth = 3.2.dp.toPx(),
-            cap = StrokeCap.Round
-        )
+        val sx = ox + sw * (0.44f + i * 0.085f)
+        val stripe = Path().apply {
+            moveTo(sx, by + sh * 0.34f)
+            quadraticTo(sx + sw * 0.025f, by + sh * 0.45f, sx - sw * 0.015f, by + sh * 0.54f)
+        }
+        drawPath(stripe, Color.White.copy(alpha = 0.22f), style = Stroke(3.2.dp.toPx(), cap = StrokeCap.Round))
     }
 
-    // Two little gripping legs resting on branch
-    drawLine(skinColor, Offset(ox + w * 0.46f, oy + h * 0.64f), Offset(ox + w * 0.44f, oy + h * 0.79f), strokeWidth = 5.dp.toPx(), cap = StrokeCap.Round)
-    drawLine(skinColor, Offset(ox + w * 0.68f, oy + h * 0.63f), Offset(ox + w * 0.71f, oy + h * 0.79f), strokeWidth = 5.dp.toPx(), cap = StrokeCap.Round)
+    // 5. Foreground articulated legs with cute mitten toes gripping the branch
+    val frontRearLeg = Path().apply {
+        moveTo(ox + sw * 0.48f, by + sh * 0.61f)
+        quadraticTo(ox + sw * 0.44f, by + sh * 0.72f, ox + sw * 0.49f, branchY - 1.dp.toPx())
+    }
+    val frontForeLeg = Path().apply {
+        moveTo(ox + sw * 0.69f, by + sh * 0.60f)
+        quadraticTo(ox + sw * 0.74f, by + sh * 0.70f, ox + sw * 0.71f, branchY - 1.dp.toPx())
+    }
+    drawPath(frontRearLeg, skinColor, style = Stroke(limbWidth, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    drawPath(frontForeLeg, skinColor, style = Stroke(limbWidth, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    // Little mitten feet resting cleanly on the branch
+    drawCircle(skinColor, radius = limbWidth * 0.62f, center = Offset(ox + sw * 0.49f, branchY - 1.dp.toPx()))
+    drawCircle(skinColor, radius = limbWidth * 0.62f, center = Offset(ox + sw * 0.71f, branchY - 1.dp.toPx()))
 
-    // Expressive turret eye
-    val eyeCenter = Offset(ox + w * 0.78f, oy + h * 0.42f)
-    val eyeR = h * 0.095f
-    drawCircle(Color(0xFF0A1620), radius = eyeR, center = eyeCenter)
-    drawCircle(Color.White.copy(alpha = 0.92f), radius = eyeR * 0.72f, center = eyeCenter)
+    // 6. Expressive, well-proportioned chameleon turret eye
+    val eyeCenter = Offset(ox + sw * 0.775f, by + sh * 0.425f)
+    val eyeR = sh * 0.082f
+    drawCircle(shadeColor, radius = eyeR * 1.18f, center = eyeCenter)
+    drawCircle(Color(0xFFF3FAFC), radius = eyeR * 0.86f, center = eyeCenter)
     val pupil = Offset(
         eyeCenter.x + cos(eyeAngleRad) * eyeR * 0.28f,
         eyeCenter.y + sin(eyeAngleRad) * eyeR * 0.22f
     )
-    drawCircle(Color(0xFF071017), radius = eyeR * 0.34f, center = pupil)
-    drawCircle(Color.White, radius = eyeR * 0.12f, center = pupil + Offset(-1.5f, -1.5f))
+    drawCircle(Color(0xFF0B1620), radius = eyeR * 0.40f, center = pupil)
+    drawCircle(Color.White, radius = eyeR * 0.14f, center = pupil + Offset(-eyeR * 0.14f, -eyeR * 0.14f))
+
+    // 7. Gentle friendly smile contour on the snout
+    if (showSmile) {
+        val smile = Path().apply {
+            moveTo(ox + sw * 0.81f, by + sh * 0.545f)
+            quadraticTo(ox + sw * 0.855f, by + sh * 0.56f, ox + sw * 0.885f, by + sh * 0.525f)
+        }
+        drawPath(smile, Color(0xFF0B1620).copy(alpha = 0.65f), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+    }
 }

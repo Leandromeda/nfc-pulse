@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -150,45 +151,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun seedDefaultsIfEmpty() {
         viewModelScope.launch(Dispatchers.IO) {
-            db.hceProfileDao().observeAll().collect { list ->
-                if (list.isEmpty()) {
-                    val defaultProfiles = listOf(
-                        HceProfile(
-                            id = "default_github",
-                            name = "Perfil GitHub (@Leandromeda)",
-                            mode = "TYPE4_NDEF",
-                            recordKind = RecordKind.URL,
-                            primaryValue = BuildConfig.GITHUB_PROFILE_URL,
-                            isActive = true
-                        ),
-                        HceProfile(
-                            id = "default_vcard",
-                            name = "Cartão de Visita Digital",
-                            mode = "TYPE4_NDEF",
-                            recordKind = RecordKind.TEXT,
-                            primaryValue = "NFC Pulse — Cartão Virtual Type 4 Tag",
-                            isActive = false
-                        ),
-                        HceProfile(
-                            id = "default_custom_aid",
-                            name = "AID Personalizado (NFC Pulse)",
-                            mode = "CUSTOM_AID",
-                            recordKind = RecordKind.TEXT,
-                            primaryValue = "NFCPULSE-OK-2026",
-                            customHexPayload = "4E464350554C5345",
-                            isActive = false
-                        )
+            val list = db.hceProfileDao().observeAll().first()
+            if (list.isEmpty()) {
+                val defaultProfiles = listOf(
+                    HceProfile(
+                        id = "default_github",
+                        name = "Perfil GitHub (@Leandromeda)",
+                        mode = "TYPE4_NDEF",
+                        recordKind = RecordKind.URL,
+                        primaryValue = BuildConfig.GITHUB_PROFILE_URL,
+                        isActive = true
+                    ),
+                    HceProfile(
+                        id = "default_vcard",
+                        name = "Cartão de Visita Digital",
+                        mode = "TYPE4_NDEF",
+                        recordKind = RecordKind.TEXT,
+                        primaryValue = "NFC Pulse — Cartão Virtual Type 4 Tag",
+                        isActive = false
+                    ),
+                    HceProfile(
+                        id = "default_custom_aid",
+                        name = "AID Personalizado (NFC Pulse)",
+                        mode = "CUSTOM_AID",
+                        recordKind = RecordKind.TEXT,
+                        primaryValue = "NFCPULSE-OK-2026",
+                        customHexPayload = "4E464350554C5345",
+                        isActive = false
                     )
-                    defaultProfiles.forEach { p ->
-                        db.hceProfileDao().upsert(HceProfileEntity(p.id, p.name, json.encodeToString(p), p.isActive))
-                    }
-                    HceController.updateActiveProfile(defaultProfiles.first())
-                } else {
-                    val active = list.firstOrNull { it.isActive } ?: list.first()
-                    runCatching { json.decodeFromString<HceProfile>(active.profileJson) }
-                        .getOrNull()?.let { HceController.updateActiveProfile(it) }
+                )
+                defaultProfiles.forEach { p ->
+                    db.hceProfileDao().upsert(HceProfileEntity(p.id, p.name, json.encodeToString(p), p.isActive))
                 }
-                return@collect
+                HceController.updateActiveProfile(defaultProfiles.first())
+            } else {
+                val active = list.firstOrNull { it.isActive } ?: list.first()
+                runCatching { json.decodeFromString<HceProfile>(active.profileJson) }
+                    .getOrNull()?.let { HceController.updateActiveProfile(it) }
             }
         }
     }

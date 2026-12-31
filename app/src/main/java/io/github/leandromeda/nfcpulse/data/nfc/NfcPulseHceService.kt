@@ -62,7 +62,7 @@ object HceController {
                 secondaryValue = profile.secondaryValue
             )
             val msgBytes = runCatching { NdefCodec.buildMessage(listOf(draft)).toByteArray() }
-                .getOrElse { NdefCodec.createTextRecord("NFC Pulse").toByteArray() }
+                .getOrElse { android.nfc.NdefMessage(arrayOf(NdefCodec.createTextRecord("NFC Pulse"))).toByteArray() }
             ndefFileBytes = buildNdefFile(msgBytes)
         }
     }

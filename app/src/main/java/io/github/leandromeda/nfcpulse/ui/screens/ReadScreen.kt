@@ -27,12 +27,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FileCopy
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Nfc
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.AssistChip
@@ -484,7 +484,7 @@ private fun NdefRecordCard(record: ParsedNdefRecord) {
                             }
                         },
                         label = { Text("Abrir") },
-                        leadingIcon = { Icon(Icons.Rounded.OpenInNew, null, modifier = Modifier.size(16.dp)) }
+                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, modifier = Modifier.size(16.dp)) }
                     )
                 }
             }

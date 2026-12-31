@@ -23,15 +23,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.BluetoothSearching
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bluetooth
-import androidx.compose.material.icons.rounded.BluetoothSearching
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LinkOff
@@ -84,6 +87,8 @@ import androidx.compose.ui.unit.dp
 import io.github.leandromeda.nfcpulse.data.chameleon.ChameleonAnimationMode
 import io.github.leandromeda.nfcpulse.data.chameleon.ChameleonButtonAction
 import io.github.leandromeda.nfcpulse.data.chameleon.ChameleonButtonType
+import io.github.leandromeda.nfcpulse.data.chameleon.ChameleonFirmwareRelease
+import io.github.leandromeda.nfcpulse.data.chameleon.ChameleonFirmwareState
 import io.github.leandromeda.nfcpulse.data.chameleon.ChameleonFrequency
 import io.github.leandromeda.nfcpulse.data.chameleon.ChameleonSavedCard
 import io.github.leandromeda.nfcpulse.data.chameleon.ChameleonSlotState
@@ -119,6 +124,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
     val sniffLog by viewModel.sniffLog.collectAsState()
     val hfFieldOn by viewModel.hfFieldOn.collectAsState()
     val rawConsoleLog by viewModel.rawConsoleLog.collectAsState()
+    val firmwareState by viewModel.firmwareState.collectAsState()
     val feedback by viewModel.feedback.collectAsState()
 
     var subTab by rememberSaveable { mutableIntStateOf(0) }
@@ -131,16 +137,22 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
     var showSaveScanDialog by remember { mutableStateOf(false) }
     var t5577WriteCard by remember { mutableStateOf<Pair<ChameleonTagType, String>?>(null) }
     var showFactoryResetDialog by remember { mutableStateOf(false) }
+    var pendingFlashRelease by remember { mutableStateOf<ChameleonFirmwareRelease?>(null) }
+    var showDfuRecoveryDialog by remember { mutableStateOf(false) }
+    var pendingBleAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     val blePermissionsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
         if (grants.values.any { it }) {
-            viewModel.startBleScan()
+            val action = pendingBleAction
+            pendingBleAction = null
+            action?.invoke() ?: viewModel.startBleScan()
         }
     }
 
-    fun requestBleAndScan() {
+    fun withBlePermissions(action: () -> Unit) {
+        pendingBleAction = action
         val perms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
         } else {
@@ -155,6 +167,96 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
             onDismiss = { viewModel.clearFeedback() },
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
         )
+
+        // Always-visible DFU Progress / Result Banner (stays visible even when bootloader disconnects normal BLE)
+        when (val fw = firmwareState) {
+            is ChameleonFirmwareState.Flashing -> {
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                    border = BorderStroke(1.dp, PulseTeal.copy(alpha = 0.65f))
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.SystemUpdateAlt, null, tint = PulseTeal, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Atualizando Firmware (Nordic DFU)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.weight(1f))
+                            Text("${fw.progressPercent}%", style = MaterialTheme.typography.labelLarge, color = PulseTeal, fontWeight = FontWeight.Bold)
+                        }
+                        LinearProgressIndicator(
+                            progress = { (fw.progressPercent / 100f).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth().height(6.dp)
+                        )
+                        Text(fw.stage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            "Mantenha o Chameleon próximo e não feche o aplicativo durante a gravação.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PulseAmber
+                        )
+                    }
+                }
+            }
+            is ChameleonFirmwareState.Success -> {
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                    border = BorderStroke(1.dp, PulseEmerald.copy(alpha = 0.65f))
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.CheckCircle, null, tint = PulseEmerald, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Firmware Atualizado!", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            IconButton(onClick = { viewModel.dismissFirmwareState() }, modifier = Modifier.size(28.dp)) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Fechar", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                        Text(fw.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (!isConnected) {
+                            Button(
+                                onClick = {
+                                    viewModel.dismissFirmwareState()
+                                    withBlePermissions { viewModel.startBleScan() }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.BluetoothSearching, null, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Reconectar Chameleon")
+                            }
+                        }
+                    }
+                }
+            }
+            is ChameleonFirmwareState.Error -> {
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                    border = BorderStroke(1.dp, PulseCoral.copy(alpha = 0.65f))
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(Icons.Rounded.Warning, null, tint = PulseCoral, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Erro no Firmware / DFU", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = PulseCoral)
+                            Spacer(Modifier.height(2.dp))
+                            Text(fw.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        IconButton(onClick = { viewModel.dismissFirmwareState() }, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Fechar", modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+            else -> Unit
+        }
 
         if (isBusy) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(3.dp))
@@ -186,20 +288,26 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                             Text("Chameleon Ultra & Lite", style = MaterialTheme.typography.headlineMedium)
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                "Controle os 8 slots HF/LF, clone cartões 13.56 MHz e 125 kHz (T5577), capture nonces MFKey32, faça sniffing e personalize LEDs e botões — tudo com uma experiência simples e visual.",
+                                "Controle os 8 slots HF/LF, clone cartões 13.56 MHz e 125 kHz (T5577), capture nonces MFKey32, faça sniffing e atualize o firmware oficial — tudo com uma experiência simples e visual.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Spacer(Modifier.height(16.dp))
                             Button(
-                                onClick = { requestBleAndScan() },
+                                onClick = { withBlePermissions { viewModel.startBleScan() } },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Icon(Icons.Rounded.BluetoothSearching, null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.AutoMirrored.Rounded.BluetoothSearching, null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Text(if (isScanningBle) "Procurando Chameleon BLE..." else "Conectar via Bluetooth (BLE)")
                             }
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "Conexão automática: se apenas 1 Chameleon for detectado no BLE, ele conecta na hora.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.height(10.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -234,7 +342,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(10.dp))
-                            Text("Escaneando dispositivos Chameleon Ultra/Lite próximos...", style = MaterialTheme.typography.bodySmall)
+                            Text("Escaneando Chameleon Ultra/Lite próximos...", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
@@ -261,6 +369,35 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                     Text("${dev.address} • Sinal ${dev.rssi} dBm", style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
                                 }
                                 Text("Conectar", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.SystemUpdateAlt, null, tint = PulseAmber, modifier = Modifier.size(20.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Recuperação de Firmware (Modo DFU)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            }
+                            Text(
+                                "Seu Chameleon já está em modo Bootloader/DFU (LEDs travados ou atualização interrompida)? Baixe e regrave o firmware oficial diretamente via BLE ou USB-C.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            OutlinedButton(
+                                onClick = { showDfuRecoveryDialog = true },
+                                enabled = firmwareState !is ChameleonFirmwareState.Flashing,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Rounded.Download, null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Restaurar Firmware em Modo DFU")
                             }
                         }
                     }
@@ -929,13 +1066,87 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
 
                         item {
                             Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("Firmware & Manutenção", style = MaterialTheme.typography.titleMedium)
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text("Firmware Oficial & Manutenção", style = MaterialTheme.typography.titleMedium)
                                     Text(
-                                        "Chip ID: ${info.chipId.ifBlank { "—" }} • BLE MAC: ${info.bleAddress.ifBlank { "—" }}",
+                                        "Instalado: FW ${info.firmwareVersion} (${info.modelName})\nChip ID: ${info.chipId.ifBlank { "—" }} • BLE MAC: ${info.bleAddress.ifBlank { "—" }}",
                                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    Text(
+                                        "Verifica e grava o firmware oficial do repositório RfidResearchGroup/ChameleonUltra direto pelo protocolo Nordic DFU (BLE ou USB-C).",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Button(
+                                        onClick = { viewModel.checkFirmwareUpdates() },
+                                        enabled = firmwareState !is ChameleonFirmwareState.Checking && firmwareState !is ChameleonFirmwareState.Flashing,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        if (firmwareState is ChameleonFirmwareState.Checking) {
+                                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                                            Spacer(Modifier.width(8.dp))
+                                            Text("Consultando GitHub Oficial...")
+                                        } else {
+                                            Icon(Icons.Rounded.SystemUpdateAlt, null, modifier = Modifier.size(17.dp))
+                                            Spacer(Modifier.width(8.dp))
+                                            Text("Verificar Atualização de Firmware")
+                                        }
+                                    }
+
+                                    if (firmwareState is ChameleonFirmwareState.Checked) {
+                                        val checked = firmwareState as ChameleonFirmwareState.Checked
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            border = BorderStroke(
+                                                1.dp,
+                                                (if (checked.updateAvailable) PulseAmber else PulseEmerald).copy(alpha = 0.55f)
+                                            )
+                                        ) {
+                                            Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(
+                                                        if (checked.updateAvailable) Icons.Rounded.Download else Icons.Rounded.CheckCircle,
+                                                        null,
+                                                        tint = if (checked.updateAvailable) PulseAmber else PulseEmerald,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text(
+                                                        if (checked.updateAvailable) "Nova versão oficial disponível!" else "Seu Chameleon já está na versão estável mais recente!",
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        color = if (checked.updateAvailable) PulseAmber else PulseEmerald,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    )
+                                                }
+                                                checked.latestStable?.let { stable ->
+                                                    Text(
+                                                        "Estável: ${stable.tagName} (${stable.assetName} • ${stable.sizeBytes / 1024} KB)",
+                                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+                                                    )
+                                                    Button(
+                                                        onClick = { pendingFlashRelease = stable },
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    ) {
+                                                        Icon(Icons.Rounded.Download, null, modifier = Modifier.size(16.dp))
+                                                        Spacer(Modifier.width(6.dp))
+                                                        Text(if (checked.updateAvailable) "Atualizar para ${stable.tagName} via DFU" else "Reinstalar ${stable.tagName} via DFU")
+                                                    }
+                                                }
+                                                checked.latestDev?.let { dev ->
+                                                    OutlinedButton(
+                                                        onClick = { pendingFlashRelease = dev },
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    ) {
+                                                        Text("Instalar Versão Dev (${dev.tagName} • ${dev.sizeBytes / 1024} KB)")
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                     OutlinedButton(onClick = { viewModel.refreshAllState() }, modifier = Modifier.fillMaxWidth()) {
                                         Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(6.dp))
@@ -944,7 +1155,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                     OutlinedButton(onClick = { viewModel.enterBootloaderDfu() }, modifier = Modifier.fillMaxWidth()) {
                                         Icon(Icons.Rounded.SystemUpdateAlt, null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text("Entrar em Modo DFU (Atualizar Firmware)")
+                                        Text("Entrar em Modo DFU Manualmente")
                                     }
                                     OutlinedButton(onClick = { viewModel.resetSettings() }, modifier = Modifier.fillMaxWidth()) {
                                         Icon(Icons.Rounded.RestartAlt, null, modifier = Modifier.size(16.dp))
@@ -1103,6 +1314,75 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                 ) { Text("Executar Reset") }
             },
             dismissButton = { TextButton(onClick = { showFactoryResetDialog = false }) { Text("Cancelar") } }
+        )
+    }
+
+    pendingFlashRelease?.let { release ->
+        val transportHint = if (info.transportName.contains("USB", ignoreCase = true)) "USB-C OTG" else "Bluetooth LE"
+        AlertDialog(
+            onDismissRequest = { pendingFlashRelease = null },
+            title = { Text("Gravar Firmware ${release.tagName}?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "O NFC Pulse vai reiniciar seu ${info.modelName} em Modo Bootloader (DFU) e gravar o pacote oficial ${release.assetName} (${release.sizeBytes / 1024} KB) via $transportHint.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        "Dica: na prática, funciona como atualizar o sistema operacional de um relógio inteligente. Mantenha o Chameleon com bateria e próximo até chegar em 100%.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val target = release
+                    pendingFlashRelease = null
+                    if (info.transportName.contains("USB", ignoreCase = true)) {
+                        viewModel.flashChameleonFirmware(target, alreadyInDfuMode = false)
+                    } else {
+                        withBlePermissions { viewModel.flashChameleonFirmware(target, alreadyInDfuMode = false) }
+                    }
+                }) { Text("Iniciar Atualização DFU") }
+            },
+            dismissButton = { TextButton(onClick = { pendingFlashRelease = null }) { Text("Cancelar") } }
+        )
+    }
+
+    if (showDfuRecoveryDialog) {
+        var recoverLite by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { showDfuRecoveryDialog = false },
+            title = { Text("Restaurar Chameleon em Modo DFU") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Selecione o modelo do seu Chameleon já em modo Bootloader/DFU. O app baixará o firmware estável oficial e gravará automaticamente via BLE ou USB-C.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = !recoverLite,
+                            onClick = { recoverLite = false },
+                            label = { Text("Chameleon Ultra") }
+                        )
+                        FilterChip(
+                            selected = recoverLite,
+                            onClick = { recoverLite = true },
+                            label = { Text("Chameleon Lite") }
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val isLite = recoverLite
+                    showDfuRecoveryDialog = false
+                    withBlePermissions { viewModel.recoverChameleonInDfuMode(isLite) }
+                }) { Text("Baixar e Restaurar") }
+            },
+            dismissButton = { TextButton(onClick = { showDfuRecoveryDialog = false }) { Text("Cancelar") } }
         )
     }
 }

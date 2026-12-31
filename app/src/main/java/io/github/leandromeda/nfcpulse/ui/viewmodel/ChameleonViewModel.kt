@@ -38,8 +38,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -49,6 +51,7 @@ class ChameleonViewModel(application: Application) : AndroidViewModel(applicatio
     private val app = application as NfcPulseApp
     private val cardDao = app.database.chameleonCardDao()
     private val client = ChameleonClient()
+    private val firmwareUpdater = io.github.leandromeda.nfcpulse.data.chameleon.ChameleonFirmwareUpdater(app)
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
 
     private val _isConnected = MutableStateFlow(false)
@@ -90,6 +93,11 @@ class ChameleonViewModel(application: Application) : AndroidViewModel(applicatio
     private val _rawConsoleLog = MutableStateFlow<List<String>>(emptyList())
     val rawConsoleLog = _rawConsoleLog.asStateFlow()
 
+    private val _firmwareState = MutableStateFlow<io.github.leandromeda.nfcpulse.data.chameleon.ChameleonFirmwareState>(
+        io.github.leandromeda.nfcpulse.data.chameleon.ChameleonFirmwareState.Idle
+    )
+    val firmwareState = _firmwareState.asStateFlow()
+
     private val _feedback = MutableStateFlow<OperationFeedback?>(null)
     val feedback = _feedback.asStateFlow()
 
@@ -98,6 +106,8 @@ class ChameleonViewModel(application: Application) : AndroidViewModel(applicatio
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private var stopBleScanFn: (() -> Unit)? = null
+    private var autoConnectJob: kotlinx.coroutines.Job? = null
+    private var scanTimeoutJob: kotlinx.coroutines.Job? = null
 
     init {
         seedInitialCardsIfEmpty()
@@ -105,29 +115,27 @@ class ChameleonViewModel(application: Application) : AndroidViewModel(applicatio
 
     private fun seedInitialCardsIfEmpty() {
         viewModelScope.launch(Dispatchers.IO) {
-            cardDao.observeAll().collect { list ->
-                if (list.isEmpty()) {
-                    val samples = listOf(
-                        ChameleonSavedCard(
-                            name = "Cartão Exemplo MIFARE 1K",
-                            tagType = ChameleonTagType.MIFARE_1K,
-                            uidHex = "DE:AD:BE:EF",
-                            atqaHex = "0004",
-                            sakHex = "08",
-                            extraNotes = "Cartão HF 13.56 MHz pronto para carregar em qualquer slot."
-                        ),
-                        ChameleonSavedCard(
-                            name = "Chaveiro Exemplo EM410X",
-                            tagType = ChameleonTagType.EM410X,
-                            uidHex = "10:00:4A:8F:2C",
-                            extraNotes = "Cartão LF 125 kHz compatível com T5577."
-                        )
+            val list = cardDao.observeAll().first()
+            if (list.isEmpty()) {
+                val samples = listOf(
+                    ChameleonSavedCard(
+                        name = "Cartão Exemplo MIFARE 1K",
+                        tagType = ChameleonTagType.MIFARE_1K,
+                        uidHex = "DE:AD:BE:EF",
+                        atqaHex = "0004",
+                        sakHex = "08",
+                        extraNotes = "Cartão HF 13.56 MHz pronto para carregar em qualquer slot."
+                    ),
+                    ChameleonSavedCard(
+                        name = "Chaveiro Exemplo EM410X",
+                        tagType = ChameleonTagType.EM410X,
+                        uidHex = "10:00:4A:8F:2C",
+                        extraNotes = "Cartão LF 125 kHz compatível com T5577."
                     )
-                    samples.forEach { card ->
-                        cardDao.upsert(ChameleonCardEntity(card.id, card.name, card.tagType.code, card.uidHex, json.encodeToString(card), card.createdAt))
-                    }
+                )
+                samples.forEach { card ->
+                    cardDao.upsert(ChameleonCardEntity(card.id, card.name, card.tagType.code, card.uidHex, json.encodeToString(card), card.createdAt))
                 }
-                return@collect
             }
         }
     }
@@ -140,30 +148,52 @@ class ChameleonViewModel(application: Application) : AndroidViewModel(applicatio
         _feedback.value = OperationFeedback(ok, title, msg)
     }
 
-    // ==================== DISCOVERY & CONNECTION ====================
+    // ==================== DISCOVERY & AUTO-CONNECT ====================
 
     fun startBleScan() {
         stopBleScan()
         _discoveredDevices.value = emptyList()
         _isScanningBle.value = true
         stopBleScanFn = BleChameleonTransport.scanForChameleons(app) { found ->
-            val current = _discoveredDevices.value.toMutableList()
-            val idx = current.indexOfFirst { it.address == found.address }
-            if (idx >= 0) current[idx] = found else current.add(found)
-            _discoveredDevices.value = current
+            val updated = _discoveredDevices.updateAndGet { current ->
+                val list = current.toMutableList()
+                val idx = list.indexOfFirst { it.address == found.address }
+                if (idx >= 0) list[idx] = found else list.add(found)
+                list
+            }
+            // If exactly 1 Chameleon is found, wait briefly (1.4s) to make sure no 2nd device is nearby, then auto-connect!
+            if (updated.size == 1 && autoConnectJob == null) {
+                autoConnectJob = viewModelScope.launch {
+                    delay(1400L)
+                    val snapshot = _discoveredDevices.value
+                    if (snapshot.size == 1 && !_isConnected.value && !_isBusy.value) {
+                        val target = snapshot.first()
+                        notifyUser(true, "${target.name} Encontrado!", "Conectando automaticamente via Bluetooth LE...")
+                        connectBle(target.address)
+                    }
+                }
+            } else if (updated.size > 1) {
+                // Multiple Chameleons nearby — cancel auto-connect so user can pick
+                autoConnectJob?.cancel()
+                autoConnectJob = null
+            }
         }
         if (stopBleScanFn == null) {
             _isScanningBle.value = false
             notifyUser(false, "Bluetooth Indisponível", "Ative o Bluetooth e conceda as permissões de busca BLE para encontrar seu Chameleon Ultra.")
             return
         }
-        viewModelScope.launch {
+        scanTimeoutJob = viewModelScope.launch {
             delay(10_000L)
             stopBleScan()
         }
     }
 
     fun stopBleScan() {
+        autoConnectJob?.cancel()
+        autoConnectJob = null
+        scanTimeoutJob?.cancel()
+        scanTimeoutJob = null
         stopBleScanFn?.invoke()
         stopBleScanFn = null
         _isScanningBle.value = false
@@ -172,6 +202,94 @@ class ChameleonViewModel(application: Application) : AndroidViewModel(applicatio
     fun connectBle(address: String) {
         stopBleScan()
         connectWithTransport(BleChameleonTransport(app, address))
+    }
+
+    // ==================== FIRMWARE CHECK & NORDIC DFU UPDATE ====================
+
+    fun checkFirmwareUpdates() {
+        val info = _deviceInfo.value
+        viewModelScope.launch {
+            _firmwareState.value = io.github.leandromeda.nfcpulse.data.chameleon.ChameleonFirmwareState.Checking
+            firmwareUpdater.checkOfficialReleases(isLite = info.isLite).fold(
+                onSuccess = { (stable, dev) ->
+                    val installed = info.firmwareVersion
+                    val hasUpdate = stable != null &&
+                        io.github.leandromeda.nfcpulse.data.updater.VersionComparator.compare(stable.tagName, installed) > 0
+                    _firmwareState.value = io.github.leandromeda.nfcpulse.data.chameleon.ChameleonFirmwareState.Checked(
+                        installedVersion = installed,
+                        latestStable = stable,
+                        latestDev = dev,
+                        updateAvailable = hasUpdate
+                    )
+                },
+                onFailure = { err ->
+                    _firmwareState.value = io.github.leandromeda.nfcpulse.data.chameleon.ChameleonFirmwareState.Error(
+                        err.message ?: "Erro ao consultar releases oficiais do Chameleon Ultra."
+                    )
+                }
+            )
+        }
+    }
+
+    fun dismissFirmwareState() {
+        if (_firmwareState.value !is io.github.leandromeda.nfcpulse.data.chameleon.ChameleonFirmwareState.Flashing) {
+            _firmwareState.value = io.github.leandromeda.nfcpulse.data.chameleon.ChameleonFirmwareState.Idle
+        }
+    }
+
+    fun flashChameleonFirmware(
+        release: io.github.leandromeda.nfcpulse.data.chameleon.ChameleonFirmwareRelease,
+        alreadyInDfuMode: Boolean = false
+    ) {
+        if (_firmwareState.value is io.github.leandromeda.nfcpulse.data.chameleon.ChameleonFirmwareState.Flashing) return
+        val preferUsb = _deviceInfo.value.transportName.contains("USB", ignoreCase = true)
+        viewModelScope.launch {
+            _firmwareState.value = io.github.leandromeda.nfcpulse.data.chameleon.ChameleonFirmwareState.Flashing("Preparando atualização DFU...", 2)
+            val trigger: (suspend () -> Unit)? = if (!alreadyInDfuMode && client.isConnected) {
+                {
+                    client.enterBootloader()
+                    client.disconnect()
+                    _isConnected.value = false
+                }
+            } else null
+
+            firmwareUpdater.flashFirmware(
+                release = release,
+                triggerEnterBootloader = trigger,
+                preferUsb = preferUsb,
+                onProgress = { stage, pct ->
+                    _firmwareState.value = io.github.leandromeda.nfcpulse.data.chameleon.ChameleonFirmwareState.Flashing(stage, pct)
+                }
+            ).fold(
+                onSuccess = { msg ->
+                    _firmwareState.value = io.github.leandromeda.nfcpulse.data.chameleon.ChameleonFirmwareState.Success(msg)
+                    notifyUser(true, "Firmware Atualizado!", msg)
+                },
+                onFailure = { err ->
+                    val errMsg = err.message ?: "Falha na gravação DFU."
+                    _firmwareState.value = io.github.leandromeda.nfcpulse.data.chameleon.ChameleonFirmwareState.Error(errMsg)
+                    notifyUser(false, "Erro no DFU", errMsg)
+                }
+            )
+        }
+    }
+
+    fun recoverChameleonInDfuMode(isLite: Boolean) {
+        viewModelScope.launch {
+            _firmwareState.value = io.github.leandromeda.nfcpulse.data.chameleon.ChameleonFirmwareState.Checking
+            firmwareUpdater.checkOfficialReleases(isLite = isLite).fold(
+                onSuccess = { (stable, _) ->
+                    if (stable == null) {
+                        _firmwareState.value = io.github.leandromeda.nfcpulse.data.chameleon.ChameleonFirmwareState.Error("Nenhuma release oficial encontrada.")
+                    } else {
+                        flashChameleonFirmware(stable, alreadyInDfuMode = true)
+                    }
+                },
+                onFailure = { err ->
+                    _firmwareState.value = io.github.leandromeda.nfcpulse.data.chameleon.ChameleonFirmwareState.Error(err.message ?: "Falha ao buscar firmware.")
+                }
+            )
+        }
     }
 
     fun connectUsb() {

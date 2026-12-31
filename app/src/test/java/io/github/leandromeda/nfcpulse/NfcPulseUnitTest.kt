@@ -119,4 +119,19 @@ class NfcPulseUnitTest {
         assertTrue(exported.contains("UID: DE AD BE EF"))
         assertTrue(exported.contains("SAK: 08"))
     }
+
+    @Test
+    fun chameleonDfuSlip_encodesAndDecodesSpecialBytes() {
+        val raw = byteArrayOf(0x01, 0xC0.toByte(), 0x55, 0xDB.toByte(), 0xDC.toByte(), 0xFF.toByte())
+        val encoded = io.github.leandromeda.nfcpulse.data.chameleon.ChameleonFirmwareUpdater.slipEncode(raw)
+        assertEquals(0xC0.toByte(), encoded.last())
+        // Ensure no unescaped 0xC0 exists before terminator
+        for (i in 0 until encoded.size - 1) {
+            assertTrue("Unescaped 0xC0 at $i", (encoded[i].toInt() and 0xFF) != 0xC0)
+        }
+        val decoded = io.github.leandromeda.nfcpulse.data.chameleon.ChameleonFirmwareUpdater.slipDecode(
+            encoded.copyOfRange(0, encoded.size - 1)
+        )
+        assertArrayEquals(raw, decoded)
+    }
 }

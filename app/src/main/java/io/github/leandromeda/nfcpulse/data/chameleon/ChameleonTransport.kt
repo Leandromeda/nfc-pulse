@@ -115,6 +115,7 @@ class BleChameleonTransport(
                 } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                     isConnected = false
                     if (!ready.isCompleted) ready.completeExceptionally(IOException("Conexão BLE encerrada (status=$status)."))
+                    writeLatch?.completeExceptionally(IOException("BLE desconectado durante escrita."))
                     onDisconnected()
                 }
             }
@@ -181,7 +182,11 @@ class BleChameleonTransport(
             }
 
             override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) {
-                writeLatch?.complete(Unit)
+                if (status == BluetoothGatt.GATT_SUCCESS) {
+                    writeLatch?.complete(Unit)
+                } else {
+                    writeLatch?.completeExceptionally(IOException("Falha GATT na escrita BLE (status=$status)."))
+                }
             }
         }
 
@@ -198,8 +203,8 @@ class BleChameleonTransport(
             val chunk = bytes.copyOfRange(offset, end)
             val latch = CompletableDeferred<Unit>()
             writeLatch = latch
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                g.writeCharacteristic(rx, chunk, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
+            val started = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                g.writeCharacteristic(rx, chunk, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == android.bluetooth.BluetoothStatusCodes.SUCCESS
             } else {
                 @Suppress("DEPRECATION")
                 rx.value = chunk
@@ -208,6 +213,10 @@ class BleChameleonTransport(
                 @Suppress("DEPRECATION")
                 g.writeCharacteristic(rx)
             }
+            if (!started) {
+                writeLatch = null
+                throw IOException("Não foi possível iniciar envio BLE.")
+            }
             withTimeout(4_000L) { latch.await() }
             offset = end
         }
@@ -215,6 +224,8 @@ class BleChameleonTransport(
 
     override fun disconnect() {
         isConnected = false
+        writeLatch?.completeExceptionally(IOException("BLE desconectado."))
+        writeLatch = null
         runCatching { gatt?.disconnect() }
         runCatching { gatt?.close() }
         gatt = null
@@ -249,6 +260,7 @@ class UsbChameleonTransport(
     private var dataInterface: UsbInterface? = null
     private var epIn: UsbEndpoint? = null
     private var epOut: UsbEndpoint? = null
+    private var readScope: CoroutineScope? = null
     private var readJob: Job? = null
 
     override suspend fun connect(onDataReceived: (ByteArray) -> Unit, onDisconnected: () -> Unit) {
@@ -299,7 +311,9 @@ class UsbChameleonTransport(
         epOut = outEp
         isConnected = true
 
-        readJob = CoroutineScope(Dispatchers.IO).launch {
+        val scope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+        readScope = scope
+        readJob = scope.launch {
             val buffer = ByteArray(1024)
             while (isActive && isConnected) {
                 val len = conn.bulkTransfer(inEp, buffer, buffer.size, 250)
@@ -322,6 +336,7 @@ class UsbChameleonTransport(
         isConnected = false
         readJob?.cancel()
         readJob = null
+        readScope = null
         runCatching { dataInterface?.let { connection?.releaseInterface(it) } }
         runCatching { connection?.close() }
         connection = null
