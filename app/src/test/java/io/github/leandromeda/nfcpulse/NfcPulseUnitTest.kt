@@ -379,4 +379,12 @@ class NfcPulseUnitTest {
         assertEquals(null, helper.cleanWifiSsid("\"<unknown ssid>\""))
         assertEquals(null, helper.cleanWifiSsid("   "))
     }
+
+    @Test
+    fun shortcutHelper_sanitizesAndTruncatesCustomLabels() {
+        val helper = io.github.leandromeda.nfcpulse.data.nfc.AutomationShortcutHelper
+        assertEquals("Meu Crachá", helper.sanitizeShortcutLabel("  Meu Crachá  ", "Fallback"))
+        assertEquals("Fallback", helper.sanitizeShortcutLabel("   ", "Fallback"))
+        assertEquals(28, helper.sanitizeShortcutLabel("Nome muito longo para atalho de tela inicial Android", "F").length)
+    }
 }

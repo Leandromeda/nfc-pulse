@@ -132,6 +132,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val hceActiveProfile = HceController.activeProfile
     private val _hceLogs = MutableStateFlow<List<ApduExchange>>(emptyList())
     val hceLogs = _hceLogs.asStateFlow()
+    private val _openHceScreenEvent = MutableStateFlow(0)
+    val openHceScreenEvent = _openHceScreenEvent.asStateFlow()
 
     // Automation live execution status
     private val _runningAutomationStep = MutableStateFlow<Pair<Int, String>?>(null)
@@ -153,7 +155,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val hceProfiles: StateFlow<List<HceProfile>> = db.hceProfileDao().observeAll()
-        .map { list -> list.mapNotNull { runCatching { json.decodeFromString<HceProfile>(it.profileJson) }.getOrNull() } }
+        .map { list ->
+            list.mapNotNull { entity ->
+                runCatching { json.decodeFromString<HceProfile>(entity.profileJson).copy(isActive = entity.isActive) }.getOrNull()
+            }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
@@ -827,6 +833,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _hceLogs.value = emptyList()
     }
 
+    fun startHceEmulationById(profileId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val entities = db.hceProfileDao().observeAll().first()
+            val entity = entities.firstOrNull { it.id == profileId }
+            val found = entity?.let { runCatching { json.decodeFromString<HceProfile>(it.profileJson) }.getOrNull() }
+            if (found != null) {
+                db.hceProfileDao().deactivateAll()
+                val updated = found.copy(isActive = true)
+                db.hceProfileDao().upsert(HceProfileEntity(updated.id, updated.name, json.encodeToString(updated), true))
+                HceController.updateActiveProfile(updated)
+                HceController.setEnabled(true)
+                _openHceScreenEvent.value = _openHceScreenEvent.value + 1
+                postFeedback(
+                    true,
+                    "Emulando: ${updated.name}",
+                    "Cartão virtual ativo! Encoste a traseira do aparelho no leitor NFC agora."
+                )
+            } else {
+                postFeedback(false, "Cartão Não Encontrado", "O cartão virtual vinculado a este atalho foi removido.")
+            }
+        }
+    }
+
+    fun pinHceCardShortcut(profile: HceProfile, customLabel: String) {
+        io.github.leandromeda.nfcpulse.data.nfc.AutomationShortcutHelper.pinHceCardShortcut(app, profile, customLabel).fold(
+            onSuccess = { msg -> postFeedback(true, "Atalho Criado!", msg) },
+            onFailure = { err -> postFeedback(false, "Atalho Indisponível", err.message ?: "Não foi possível fixar o cartão.") }
+        )
+    }
+
     // ==================== AUTOMATIONS ====================
 
     fun saveAutomationRule(rule: AutomationRule) {
@@ -874,8 +910,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun pinAutomationShortcut(rule: AutomationRule) {
-        io.github.leandromeda.nfcpulse.data.nfc.AutomationShortcutHelper.pinAutomationShortcut(app, rule).fold(
+    fun pinAutomationShortcut(rule: AutomationRule, customLabel: String) {
+        io.github.leandromeda.nfcpulse.data.nfc.AutomationShortcutHelper.pinAutomationShortcut(app, rule, customLabel).fold(
             onSuccess = { msg -> postFeedback(true, "Atalho Criado!", msg) },
             onFailure = { err -> postFeedback(false, "Atalho Indisponível", err.message ?: "Não foi possível fixar o atalho.") }
         )

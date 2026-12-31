@@ -44,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import io.github.leandromeda.nfcpulse.data.nfc.AutomationShortcutHelper
 import io.github.leandromeda.nfcpulse.domain.model.NfcOperationMode
 import io.github.leandromeda.nfcpulse.domain.model.UpdateState
 import io.github.leandromeda.nfcpulse.ui.components.ActiveNfcOperationDialog
@@ -89,9 +91,12 @@ class MainActivity : ComponentActivity() {
         refreshNfcState()
         handleNfcIntent(intent)
 
+        val launchedFromShortcut = intent?.action == AutomationShortcutHelper.ACTION_EMULATE_HCE ||
+            intent?.action == AutomationShortcutHelper.ACTION_RUN_AUTOMATION
+
         setContent {
             val prefs by viewModel.preferences.collectAsState()
-            var showIntroSplash by rememberSaveable { mutableStateOf(true) }
+            var showIntroSplash by rememberSaveable { mutableStateOf(!launchedFromShortcut) }
 
             NfcPulseTheme(themeMode = prefs.themeMode) {
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -178,12 +183,17 @@ class MainActivity : ComponentActivity() {
     private fun handleNfcIntent(intent: Intent?) {
         if (intent == null) return
         val action = intent.action
-        if (action == io.github.leandromeda.nfcpulse.data.nfc.AutomationShortcutHelper.ACTION_RUN_AUTOMATION) {
-            val ruleId = intent.getStringExtra(
-                io.github.leandromeda.nfcpulse.data.nfc.AutomationShortcutHelper.EXTRA_RULE_ID
-            )
+        if (action == AutomationShortcutHelper.ACTION_RUN_AUTOMATION) {
+            val ruleId = intent.getStringExtra(AutomationShortcutHelper.EXTRA_RULE_ID)
             if (!ruleId.isNullOrBlank()) {
                 viewModel.runAutomationById(ruleId)
+            }
+            return
+        }
+        if (action == AutomationShortcutHelper.ACTION_EMULATE_HCE) {
+            val profileId = intent.getStringExtra(AutomationShortcutHelper.EXTRA_HCE_PROFILE_ID)
+            if (!profileId.isNullOrBlank()) {
+                viewModel.startHceEmulationById(profileId)
             }
             return
         }
@@ -258,11 +268,20 @@ private fun NfcPulseMainScaffold(
     val hceProfiles by viewModel.hceProfiles.collectAsState()
     val hceActive by viewModel.hceActiveProfile.collectAsState()
     val hceLogs by viewModel.hceLogs.collectAsState()
+    val openHceEvent by viewModel.openHceScreenEvent.collectAsState()
     val rules by viewModel.automationRules.collectAsState()
     val runningStep by viewModel.runningAutomationStep.collectAsState()
     val history by viewModel.historyItems.collectAsState()
     val prefs by viewModel.preferences.collectAsState()
     val updateState by viewModel.updateState.collectAsState()
+
+    LaunchedEffect(openHceEvent) {
+        if (openHceEvent > 0) {
+            showHardwareDiagnostics = false
+            currentTab = 3
+            toolsSubMode = 1
+        }
+    }
     val chameleonConnected by chameleonViewModel.isConnected.collectAsState()
     val chameleonInfo by chameleonViewModel.deviceInfo.collectAsState()
     val chameleonSavedCards by chameleonViewModel.savedCards.collectAsState()
@@ -472,10 +491,12 @@ private fun NfcPulseMainScaffold(
                                     hceLogs = hceLogs,
                                     automationRules = rules,
                                     runningAutomationStep = runningStep,
+                                    openHceTabEvent = openHceEvent,
                                     onToggleHce = { viewModel.toggleHce(it) },
                                     onSelectHceProfile = { viewModel.selectHceProfile(it) },
                                     onSaveHceProfile = { viewModel.saveHceProfile(it) },
                                     onDeleteHceProfile = { viewModel.deleteHceProfile(it) },
+                                    onPinHceCardShortcut = { profile, label -> viewModel.pinHceCardShortcut(profile, label) },
                                     onClearHceLogs = { viewModel.clearHceLogs() },
                                     onSaveAutomationRule = { viewModel.saveAutomationRule(it) },
                                     onDeleteAutomationRule = { viewModel.deleteAutomationRule(it) },
@@ -484,7 +505,7 @@ private fun NfcPulseMainScaffold(
                                     },
                                     onWriteAutomationToTag = { rule -> viewModel.writeAutomationRuleToTag(rule) },
                                     onTestRunAutomation = { rule -> viewModel.testRunAutomation(rule) },
-                                    onPinAutomationShortcut = { rule -> viewModel.pinAutomationShortcut(rule) },
+                                    onPinAutomationShortcut = { rule, label -> viewModel.pinAutomationShortcut(rule, label) },
                                     onCreateSampleAutomation = {
                                         viewModel.restoreDefaultAutomations()
                                     }
