@@ -1,0 +1,500 @@
+package io.github.leandromeda.nfcpulse.data.chameleon
+
+import io.github.leandromeda.nfcpulse.data.nfc.HexUtils
+import io.github.leandromeda.nfcpulse.data.nfc.HexUtils.toHex
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
+import java.io.IOException
+import java.nio.charset.StandardCharsets
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * High-level suspend client for Chameleon Ultra & Chameleon Lite covering all ChameleonUltraGUI operations.
+ */
+class ChameleonClient {
+
+    private var transport: ChameleonTransport? = null
+    private val sendMutex = Mutex()
+    private val pending = ConcurrentHashMap<Int, CompletableDeferred<ChameleonFrame>>()
+    private val parser = ChameleonFrameParser { frame ->
+        pending.remove(frame.command)?.complete(frame)
+    }
+
+    val isConnected: Boolean get() = transport?.isConnected == true
+    val transportName: String get() = transport?.transportName ?: "Desconectado"
+
+    suspend fun connect(newTransport: ChameleonTransport, onDisconnected: () -> Unit) {
+        disconnect()
+        parser.reset()
+        pending.clear()
+        newTransport.connect(
+            onDataReceived = { chunk -> parser.feed(chunk) },
+            onDisconnected = {
+                pending.values.forEach { it.completeExceptionally(IOException("Dispositivo desconectado")) }
+                pending.clear()
+                onDisconnected()
+            }
+        )
+        transport = newTransport
+    }
+
+    fun disconnect() {
+        runCatching { transport?.disconnect() }
+        transport = null
+        pending.clear()
+        parser.reset()
+    }
+
+    suspend fun sendCmd(
+        cmd: ChameleonCommand,
+        data: ByteArray = ByteArray(0),
+        timeoutMs: Long = 5_000L,
+        skipReceive: Boolean = false
+    ): ChameleonFrame = sendRawCmd(cmd.code, data, timeoutMs, skipReceive)
+
+    suspend fun sendRawCmd(
+        commandCode: Int,
+        data: ByteArray = ByteArray(0),
+        timeoutMs: Long = 5_000L,
+        skipReceive: Boolean = false
+    ): ChameleonFrame = sendMutex.withLock {
+        val activeTransport = transport ?: throw IOException("Nenhum Chameleon conectado.")
+        val frameBytes = ChameleonCodec.encodeFrame(commandCode, 0, data)
+        if (skipReceive) {
+            runCatching { activeTransport.write(frameBytes) }
+            return ChameleonFrame(commandCode, 0, ByteArray(0))
+        }
+        val deferred = CompletableDeferred<ChameleonFrame>()
+        pending[commandCode] = deferred
+        try {
+            activeTransport.write(frameBytes)
+            withTimeout(timeoutMs) { deferred.await() }
+        } finally {
+            pending.remove(commandCode)
+        }
+    }
+
+    // ==================== DEVICE INFO & MODE ====================
+
+    suspend fun fetchDeviceInfo(): ChameleonDeviceInfo {
+        val verResp = runCatching { sendCmd(ChameleonCommand.GET_APP_VERSION) }.getOrNull()
+        val fwStr = if (verResp != null && verResp.data.size >= 2) {
+            "${verResp.data[0].toInt() and 0xFF}.${verResp.data[1].toInt() and 0xFF}"
+        } else "2.0"
+
+        val gitResp = runCatching { sendCmd(ChameleonCommand.GET_GIT_VERSION) }.getOrNull()
+        val gitStr = gitResp?.data?.let { String(it, StandardCharsets.US_ASCII) } ?: ""
+
+        val typeResp = runCatching { sendCmd(ChameleonCommand.GET_DEVICE_TYPE) }.getOrNull()
+        val isLite = typeResp?.data?.getOrNull(0)?.toInt() == 1
+
+        val chipResp = runCatching { sendCmd(ChameleonCommand.GET_DEVICE_CHIP_ID) }.getOrNull()
+        val chipId = chipResp?.data?.toHex() ?: ""
+
+        val bleResp = runCatching { sendCmd(ChameleonCommand.GET_DEVICE_BLE_ADDRESS) }.getOrNull()
+        val bleAddr = bleResp?.data?.toHex(":") ?: ""
+
+        val batResp = runCatching { sendCmd(ChameleonCommand.GET_BATTERY_CHARGE) }.getOrNull()
+        val voltage = if (batResp != null && batResp.data.size >= 2) ChameleonCodec.u16BE(batResp.data[0], batResp.data[1]) else 4000
+        val percent = batResp?.data?.getOrNull(2)?.toInt()?.and(0xFF)?.coerceIn(0, 100) ?: 100
+
+        val modeResp = runCatching { sendCmd(ChameleonCommand.GET_DEVICE_MODE) }.getOrNull()
+        val isReader = modeResp?.data?.getOrNull(0)?.toInt() == 1
+
+        val slotResp = runCatching { sendCmd(ChameleonCommand.GET_ACTIVE_SLOT) }.getOrNull()
+        val activeSlot = slotResp?.data?.getOrNull(0)?.toInt()?.coerceIn(0, 7) ?: 0
+
+        return ChameleonDeviceInfo(
+            modelName = if (isLite) "Chameleon Lite" else "Chameleon Ultra",
+            isLite = isLite,
+            transportName = transportName,
+            firmwareVersion = fwStr,
+            gitVersion = gitStr,
+            chipId = chipId,
+            bleAddress = bleAddr,
+            batteryPercent = percent,
+            batteryVoltageMv = voltage,
+            isReaderMode = isReader,
+            activeSlot = activeSlot
+        )
+    }
+
+    suspend fun setReaderMode(readerMode: Boolean) {
+        sendCmd(ChameleonCommand.CHANGE_DEVICE_MODE, byteArrayOf(if (readerMode) 1 else 0))
+    }
+
+    // ==================== 8-SLOT MANAGER ====================
+
+    suspend fun fetchAllSlots(): List<ChameleonSlotState> {
+        val typesResp = sendCmd(ChameleonCommand.GET_SLOT_INFO).data
+        val enabledResp = sendCmd(ChameleonCommand.GET_ENABLED_SLOTS).data
+        val nicksResp = runCatching { sendCmd(ChameleonCommand.GET_ALL_SLOT_NICKS).data }.getOrNull()
+
+        val hfNicks = Array(8) { "" }
+        val lfNicks = Array(8) { "" }
+        if (nicksResp != null && nicksResp.isNotEmpty()) {
+            var pos = 0
+            var idx = 0
+            while (pos < nicksResp.size && idx < 8) {
+                val hLen = nicksResp[pos++].toInt() and 0xFF
+                if (hLen > 0 && pos + hLen <= nicksResp.size) {
+                    hfNicks[idx] = String(nicksResp, pos, hLen, StandardCharsets.UTF_8)
+                    pos += hLen
+                }
+                if (pos >= nicksResp.size) break
+                val lLen = nicksResp[pos++].toInt() and 0xFF
+                if (lLen > 0 && pos + lLen <= nicksResp.size) {
+                    lfNicks[idx] = String(nicksResp, pos, lLen, StandardCharsets.UTF_8)
+                    pos += lLen
+                }
+                idx++
+            }
+        }
+
+        return List(8) { slot ->
+            val hfCode = if (typesResp.size >= (slot + 1) * 4) ChameleonCodec.u16BE(typesResp[slot * 4], typesResp[slot * 4 + 1]) else 0
+            val lfCode = if (typesResp.size >= (slot + 1) * 4) ChameleonCodec.u16BE(typesResp[slot * 4 + 2], typesResp[slot * 4 + 3]) else 0
+            val hfOn = enabledResp.getOrNull(slot * 2)?.toInt()?.let { it != 0 } ?: false
+            val lfOn = enabledResp.getOrNull(slot * 2 + 1)?.toInt()?.let { it != 0 } ?: false
+            ChameleonSlotState(
+                index = slot,
+                hfEnabled = hfOn,
+                lfEnabled = lfOn,
+                hfType = ChameleonTagType.fromCode(hfCode),
+                lfType = ChameleonTagType.fromCode(lfCode),
+                hfNick = hfNicks[slot],
+                lfNick = lfNicks[slot]
+            )
+        }
+    }
+
+    suspend fun activateSlot(slot: Int) {
+        sendCmd(ChameleonCommand.SET_ACTIVE_SLOT, byteArrayOf(slot.coerceIn(0, 7).toByte()))
+    }
+
+    suspend fun setSlotEnabled(slot: Int, frequency: ChameleonFrequency, enabled: Boolean) {
+        sendCmd(ChameleonCommand.SET_SLOT_ENABLE, byteArrayOf(slot.toByte(), frequency.value.toByte(), if (enabled) 1 else 0))
+    }
+
+    suspend fun configureSlotTagType(slot: Int, type: ChameleonTagType, loadDefaults: Boolean = true) {
+        val typeBytes = ChameleonCodec.toU16BE(type.code)
+        sendCmd(ChameleonCommand.SET_SLOT_TAG_TYPE, byteArrayOf(slot.toByte(), typeBytes[0], typeBytes[1]))
+        if (loadDefaults) {
+            sendCmd(ChameleonCommand.SET_SLOT_DATA_DEFAULT, byteArrayOf(slot.toByte(), typeBytes[0], typeBytes[1]))
+        }
+        if (type.frequency != ChameleonFrequency.UNKNOWN) {
+            setSlotEnabled(slot, type.frequency, true)
+        }
+    }
+
+    suspend fun setSlotNickname(slot: Int, frequency: ChameleonFrequency, name: String) {
+        val trimmed = name.toByteArray(StandardCharsets.UTF_8).let {
+            if (it.size > 32) it.copyOf(32) else it
+        }
+        sendCmd(ChameleonCommand.SET_SLOT_TAG_NICK, byteArrayOf(slot.toByte(), frequency.value.toByte()) + trimmed)
+        sendCmd(ChameleonCommand.SAVE_SLOT_NICKS)
+    }
+
+    suspend fun deleteSlotData(slot: Int, frequency: ChameleonFrequency) {
+        sendCmd(ChameleonCommand.DELETE_SLOT_INFO, byteArrayOf(slot.toByte(), frequency.value.toByte()))
+    }
+
+    suspend fun loadCardIntoActiveSlot(slot: Int, card: ChameleonSavedCard) {
+        activateSlot(slot)
+        configureSlotTagType(slot, card.tagType, loadDefaults = true)
+        val uidBytes = HexUtils.hexToBytes(card.uidHex)
+        if (card.tagType.frequency == ChameleonFrequency.HF) {
+            val atqa = runCatching { HexUtils.hexToBytes(card.atqaHex) }.getOrNull()?.takeIf { it.size == 2 } ?: byteArrayOf(0x00, 0x04)
+            val sak = runCatching { HexUtils.hexToBytes(card.sakHex) }.getOrNull()?.firstOrNull() ?: 0x08.toByte()
+            val ats = runCatching { HexUtils.hexToBytes(card.atsHex) }.getOrNull() ?: ByteArray(0)
+            val payload = byteArrayOf(uidBytes.size.toByte()) + uidBytes + atqa.reversedArray() + byteArrayOf(sak, ats.size.toByte()) + ats
+            sendCmd(ChameleonCommand.MF1_SET_ANTI_COLLISION, payload)
+        } else {
+            val cmd = when (card.tagType) {
+                ChameleonTagType.HID_PROX -> ChameleonCommand.SET_HID_PROX_EMULATOR_ID
+                ChameleonTagType.VIKING -> ChameleonCommand.SET_VIKING_EMULATOR_ID
+                ChameleonTagType.PAC -> ChameleonCommand.SET_PAC_EMULATOR_ID
+                ChameleonTagType.IO_PROX -> ChameleonCommand.SET_IOPROX_EMULATOR_ID
+                ChameleonTagType.JABLOTRON -> ChameleonCommand.SET_JABLOTRON_EMULATOR_ID
+                ChameleonTagType.IDTECK -> ChameleonCommand.SET_IDTECK_EMULATOR_ID
+                else -> ChameleonCommand.SET_EM410X_EMULATOR_ID
+            }
+            sendCmd(cmd, uidBytes)
+        }
+        setSlotNickname(slot, card.tagType.frequency, card.name)
+    }
+
+    // ==================== EMULATOR CONFIG & MFKEY32 ====================
+
+    suspend fun getEmulatorConfig(): ChameleonEmulatorConfig {
+        val d = sendCmd(ChameleonCommand.MF1_GET_EMULATOR_CONFIG).data
+        if (d.size < 5) return ChameleonEmulatorConfig()
+        return ChameleonEmulatorConfig(
+            detectionEnabled = d[0].toInt() == 1,
+            gen1aMode = d[1].toInt() == 1,
+            gen2Mode = d[2].toInt() == 1,
+            useBlock0AntiColl = d[3].toInt() == 1,
+            writeMode = ChameleonWriteMode.fromValue(d[4].toInt() and 0xFF)
+        )
+    }
+
+    suspend fun setMf1Detection(enabled: Boolean) {
+        sendCmd(ChameleonCommand.MF1_SET_DETECTION_ENABLE, byteArrayOf(if (enabled) 1 else 0))
+    }
+
+    suspend fun setMf1Gen1a(enabled: Boolean) {
+        sendCmd(ChameleonCommand.MF1_SET_GEN1A_MODE, byteArrayOf(if (enabled) 1 else 0))
+    }
+
+    suspend fun setMf1Gen2(enabled: Boolean) {
+        sendCmd(ChameleonCommand.MF1_SET_GEN2_MODE, byteArrayOf(if (enabled) 1 else 0))
+    }
+
+    suspend fun setMf1Block0AntiColl(enabled: Boolean) {
+        sendCmd(ChameleonCommand.MF1_SET_FIRST_BLOCK_COLL, byteArrayOf(if (enabled) 1 else 0))
+    }
+
+    suspend fun setMf1WriteMode(mode: ChameleonWriteMode) {
+        sendCmd(ChameleonCommand.MF1_SET_WRITE_MODE, byteArrayOf(mode.value.toByte()))
+    }
+
+    suspend fun fetchMfkey32Nonces(): List<Mfkey32Entry> {
+        val cntData = sendCmd(ChameleonCommand.MF1_GET_DETECTION_COUNT).data
+        val count = if (cntData.size >= 4) {
+            ((cntData[0].toInt() and 0xFF) shl 24) or
+                ((cntData[1].toInt() and 0xFF) shl 16) or
+                ((cntData[2].toInt() and 0xFF) shl 8) or
+                (cntData[3].toInt() and 0xFF)
+        } else 0
+        if (count <= 0) return emptyList()
+
+        val resp = sendCmd(ChameleonCommand.MF1_GET_DETECTION_RESULT, byteArrayOf(0x00, 0x00, 0x00, 0x00)).data
+        val out = mutableListOf<Mfkey32Entry>()
+        var i = 0
+        while (i + 18 <= resp.size) {
+            val block = resp[i].toInt() and 0xFF
+            val flags = resp[i + 1].toInt() and 0xFF
+            val keyType = if ((flags and 0x01) != 0) "A" else "B"
+            out += Mfkey32Entry(
+                block = block,
+                keyType = keyType,
+                uidHex = resp.copyOfRange(i + 2, i + 6).toHex(),
+                ntHex = resp.copyOfRange(i + 6, i + 10).toHex(),
+                nrHex = resp.copyOfRange(i + 10, i + 14).toHex(),
+                arHex = resp.copyOfRange(i + 14, i + 18).toHex()
+            )
+            i += 18
+        }
+        return out
+    }
+
+    // ==================== HF 13.56 MHz READER & SNIFFER ====================
+
+    suspend fun scanHf14A(): ChameleonScanResult? {
+        setReaderMode(true)
+        val resp = sendCmd(ChameleonCommand.SCAN_14A_TAG, timeoutMs = 6_000L)
+        val d = resp.data
+        if (d.isEmpty()) return null
+        val uidLen = (d[0].toInt() and 0xFF).coerceAtMost(d.size - 1)
+        val uid = d.copyOfRange(1, 1 + uidLen)
+        val atqa = if (d.size >= uidLen + 3) d.copyOfRange(1 + uidLen, 3 + uidLen).reversedArray() else ByteArray(0)
+        val sak = d.getOrNull(3 + uidLen)?.toInt()?.and(0xFF) ?: 0
+        val atsLen = d.getOrNull(4 + uidLen)?.toInt()?.and(0xFF) ?: 0
+        val ats = if (atsLen > 0 && d.size >= 5 + uidLen + atsLen) d.copyOfRange(5 + uidLen, 5 + uidLen + atsLen) else ByteArray(0)
+
+        val isMf1 = runCatching { sendCmd(ChameleonCommand.MF1_SUPPORT_DETECT).status == 0 }.getOrDefault(false)
+        val prng = if (isMf1) {
+            val lvl = runCatching { sendCmd(ChameleonCommand.MF1_NT_LEVEL_DETECT).data.getOrNull(0)?.toInt() }.getOrNull()
+            when (lvl) {
+                0 -> "Static PRNG"
+                1 -> "Weak PRNG (Vulnerável Nested)"
+                2 -> "Hard PRNG (Hardnested)"
+                else -> "MIFARE Classic"
+            }
+        } else "ISO 14443-A / NTAG"
+
+        val inferredType = when {
+            sak == 0x08 -> ChameleonTagType.MIFARE_1K
+            sak == 0x18 -> ChameleonTagType.MIFARE_4K
+            sak == 0x09 -> ChameleonTagType.MIFARE_MINI
+            sak == 0x00 -> ChameleonTagType.NTAG_215
+            sak == 0x20 -> ChameleonTagType.HF_14A_4
+            else -> ChameleonTagType.MIFARE_1K
+        }
+
+        return ChameleonScanResult(
+            frequency = ChameleonFrequency.HF,
+            tagType = inferredType,
+            uidHex = uid.toHex(":"),
+            atqaHex = atqa.toHex(),
+            sakHex = "%02X".format(sak),
+            atsHex = ats.toHex(),
+            prngLevel = prng,
+            extraSummary = "ATQA ${atqa.toHex()} • SAK ${"%02X".format(sak)} • $prng"
+        )
+    }
+
+    suspend fun checkMifareKeysDictionary(sector: Int = 0): Pair<String?, String?> {
+        setReaderMode(true)
+        val dict = listOf("FFFFFFFFFFFF", "A0A1A2A3A4A5", "D3F7D3F7D3F7", "000000000000", "B0B1B2B3B4B5", "AABBCCDDEEFF")
+        val block = sector * 4
+        var keyA: String? = null
+        var keyB: String? = null
+        for (k in dict) {
+            val kb = HexUtils.hexToBytes(k)
+            if (keyA == null && runCatching { sendCmd(ChameleonCommand.MF1_CHECK_KEY, byteArrayOf(0x60, block.toByte()) + kb).status == 0 }.getOrDefault(false)) {
+                keyA = k
+            }
+            if (keyB == null && runCatching { sendCmd(ChameleonCommand.MF1_CHECK_KEY, byteArrayOf(0x61, block.toByte()) + kb).status == 0 }.getOrDefault(false)) {
+                keyB = k
+            }
+            if (keyA != null && keyB != null) break
+        }
+        return keyA to keyB
+    }
+
+    suspend fun setHfField(on: Boolean) {
+        setReaderMode(true)
+        sendCmd(if (on) ChameleonCommand.HF14A_SET_FIELD_ON else ChameleonCommand.HF14A_SET_FIELD_OFF)
+    }
+
+    suspend fun sniffHf(timeoutMs: Int = 4000): ByteArray {
+        val clamped = timeoutMs.coerceIn(1000, 15000)
+        val resp = sendCmd(ChameleonCommand.HF14A_SNIFF, ChameleonCodec.toU16BE(clamped), timeoutMs = clamped + 5000L)
+        return resp.data
+    }
+
+    suspend fun sendRawHf14A(hexCommand: String): ByteArray {
+        setReaderMode(true)
+        val raw = HexUtils.hexToBytes(hexCommand)
+        // Options(2 bytes: activate+autoSelect+appendCrc = 0x00, 0x07), timeoutMs(2 bytes), bitLen(2 bytes) + raw
+        val payload = byteArrayOf(0x00, 0x07, 0x03, 0xE8.toByte()) + ChameleonCodec.toU16BE(raw.size * 8) + raw
+        return sendCmd(ChameleonCommand.HF14A_RAW_COMMAND, payload, timeoutMs = 6000L).data
+    }
+
+    // ==================== LF 125 kHz READER, T5577 WRITER & SNIFFER ====================
+
+    suspend fun scanLfTag(type: ChameleonTagType): ChameleonScanResult? {
+        setReaderMode(true)
+        val cmd = when (type) {
+            ChameleonTagType.HID_PROX -> ChameleonCommand.SCAN_HID_PROX_TAG
+            ChameleonTagType.VIKING -> ChameleonCommand.SCAN_VIKING_TAG
+            ChameleonTagType.PAC -> ChameleonCommand.SCAN_PAC_TAG
+            ChameleonTagType.IO_PROX -> ChameleonCommand.SCAN_IOPROX_TAG
+            ChameleonTagType.JABLOTRON -> ChameleonCommand.SCAN_JABLOTRON_TAG
+            else -> ChameleonCommand.SCAN_EM410X_TAG
+        }
+        val resp = sendCmd(cmd, timeoutMs = 6_000L)
+        if (resp.data.isEmpty()) return null
+        return ChameleonScanResult(
+            frequency = ChameleonFrequency.LF,
+            tagType = type,
+            uidHex = resp.data.toHex(":"),
+            extraSummary = "${type.label} (${resp.data.size} bytes capturados em 125 kHz)"
+        )
+    }
+
+    suspend fun writeLfToT5577(type: ChameleonTagType, uidHex: String, newKeyHex: String = "20206666") {
+        setReaderMode(true)
+        val uid = HexUtils.hexToBytes(uidHex)
+        val newKey = runCatching { HexUtils.hexToBytes(newKeyHex) }.getOrNull()?.takeIf { it.size == 4 }
+            ?: byteArrayOf(0x20, 0x20, 0x66, 0x66)
+        // Common factory / default T5577 passwords to unlock existing tags
+        val oldKeys = listOf(
+            byteArrayOf(0x20, 0x20, 0x66, 0x66),
+            byteArrayOf(0x51, 0x24, 0x36, 0x48),
+            byteArrayOf(0x19, 0x92.toByte(), 0x04, 0x27),
+            byteArrayOf(0x00, 0x00, 0x00, 0x00)
+        )
+        val tail = newKey + oldKeys.reduce { acc, b -> acc + b }
+        val cmd = when (type) {
+            ChameleonTagType.HID_PROX -> ChameleonCommand.WRITE_HID_PROX_TO_T5577
+            ChameleonTagType.VIKING -> ChameleonCommand.WRITE_VIKING_TO_T5577
+            ChameleonTagType.PAC -> ChameleonCommand.WRITE_PAC_TO_T5577
+            ChameleonTagType.IO_PROX -> ChameleonCommand.WRITE_IOPROX_TO_T5577
+            ChameleonTagType.JABLOTRON -> ChameleonCommand.WRITE_JABLOTRON_TO_T5577
+            ChameleonTagType.IDTECK -> ChameleonCommand.WRITE_IDTECK_TO_T5577
+            else -> if (uid.size == 13) ChameleonCommand.WRITE_EM410X_ELECTRA_TO_T5577 else ChameleonCommand.WRITE_EM410X_TO_T5577
+        }
+        sendCmd(cmd, uid + tail, timeoutMs = 8_000L)
+    }
+
+    suspend fun writeT55xxBlock(block: Int, dataHex: String, passwordHex: String = "20206666") {
+        setReaderMode(true)
+        val data = HexUtils.hexToBytes(dataHex)
+        require(data.size == 4) { "Um bloco T55xx tem exatamente 4 bytes (8 dígitos Hex)." }
+        val pwd = runCatching { HexUtils.hexToBytes(passwordHex) }.getOrNull()?.takeIf { it.size == 4 }
+            ?: byteArrayOf(0x20, 0x20, 0x66, 0x66)
+        // [block, data(4), pwd(4)]
+        sendCmd(ChameleonCommand.WRITE_T55XX, byteArrayOf(block.toByte()) + data + pwd, timeoutMs = 6_000L)
+    }
+
+    suspend fun sniffLf(timeoutMs: Int = 3000): ByteArray {
+        val clamped = timeoutMs.coerceIn(1000, 10000)
+        val resp = sendCmd(ChameleonCommand.LF_SNIFF, ChameleonCodec.toU16BE(clamped), timeoutMs = clamped + 4000L)
+        return resp.data
+    }
+
+    // ==================== HARDWARE SETTINGS & MAINTENANCE ====================
+
+    suspend fun fetchHardwareSettings(): ChameleonSettingsState {
+        val anim = runCatching { ChameleonAnimationMode.fromValue(sendCmd(ChameleonCommand.GET_ANIMATION_MODE).data[0].toInt() and 0xFF) }.getOrDefault(ChameleonAnimationMode.FULL)
+        val aShort = runCatching { ChameleonButtonAction.fromValue(sendCmd(ChameleonCommand.GET_BUTTON_PRESS_CONFIG, byteArrayOf(65)).data[0].toInt() and 0xFF) }.getOrDefault(ChameleonButtonAction.CYCLE_FORWARD)
+        val aLong = runCatching { ChameleonButtonAction.fromValue(sendCmd(ChameleonCommand.GET_LONG_BUTTON_PRESS_CONFIG, byteArrayOf(65)).data[0].toInt() and 0xFF) }.getOrDefault(ChameleonButtonAction.CLONE_UID)
+        val bShort = runCatching { ChameleonButtonAction.fromValue(sendCmd(ChameleonCommand.GET_BUTTON_PRESS_CONFIG, byteArrayOf(66)).data[0].toInt() and 0xFF) }.getOrDefault(ChameleonButtonAction.CYCLE_BACKWARD)
+        val bLong = runCatching { ChameleonButtonAction.fromValue(sendCmd(ChameleonCommand.GET_LONG_BUTTON_PRESS_CONFIG, byteArrayOf(66)).data[0].toInt() and 0xFF) }.getOrDefault(ChameleonButtonAction.CHARGE_STATUS)
+        val pair = runCatching { sendCmd(ChameleonCommand.BLE_GET_PAIR_ENABLE).data[0].toInt() == 1 }.getOrDefault(false)
+        val pin = runCatching { String(sendCmd(ChameleonCommand.BLE_GET_CONNECT_KEY).data, StandardCharsets.UTF_8) }.getOrDefault("123456")
+        val sleep = runCatching { sendCmd(ChameleonCommand.GET_SLEEP_TIMEOUT).data[0].toInt() and 0xFF }.getOrDefault(30)
+        val lp = runCatching {
+            val d = sendCmd(ChameleonCommand.GET_LONG_PRESS_THRESHOLD).data
+            if (d.size >= 2) ChameleonCodec.u16BE(d[0], d[1]) else 1000
+        }.getOrDefault(1000)
+        return ChameleonSettingsState(anim, aShort, aLong, bShort, bLong, pair, pin, sleep, lp)
+    }
+
+    suspend fun setAnimationMode(mode: ChameleonAnimationMode) {
+        sendCmd(ChameleonCommand.SET_ANIMATION_MODE, byteArrayOf(mode.value.toByte()))
+        sendCmd(ChameleonCommand.SAVE_SETTINGS)
+    }
+
+    suspend fun setButtonConfig(button: ChameleonButtonType, longPress: Boolean, action: ChameleonButtonAction) {
+        val cmd = if (longPress) ChameleonCommand.SET_LONG_BUTTON_PRESS_CONFIG else ChameleonCommand.SET_BUTTON_PRESS_CONFIG
+        sendCmd(cmd, byteArrayOf(button.value.toByte(), action.value.toByte()))
+        sendCmd(ChameleonCommand.SAVE_SETTINGS)
+    }
+
+    suspend fun setBlePairing(enabled: Boolean) {
+        sendCmd(ChameleonCommand.BLE_SET_PAIR_ENABLE, byteArrayOf(if (enabled) 1 else 0))
+        sendCmd(ChameleonCommand.SAVE_SETTINGS)
+    }
+
+    suspend fun setBlePin(pin6: String) {
+        require(pin6.length == 6 && pin6.all { it.isDigit() }) { "O PIN BLE deve ter exatamente 6 dígitos numéricos." }
+        sendCmd(ChameleonCommand.BLE_SET_CONNECT_KEY, pin6.toByteArray(StandardCharsets.UTF_8))
+        sendCmd(ChameleonCommand.SAVE_SETTINGS)
+    }
+
+    suspend fun clearBleBonds() {
+        sendCmd(ChameleonCommand.BLE_CLEAR_BONDED_DEVICES, skipReceive = true)
+    }
+
+    suspend fun setSleepTimeout(seconds: Int) {
+        sendCmd(ChameleonCommand.SET_SLEEP_TIMEOUT, byteArrayOf(seconds.coerceIn(5, 255).toByte()))
+        sendCmd(ChameleonCommand.SAVE_SETTINGS)
+    }
+
+    suspend fun enterBootloader() {
+        sendCmd(ChameleonCommand.ENTER_BOOTLOADER, skipReceive = true)
+    }
+
+    suspend fun resetSettings() {
+        sendCmd(ChameleonCommand.RESET_SETTINGS)
+    }
+
+    suspend fun factoryReset() {
+        sendCmd(ChameleonCommand.FACTORY_RESET, skipReceive = true)
+    }
+}

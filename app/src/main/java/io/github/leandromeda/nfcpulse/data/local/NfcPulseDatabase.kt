@@ -54,6 +54,16 @@ data class HceProfileEntity(
     val isActive: Boolean
 )
 
+@Entity(tableName = "chameleon_cards")
+data class ChameleonCardEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val tagTypeCode: Int,
+    val uidHex: String,
+    val cardJson: String,
+    val createdAtMillis: Long
+)
+
 @Dao
 interface TagHistoryDao {
     @Query("SELECT * FROM tag_history ORDER BY scannedAtMillis DESC LIMIT 200")
@@ -120,14 +130,27 @@ interface HceProfileDao {
     suspend fun deleteById(id: String)
 }
 
+@Dao
+interface ChameleonCardDao {
+    @Query("SELECT * FROM chameleon_cards ORDER BY createdAtMillis DESC")
+    fun observeAll(): Flow<List<ChameleonCardEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: ChameleonCardEntity)
+
+    @Query("DELETE FROM chameleon_cards WHERE id = :id")
+    suspend fun deleteById(id: String)
+}
+
 @Database(
     entities = [
         TagHistoryEntity::class,
         NdefTemplateEntity::class,
         AutomationRuleEntity::class,
-        HceProfileEntity::class
+        HceProfileEntity::class,
+        ChameleonCardEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class NfcPulseDatabase : RoomDatabase() {
@@ -135,6 +158,7 @@ abstract class NfcPulseDatabase : RoomDatabase() {
     abstract fun ndefTemplateDao(): NdefTemplateDao
     abstract fun automationRuleDao(): AutomationRuleDao
     abstract fun hceProfileDao(): HceProfileDao
+    abstract fun chameleonCardDao(): ChameleonCardDao
 
     companion object {
         @Volatile

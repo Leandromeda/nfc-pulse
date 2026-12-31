@@ -1,5 +1,10 @@
 package io.github.leandromeda.nfcpulse
 
+import io.github.leandromeda.nfcpulse.data.chameleon.ChameleonCodec
+import io.github.leandromeda.nfcpulse.data.chameleon.ChameleonCommand
+import io.github.leandromeda.nfcpulse.data.chameleon.ChameleonFrame
+import io.github.leandromeda.nfcpulse.data.chameleon.ChameleonFrameParser
+import io.github.leandromeda.nfcpulse.data.chameleon.ChameleonTagType
 import io.github.leandromeda.nfcpulse.data.nfc.HexUtils
 import io.github.leandromeda.nfcpulse.data.nfc.HexUtils.toHex
 import io.github.leandromeda.nfcpulse.data.nfc.HexUtils.toReversedHex
@@ -9,6 +14,7 @@ import io.github.leandromeda.nfcpulse.domain.model.RecordDraft
 import io.github.leandromeda.nfcpulse.domain.model.RecordKind
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -55,9 +61,9 @@ class NfcPulseUnitTest {
 
     @Test
     fun versionComparator_handlesSemverAndPrefix() {
-        assertTrue(VersionComparator.compare("v1.0.1", "1.0.0") > 0)
+        assertTrue(VersionComparator.compare("v1.1.0", "1.0.0") > 0)
         assertTrue(VersionComparator.compare("v1.1.0", "v1.0.9") > 0)
-        assertEquals(0, VersionComparator.compare("v1.0.0", "1.0.0"))
+        assertEquals(0, VersionComparator.compare("v1.1.0", "1.1.0"))
         assertTrue(VersionComparator.compare("1.0.0", "1.2.0") < 0)
     }
 
@@ -65,5 +71,32 @@ class NfcPulseUnitTest {
     fun recordDraftSummary_formatsReadablePreview() {
         val wifi = RecordDraft(kind = RecordKind.WIFI, primaryValue = "Casa5G", extraFields = mapOf("auth" to "WPA2"))
         assertTrue(wifi.summary().contains("Casa5G"))
+    }
+
+    @Test
+    fun chameleonCodec_encodesAndDecodesChunkedFrames() {
+        val payload = byteArrayOf(0x02, 0x00, 0xDE.toByte(), 0xAD.toByte())
+        val encoded = ChameleonCodec.encodeFrame(ChameleonCommand.GET_APP_VERSION.code, status = 0, data = payload)
+        assertEquals(0x11.toByte(), encoded[0])
+        assertEquals(0xEF.toByte(), encoded[1])
+
+        var decoded: ChameleonFrame? = null
+        val parser = ChameleonFrameParser { decoded = it }
+        // Feed in small fragmented BLE-like chunks with leading noise byte
+        parser.feed(byteArrayOf(0x00))
+        parser.feed(encoded.copyOfRange(0, 5))
+        parser.feed(encoded.copyOfRange(5, encoded.size))
+
+        assertNotNull(decoded)
+        assertEquals(ChameleonCommand.GET_APP_VERSION.code, decoded!!.command)
+        assertEquals(0, decoded!!.status)
+        assertArrayEquals(payload, decoded!!.data)
+    }
+
+    @Test
+    fun chameleonTagType_mapsHfAndLfCodes() {
+        assertEquals(ChameleonTagType.MIFARE_1K, ChameleonTagType.fromCode(1001))
+        assertEquals(ChameleonTagType.EM410X, ChameleonTagType.fromCode(100))
+        assertEquals(ChameleonTagType.HID_PROX, ChameleonTagType.fromCode(200))
     }
 }

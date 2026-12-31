@@ -8,6 +8,7 @@
 
 ## Principais Funcionalidades
 
+- **Chameleon Ultra & Lite Integrado (BLE + USB-C OTG + Modo Demo):** Protocolo binário nativo compatível com o firmware oficial — controle visual dos 8 slots HF/LF (16 tags simultâneas), leitor e clonador Dual-Band (13.56 MHz ISO 14443-A/MIFARE + 125 kHz EM410X, HID Prox, Viking, PAC, ioProx, Jablotron, T5577), MFKey32, Sniffers HF/LF, editor/limpador de senha T55xx, console bruto, LEDs, botões A/B, PIN BLE e modo DFU — tudo com animações temáticas do camaleão.
 - **Leitor & Inspetor Avançado:** Identificação automática de fabricante (ISO/IEC 7816-6), chip (NTAG213/215/216, MIFARE Classic/Ultralight, DESFire, ISO-DEP/EMV, FeliCa, ISO 15693), UID em 3 formatos, uso de memória e exportação JSON.
 - **Gravador NDEF Multi-Registro (16+ tipos):** Texto, URL, Wi-Fi (WSC binário real), Bluetooth OOB, Contato vCard 3.0, Social, E-mail, Telefone, SMS, GPS, App Android (AAR), Smart Poster, Cartão de Emergência (ICE), PIX/Cripto, MIME, Externo, perfis reutilizáveis e gravação em lote (Multi-Write).
 - **Ferramentas & Segurança:** Clonagem 1:1 e 1:N, Apagar, Formatar, Limpeza de Memória Bruta, Senha NTAG21x (PWD/PACK reversível), Bloqueio Permanente (com dupla confirmação), Leitor Hex + Dicionário MIFARE Classic, Console APDU (ISO-DEP) e Benchmark RF.

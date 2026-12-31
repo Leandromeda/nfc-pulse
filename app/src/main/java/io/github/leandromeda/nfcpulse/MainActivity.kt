@@ -18,11 +18,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Create
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Nfc
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -35,6 +36,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -56,17 +60,20 @@ import io.github.leandromeda.nfcpulse.ui.components.ActiveNfcOperationDialog
 import io.github.leandromeda.nfcpulse.ui.components.FeedbackBanner
 import io.github.leandromeda.nfcpulse.ui.components.NfcStatusBanner
 import io.github.leandromeda.nfcpulse.ui.screens.AnimatedSplashScreen
+import io.github.leandromeda.nfcpulse.ui.screens.ChameleonScreen
 import io.github.leandromeda.nfcpulse.ui.screens.EmulateAutomateScreen
 import io.github.leandromeda.nfcpulse.ui.screens.MoreScreen
 import io.github.leandromeda.nfcpulse.ui.screens.ReadScreen
 import io.github.leandromeda.nfcpulse.ui.screens.ToolsScreen
 import io.github.leandromeda.nfcpulse.ui.screens.WriteScreen
 import io.github.leandromeda.nfcpulse.ui.theme.NfcPulseTheme
+import io.github.leandromeda.nfcpulse.ui.viewmodel.ChameleonViewModel
 import io.github.leandromeda.nfcpulse.ui.viewmodel.MainViewModel
 
 class MainActivity : ComponentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
+    private val chameleonViewModel: ChameleonViewModel by viewModels()
     private var nfcAdapter: NfcAdapter? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -87,6 +94,7 @@ class MainActivity : ComponentActivity() {
                     if (!showIntroSplash) {
                         NfcPulseMainScaffold(
                             viewModel = viewModel,
+                            chameleonViewModel = chameleonViewModel,
                             onOpenNfcSettings = { openNfcSettings() },
                             onShareText = { title, content -> shareText(title, content) },
                             onInstallApk = { apkPath ->
@@ -203,6 +211,7 @@ private data class NavTab(val label: String, val icon: ImageVector)
 @Composable
 private fun NfcPulseMainScaffold(
     viewModel: MainViewModel,
+    chameleonViewModel: ChameleonViewModel,
     onOpenNfcSettings: () -> Unit,
     onShareText: (String, String) -> Unit,
     onInstallApk: (String) -> Unit
@@ -210,11 +219,12 @@ private fun NfcPulseMainScaffold(
     val tabs = listOf(
         NavTab("Ler", Icons.Rounded.Nfc),
         NavTab("Gravar", Icons.Rounded.Create),
+        NavTab("Chameleon", Icons.Rounded.Memory),
         NavTab("Ferramentas", Icons.Rounded.Build),
-        NavTab("Emular", Icons.Rounded.AutoAwesome),
         NavTab("Mais", Icons.Rounded.Menu)
     )
     var currentTab by rememberSaveable { mutableIntStateOf(0) }
+    var toolsSubMode by rememberSaveable { mutableIntStateOf(0) }
 
     val hasHardware by viewModel.hasNfcHardware.collectAsState()
     val isNfcEnabled by viewModel.isNfcEnabled.collectAsState()
@@ -235,6 +245,7 @@ private fun NfcPulseMainScaffold(
     val history by viewModel.historyItems.collectAsState()
     val prefs by viewModel.preferences.collectAsState()
     val updateState by viewModel.updateState.collectAsState()
+    val chameleonConnected by chameleonViewModel.isConnected.collectAsState()
 
     val hasUpdateBadge = updateState is UpdateState.Available || updateState is UpdateState.ReadyToInstall
 
@@ -246,10 +257,10 @@ private fun NfcPulseMainScaffold(
                         Text("NFC Pulse", fontWeight = FontWeight.Bold)
                         Text(
                             text = when (currentTab) {
-                                0 -> "Leitor & Inspetor Avançado"
+                                0 -> "Leitor & Inspetor NFC"
                                 1 -> "Gravador NDEF Multi-Registro"
-                                2 -> "Clonagem, Segurança & APDU"
-                                3 -> "Emulação HCE & Automações"
+                                2 -> "Chameleon Ultra & Lite Hub"
+                                3 -> "Ferramentas, HCE & Automações"
                                 else -> "Histórico, Updates & Créditos"
                             },
                             style = MaterialTheme.typography.bodySmall,
@@ -278,12 +289,14 @@ private fun NfcPulseMainScaffold(
                         selected = currentTab == idx,
                         onClick = { currentTab = idx },
                         icon = {
-                            if (idx == 4 && hasUpdateBadge) {
-                                BadgedBox(badge = { Badge() }) {
+                            when {
+                                idx == 2 && chameleonConnected -> BadgedBox(badge = { Badge() }) {
                                     Icon(tab.icon, contentDescription = tab.label)
                                 }
-                            } else {
-                                Icon(tab.icon, contentDescription = tab.label)
+                                idx == 4 && hasUpdateBadge -> BadgedBox(badge = { Badge() }) {
+                                    Icon(tab.icon, contentDescription = tab.label)
+                                }
+                                else -> Icon(tab.icon, contentDescription = tab.label)
                             }
                         },
                         label = { Text(tab.label, maxLines = 1) }
@@ -297,17 +310,19 @@ private fun NfcPulseMainScaffold(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            NfcStatusBanner(
-                hasNfcHardware = hasHardware,
-                isNfcEnabled = isNfcEnabled,
-                onOpenSettings = onOpenNfcSettings,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-            )
-            FeedbackBanner(
-                feedback = feedback,
-                onDismiss = { viewModel.clearFeedback() },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-            )
+            if (currentTab != 2) {
+                NfcStatusBanner(
+                    hasNfcHardware = hasHardware,
+                    isNfcEnabled = isNfcEnabled,
+                    onOpenSettings = onOpenNfcSettings,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                )
+                FeedbackBanner(
+                    feedback = feedback,
+                    onDismiss = { viewModel.clearFeedback() },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                )
+            }
 
             Box(modifier = Modifier.weight(1f)) {
                 when (currentTab) {
@@ -354,35 +369,58 @@ private fun NfcPulseMainScaffold(
                         onLoadTemplate = { viewModel.loadTemplate(it) }
                     )
 
-                    2 -> ToolsScreen(
-                        rawMemoryBlocks = rawMemory,
-                        apduHistory = apduHistory,
-                        onStartOperation = { viewModel.setOperationMode(it) }
-                    )
+                    2 -> ChameleonScreen(viewModel = chameleonViewModel)
 
-                    3 -> EmulateAutomateScreen(
-                        hceEnabled = hceEnabled,
-                        hceProfiles = hceProfiles,
-                        hceActiveProfile = hceActive,
-                        hceLogs = hceLogs,
-                        automationRules = rules,
-                        runningAutomationStep = runningStep,
-                        onToggleHce = { viewModel.toggleHce(it) },
-                        onSelectHceProfile = { viewModel.selectHceProfile(it) },
-                        onSaveHceProfile = { viewModel.saveHceProfile(it) },
-                        onDeleteHceProfile = { viewModel.deleteHceProfile(it) },
-                        onClearHceLogs = { viewModel.clearHceLogs() },
-                        onSaveAutomationRule = { viewModel.saveAutomationRule(it) },
-                        onDeleteAutomationRule = { viewModel.deleteAutomationRule(it) },
-                        onBindAutomationUid = { ruleId ->
-                            viewModel.setOperationMode(NfcOperationMode.BindAutomationUid(ruleId))
-                        },
-                        onWriteAutomationToTag = { rule -> viewModel.writeAutomationRuleToTag(rule) },
-                        onTestRunAutomation = { rule -> viewModel.testRunAutomation(rule) },
-                        onCreateSampleAutomation = {
-                            viewModel.saveAutomationRule(viewModel.createSampleAutomation())
+                    3 -> Column(modifier = Modifier.fillMaxSize()) {
+                        SingleChoiceSegmentedButtonRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp)
+                        ) {
+                            listOf("Utilitários NFC", "HCE & Automações").forEachIndexed { idx, label ->
+                                SegmentedButton(
+                                    selected = toolsSubMode == idx,
+                                    onClick = { toolsSubMode = idx },
+                                    shape = SegmentedButtonDefaults.itemShape(idx, 2)
+                                ) {
+                                    Text(label, maxLines = 1)
+                                }
+                            }
                         }
-                    )
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (toolsSubMode == 0) {
+                                ToolsScreen(
+                                    rawMemoryBlocks = rawMemory,
+                                    apduHistory = apduHistory,
+                                    onStartOperation = { viewModel.setOperationMode(it) }
+                                )
+                            } else {
+                                EmulateAutomateScreen(
+                                    hceEnabled = hceEnabled,
+                                    hceProfiles = hceProfiles,
+                                    hceActiveProfile = hceActive,
+                                    hceLogs = hceLogs,
+                                    automationRules = rules,
+                                    runningAutomationStep = runningStep,
+                                    onToggleHce = { viewModel.toggleHce(it) },
+                                    onSelectHceProfile = { viewModel.selectHceProfile(it) },
+                                    onSaveHceProfile = { viewModel.saveHceProfile(it) },
+                                    onDeleteHceProfile = { viewModel.deleteHceProfile(it) },
+                                    onClearHceLogs = { viewModel.clearHceLogs() },
+                                    onSaveAutomationRule = { viewModel.saveAutomationRule(it) },
+                                    onDeleteAutomationRule = { viewModel.deleteAutomationRule(it) },
+                                    onBindAutomationUid = { ruleId ->
+                                        viewModel.setOperationMode(NfcOperationMode.BindAutomationUid(ruleId))
+                                    },
+                                    onWriteAutomationToTag = { rule -> viewModel.writeAutomationRuleToTag(rule) },
+                                    onTestRunAutomation = { rule -> viewModel.testRunAutomation(rule) },
+                                    onCreateSampleAutomation = {
+                                        viewModel.saveAutomationRule(viewModel.createSampleAutomation())
+                                    }
+                                )
+                            }
+                        }
+                    }
 
                     4 -> MoreScreen(
                         historyItems = history,

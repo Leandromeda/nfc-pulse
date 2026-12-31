@@ -1,0 +1,1118 @@
+package io.github.leandromeda.nfcpulse.ui.screens
+
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.BluetoothSearching
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.CreditCard
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Nfc
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Radar
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SystemUpdateAlt
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Usb
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import io.github.leandromeda.nfcpulse.data.chameleon.ChameleonAnimationMode
+import io.github.leandromeda.nfcpulse.data.chameleon.ChameleonButtonAction
+import io.github.leandromeda.nfcpulse.data.chameleon.ChameleonButtonType
+import io.github.leandromeda.nfcpulse.data.chameleon.ChameleonFrequency
+import io.github.leandromeda.nfcpulse.data.chameleon.ChameleonSavedCard
+import io.github.leandromeda.nfcpulse.data.chameleon.ChameleonSlotState
+import io.github.leandromeda.nfcpulse.data.chameleon.ChameleonTagType
+import io.github.leandromeda.nfcpulse.data.chameleon.ChameleonWriteMode
+import io.github.leandromeda.nfcpulse.ui.components.ChameleonMascotAnimation
+import io.github.leandromeda.nfcpulse.ui.components.ChameleonSlotLedBar
+import io.github.leandromeda.nfcpulse.ui.components.ChameleonSlotPalette
+import io.github.leandromeda.nfcpulse.ui.components.ChameleonSniffEyeAnimation
+import io.github.leandromeda.nfcpulse.ui.components.ChameleonTongueScanAnimation
+import io.github.leandromeda.nfcpulse.ui.components.FeedbackBanner
+import io.github.leandromeda.nfcpulse.ui.components.SectionHeader
+import io.github.leandromeda.nfcpulse.ui.theme.PulseAmber
+import io.github.leandromeda.nfcpulse.ui.theme.PulseCoral
+import io.github.leandromeda.nfcpulse.ui.theme.PulseEmerald
+import io.github.leandromeda.nfcpulse.ui.theme.PulseTeal
+import io.github.leandromeda.nfcpulse.ui.viewmodel.ChameleonViewModel
+
+@Composable
+fun ChameleonScreen(viewModel: ChameleonViewModel) {
+    val context = LocalContext.current
+    val isConnected by viewModel.isConnected.collectAsState()
+    val isBusy by viewModel.isBusy.collectAsState()
+    val isScanningBle by viewModel.isScanningBle.collectAsState()
+    val discovered by viewModel.discoveredDevices.collectAsState()
+    val info by viewModel.deviceInfo.collectAsState()
+    val slots by viewModel.slots.collectAsState()
+    val emuCfg by viewModel.emulatorConfig.collectAsState()
+    val hwSettings by viewModel.hardwareSettings.collectAsState()
+    val lastScan by viewModel.lastScanResult.collectAsState()
+    val savedCards by viewModel.savedCards.collectAsState()
+    val mfkeyEntries by viewModel.mfkey32Entries.collectAsState()
+    val sniffLog by viewModel.sniffLog.collectAsState()
+    val hfFieldOn by viewModel.hfFieldOn.collectAsState()
+    val rawConsoleLog by viewModel.rawConsoleLog.collectAsState()
+    val feedback by viewModel.feedback.collectAsState()
+
+    var subTab by rememberSaveable { mutableIntStateOf(0) }
+    var selectedLfProtocol by rememberSaveable { mutableStateOf(ChameleonTagType.EM410X) }
+
+    // Dialog states
+    var renameDialogFreq by remember { mutableStateOf<ChameleonFrequency?>(null) }
+    var pickTagTypeFreq by remember { mutableStateOf<ChameleonFrequency?>(null) }
+    var showNewCardDialog by remember { mutableStateOf(false) }
+    var showSaveScanDialog by remember { mutableStateOf(false) }
+    var t5577WriteCard by remember { mutableStateOf<Pair<ChameleonTagType, String>?>(null) }
+    var showFactoryResetDialog by remember { mutableStateOf(false) }
+
+    val blePermissionsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        if (grants.values.any { it }) {
+            viewModel.startBleScan()
+        }
+    }
+
+    fun requestBleAndScan() {
+        val perms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+        } else {
+            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+        blePermissionsLauncher.launch(perms)
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        FeedbackBanner(
+            feedback = feedback,
+            onDismiss = { viewModel.clearFeedback() },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+        )
+
+        if (isBusy) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(3.dp))
+        }
+
+        if (!isConnected) {
+            // Friendly Onboarding & Connection Hub
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(24.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(22.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            ChameleonMascotAnimation(
+                                isConnected = false,
+                                isReaderMode = false,
+                                activeSlot = 0,
+                                size = 152.dp
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text("Chameleon Ultra & Lite", style = MaterialTheme.typography.headlineMedium)
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "Controle os 8 slots HF/LF, clone cartões 13.56 MHz e 125 kHz (T5577), capture nonces MFKey32, faça sniffing e personalize LEDs e botões — tudo com uma experiência simples e visual.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.height(16.dp))
+                            Button(
+                                onClick = { requestBleAndScan() },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Rounded.BluetoothSearching, null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(if (isScanningBle) "Procurando Chameleon BLE..." else "Conectar via Bluetooth (BLE)")
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { viewModel.connectUsb() },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Rounded.Usb, null, modifier = Modifier.size(17.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("USB-C OTG")
+                                }
+                                OutlinedButton(
+                                    onClick = { viewModel.connectSimulator() },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(17.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Modo Demo")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (isScanningBle) {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Escaneando dispositivos Chameleon Ultra/Lite próximos...", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+
+                if (discovered.isNotEmpty()) {
+                    item {
+                        Text("Dispositivos Encontrados (${discovered.size})", style = MaterialTheme.typography.titleMedium)
+                    }
+                    items(discovered, key = { it.address }) { dev ->
+                        Surface(
+                            onClick = { viewModel.connectBle(dev.address) },
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.Bluetooth, null, tint = MaterialTheme.colorScheme.primary)
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(dev.name, style = MaterialTheme.typography.titleMedium)
+                                    Text("${dev.address} • Sinal ${dev.rssi} dBm", style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                                }
+                                Text("Conectar", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            // CONNECTED CHAMELEON ULTRA DASHBOARD
+            val currentSlot = slots.getOrNull(info.activeSlot) ?: ChameleonSlotState(info.activeSlot)
+            val slotAccent = ChameleonSlotPalette[info.activeSlot.coerceIn(0, 7)]
+
+            // Compact Connected Header with Animated Color-Shifting Chameleon
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                border = BorderStroke(1.dp, slotAccent.copy(alpha = 0.45f))
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ChameleonMascotAnimation(
+                        isConnected = true,
+                        isReaderMode = info.isReaderMode,
+                        activeSlot = info.activeSlot,
+                        size = 64.dp
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(info.modelName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.width(6.dp))
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = if (info.isReaderMode) PulseAmber.copy(alpha = 0.18f) else slotAccent.copy(alpha = 0.18f)
+                            ) {
+                                Text(
+                                    text = if (info.isReaderMode) "LEITOR" else "SLOT ${info.activeSlot + 1}",
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (info.isReaderMode) PulseAmber else slotAccent
+                                )
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.BatteryChargingFull, null, tint = PulseEmerald, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text(
+                                "${info.batteryPercent}% (${"%.2f".format(info.batteryVoltageMv / 1000.0)}V) • FW ${info.firmwareVersion} • ${info.transportName}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    IconButton(onClick = { viewModel.setReaderMode(!info.isReaderMode) }) {
+                        Icon(
+                            if (info.isReaderMode) Icons.Rounded.CreditCard else Icons.Rounded.Radar,
+                            contentDescription = "Alternar Emulador/Leitor",
+                            tint = if (info.isReaderMode) PulseAmber else slotAccent
+                        )
+                    }
+                    IconButton(onClick = { viewModel.disconnect() }) {
+                        Icon(Icons.Rounded.LinkOff, contentDescription = "Desconectar", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+
+            // Friendly 5-Section Horizontal Chip Bar
+            val subTabs = listOf("Slots 1–8", "Ler & Clonar", "Carteira (${savedCards.size})", "Pro & Sniff", "Configurar")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                subTabs.forEachIndexed { idx, title ->
+                    FilterChip(
+                        selected = subTab == idx,
+                        onClick = { subTab = idx },
+                        label = { Text(title) }
+                    )
+                }
+            }
+
+            // Active Sub-Screen Content
+            when (subTab) {
+                // ==================== 0. 8-SLOT MANAGER ====================
+                0 -> LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item {
+                        Text("Seletor Rápido dos 8 Slots (LEDs Físicos)", style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(8.dp))
+                        ChameleonSlotLedBar(
+                            slots = slots,
+                            activeSlot = info.activeSlot,
+                            onSelectSlot = { viewModel.activateSlot(it) }
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Ponto Turquesa = HF 13.56 MHz ativo • Ponto Âmbar = LF 125 kHz ativo",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    // HF Slot Card
+                    item {
+                        SlotFrequencyCard(
+                            slotIndex = info.activeSlot,
+                            frequency = ChameleonFrequency.HF,
+                            enabled = currentSlot.hfEnabled,
+                            tagType = currentSlot.hfType,
+                            nickname = currentSlot.hfNick,
+                            accent = PulseTeal,
+                            onToggle = { viewModel.toggleSlotFrequency(info.activeSlot, ChameleonFrequency.HF, it) },
+                            onChangeType = { pickTagTypeFreq = ChameleonFrequency.HF },
+                            onRename = { renameDialogFreq = ChameleonFrequency.HF },
+                            onClear = { viewModel.clearSlotFrequency(info.activeSlot, ChameleonFrequency.HF) }
+                        )
+                    }
+
+                    // LF Slot Card
+                    item {
+                        SlotFrequencyCard(
+                            slotIndex = info.activeSlot,
+                            frequency = ChameleonFrequency.LF,
+                            enabled = currentSlot.lfEnabled,
+                            tagType = currentSlot.lfType,
+                            nickname = currentSlot.lfNick,
+                            accent = PulseAmber,
+                            onToggle = { viewModel.toggleSlotFrequency(info.activeSlot, ChameleonFrequency.LF, it) },
+                            onChangeType = { pickTagTypeFreq = ChameleonFrequency.LF },
+                            onRename = { renameDialogFreq = ChameleonFrequency.LF },
+                            onClear = { viewModel.clearSlotFrequency(info.activeSlot, ChameleonFrequency.LF) }
+                        )
+                    }
+
+                    // MIFARE Emulator Advanced Options for Active Slot
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Opções Avançadas do Emulador (Slot ${info.activeSlot + 1})", style = MaterialTheme.typography.titleMedium)
+                                SimpleSwitchRow("Detecção MFKey32", "Captura nonces de leitores para recuperar chaves", emuCfg.detectionEnabled) {
+                                    viewModel.updateEmulatorConfig(detection = it)
+                                }
+                                SimpleSwitchRow("Modo Magic Gen1A", "Responde a comandos backdoor Magic Gen1a", emuCfg.gen1aMode) {
+                                    viewModel.updateEmulatorConfig(gen1a = it)
+                                }
+                                SimpleSwitchRow("Modo Magic Gen2 (CUID)", "Permite gravar Bloco 0 diretamente", emuCfg.gen2Mode) {
+                                    viewModel.updateEmulatorConfig(gen2 = it)
+                                }
+                                SimpleSwitchRow("Usar Anti-Colisão do Bloco 0", "Deriva UID/ATQA/SAK do bloco 0 da memória", emuCfg.useBlock0AntiColl) {
+                                    viewModel.updateEmulatorConfig(block0 = it)
+                                }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                Text("Modo de Escrita no Slot", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    ChameleonWriteMode.entries.forEach { wm ->
+                                        FilterChip(
+                                            selected = emuCfg.writeMode == wm,
+                                            onClick = { viewModel.updateEmulatorConfig(writeMode = wm) },
+                                            label = { Text(wm.labelPt) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ==================== 1. HF + LF READER & CLONER ====================
+                1 -> LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(22.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(18.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                ChameleonTongueScanAnimation(
+                                    isScanning = isBusy,
+                                    isLfFrequency = lastScan?.frequency == ChameleonFrequency.LF
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text("Leitor Dual-Band (HF 13.56 MHz + LF 125 kHz)", style = MaterialTheme.typography.titleLarge)
+                                Text(
+                                    "Aproxime o cartão ou chaveiro na antena do Chameleon Ultra e escolha a frequência.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(Modifier.height(14.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = { viewModel.scanHf14A() },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Rounded.Nfc, null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Ler HF 13.56")
+                                    }
+                                    OutlinedButton(
+                                        onClick = { viewModel.checkSector0MifareKeys() },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Rounded.Key, null, modifier = Modifier.size(17.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Chaves MF1")
+                                    }
+                                }
+
+                                Spacer(Modifier.height(12.dp))
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                Spacer(Modifier.height(10.dp))
+                                Text("Protocolo LF 125 kHz:", style = MaterialTheme.typography.labelMedium, modifier = Modifier.align(Alignment.Start))
+                                Spacer(Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    listOf(
+                                        ChameleonTagType.EM410X,
+                                        ChameleonTagType.HID_PROX,
+                                        ChameleonTagType.VIKING,
+                                        ChameleonTagType.PAC,
+                                        ChameleonTagType.IO_PROX,
+                                        ChameleonTagType.JABLOTRON
+                                    ).forEach { lf ->
+                                        FilterChip(
+                                            selected = selectedLfProtocol == lf,
+                                            onClick = { selectedLfProtocol = lf },
+                                            label = { Text(lf.label.substringBefore(" ")) }
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Button(
+                                    onClick = { viewModel.scanLf(selectedLfProtocol) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = PulseAmber, contentColor = MaterialTheme.colorScheme.onTertiary),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Rounded.Radar, null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Ler Tag LF 125 kHz (${selectedLfProtocol.label})")
+                                }
+                            }
+                        }
+                    }
+
+                    lastScan?.let { scan ->
+                        item {
+                            Card(
+                                shape = RoundedCornerShape(20.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                                border = BorderStroke(1.dp, (if (scan.frequency == ChameleonFrequency.LF) PulseAmber else PulseTeal).copy(alpha = 0.55f))
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Última Tag Capturada • ${scan.tagType.label}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                                    Text(
+                                        text = scan.uidHex,
+                                        style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Monospace)
+                                    )
+                                    Text(scan.extraSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Button(onClick = { showSaveScanDialog = true }) {
+                                            Icon(Icons.Rounded.Save, null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Salvar")
+                                        }
+                                        OutlinedButton(onClick = {
+                                            viewModel.loadCardToSlot(
+                                                info.activeSlot,
+                                                ChameleonSavedCard(
+                                                    name = "${scan.tagType.label} Clone",
+                                                    tagType = scan.tagType,
+                                                    uidHex = scan.uidHex,
+                                                    atqaHex = scan.atqaHex,
+                                                    sakHex = scan.sakHex,
+                                                    atsHex = scan.atsHex
+                                                )
+                                            )
+                                        }) {
+                                            Text("Enviar p/ Slot ${info.activeSlot + 1}")
+                                        }
+                                        if (scan.frequency == ChameleonFrequency.LF) {
+                                            OutlinedButton(onClick = { t5577WriteCard = scan.tagType to scan.uidHex }) {
+                                                Text("Clonar T5577")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ==================== 2. SAVED CARDS VAULT ====================
+                2 -> LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    item {
+                        SectionHeader(
+                            title = "Carteira de Cartões HF & LF",
+                            subtitle = "Carregue qualquer cartão salvo no Slot ${info.activeSlot + 1} em 1 toque",
+                            icon = Icons.Rounded.CreditCard,
+                            action = {
+                                Button(onClick = { showNewCardDialog = true }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                                    Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Novo")
+                                }
+                            }
+                        )
+                    }
+
+                    items(savedCards, key = { it.id }) { card ->
+                        val isLf = card.tagType.frequency == ChameleonFrequency.LF
+                        val accent = if (isLf) PulseAmber else PulseTeal
+                        Card(
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                            border = BorderStroke(1.dp, accent.copy(alpha = 0.28f))
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(card.name, style = MaterialTheme.typography.titleMedium)
+                                        Text(
+                                            "${card.tagType.label} • ${card.uidHex}",
+                                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                            color = accent
+                                        )
+                                    }
+                                    IconButton(onClick = { viewModel.deleteSavedCard(card.id) }) {
+                                        Icon(Icons.Rounded.Delete, contentDescription = "Excluir", modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        onClick = { viewModel.loadCardToSlot(info.activeSlot, card) },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                    ) {
+                                        Text("Emular no Slot ${info.activeSlot + 1}")
+                                    }
+                                    if (isLf) {
+                                        OutlinedButton(
+                                            onClick = { t5577WriteCard = card.tagType to card.uidHex },
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                        ) {
+                                            Text("Gravar T5577")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ==================== 3. PRO TOOLS: MFKEY32, SNIFFERS, T55XX, RAW ====================
+                3 -> {
+                    var t55Block by remember { mutableStateOf("0") }
+                    var t55Data by remember { mutableStateOf("000880E0") }
+                    var t55Pwd by remember { mutableStateOf("20206666") }
+                    var rawCmdId by remember { mutableStateOf("1000") }
+                    var rawPayload by remember { mutableStateOf("") }
+                    var isRawHf14a by remember { mutableStateOf(false) }
+
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        // MFKey32 + Sniffers Hero Card
+                        item {
+                            Card(
+                                shape = RoundedCornerShape(22.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(18.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    ChameleonSniffEyeAnimation(isActive = emuCfg.detectionEnabled || hfFieldOn || isBusy, size = 104.dp)
+                                    Spacer(Modifier.height(6.dp))
+                                    Text("MFKey32, Sniffers & Campo RF", style = MaterialTheme.typography.titleLarge)
+                                    Text(
+                                        "Capture nonces de leitores MIFARE sem o cartão original, escute tráfego HF/LF e ative o gerador de campo.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(Modifier.height(12.dp))
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(onClick = { viewModel.fetchMfkey32() }, modifier = Modifier.weight(1f)) {
+                                            Icon(Icons.Rounded.Key, null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Coletar MFKey32")
+                                        }
+                                        OutlinedButton(onClick = { viewModel.toggleHfField(!hfFieldOn) }, modifier = Modifier.weight(1f)) {
+                                            Icon(Icons.Rounded.Bolt, null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(if (hfFieldOn) "Campo: ON" else "Campo: OFF")
+                                        }
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedButton(onClick = { viewModel.runHfSniffer() }, modifier = Modifier.weight(1f)) {
+                                            Text("Sniffer HF 14A")
+                                        }
+                                        OutlinedButton(onClick = { viewModel.runLfSniffer() }, modifier = Modifier.weight(1f)) {
+                                            Text("Sniffer LF 125k")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (mfkeyEntries.isNotEmpty()) {
+                            item {
+                                Text("Nonces MFKey32 Capturados (${mfkeyEntries.size})", style = MaterialTheme.typography.titleMedium)
+                            }
+                            items(mfkeyEntries) { e ->
+                                val line = "mfkey32v2 ${e.uidHex} ${e.ntHex} ${e.nrHex} ${e.arHex}"
+                                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Bloco ${e.block} • Key ${e.keyType} • UID ${e.uidHex}", style = MaterialTheme.typography.labelMedium, color = PulseEmerald)
+                                            Text("NT=${e.ntHex} NR=${e.nrHex} AR=${e.arHex}", style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                                        }
+                                        IconButton(onClick = { copyToClipboard(context, "MFKey32", line) }) {
+                                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copiar MFKey32", modifier = Modifier.size(18.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (sniffLog.isNotEmpty()) {
+                            item {
+                                Text("Log do Sniffer", style = MaterialTheme.typography.titleMedium)
+                            }
+                            items(sniffLog.take(6)) { logLine ->
+                                Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                                    Text(logLine, modifier = Modifier.fillMaxWidth().padding(10.dp), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                                }
+                            }
+                        }
+
+                        // T55xx Block Editor & Password Cleaner
+                        item {
+                            Card(
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Editor T55xx & Limpador de Senha T5577", style = MaterialTheme.typography.titleMedium)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedTextField(t55Block, { t55Block = it.filter(Char::isDigit).take(1) }, label = { Text("Bloco (0-7)") }, modifier = Modifier.weight(0.35f), singleLine = true)
+                                        OutlinedTextField(t55Data, { t55Data = it.uppercase().take(8) }, label = { Text("Dados (4B Hex)") }, modifier = Modifier.weight(0.65f), singleLine = true)
+                                    }
+                                    OutlinedTextField(t55Pwd, { t55Pwd = it.uppercase().take(8) }, label = { Text("Senha Atual T5577 (padrão 20206666)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(
+                                            onClick = { viewModel.writeT55xxBlock(t55Block.toIntOrNull() ?: 0, t55Data, t55Pwd) },
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(Icons.Rounded.Memory, null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Gravar Bloco")
+                                        }
+                                        OutlinedButton(
+                                            onClick = { viewModel.cleanT55xxPassword(t55Pwd) },
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(Icons.Rounded.CleaningServices, null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Limpar Senha")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Raw Binary / HF 14A Command Console
+                        item {
+                            Card(
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Console de Comandos Brutos", style = MaterialTheme.typography.titleMedium)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        FilterChip(selected = !isRawHf14a, onClick = { isRawHf14a = false }, label = { Text("CMD Firmware") })
+                                        FilterChip(selected = isRawHf14a, onClick = { isRawHf14a = true }, label = { Text("HF 14A Raw") })
+                                    }
+                                    if (!isRawHf14a) {
+                                        OutlinedTextField(rawCmdId, { rawCmdId = it.filter(Char::isDigit) }, label = { Text("ID Comando (ex: 1000=Ver, 1025=Bat)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                    }
+                                    OutlinedTextField(rawPayload, { rawPayload = it.uppercase() }, label = { Text(if (isRawHf14a) "Frame 14A Hex (ex: 26 ou 3000)" else "Payload Hex (opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                    Button(
+                                        onClick = { viewModel.sendRawCommand(rawCmdId.toIntOrNull() ?: 1000, rawPayload, isRawHf14a) },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Icon(Icons.Rounded.Terminal, null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("Executar Comando")
+                                    }
+                                    rawConsoleLog.take(5).forEach { line ->
+                                        Text(line, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ==================== 4. HARDWARE SETTINGS & MAINTENANCE ====================
+                4 -> {
+                    var pinDraft by remember(hwSettings.blePin) { mutableStateOf(hwSettings.blePin) }
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        item {
+                            Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text("Animação dos LEDs do Chameleon", style = MaterialTheme.typography.titleMedium)
+                                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        ChameleonAnimationMode.entries.forEach { m ->
+                                            FilterChip(
+                                                selected = hwSettings.animationMode == m,
+                                                onClick = { viewModel.setAnimationMode(m) },
+                                                label = { Text(m.labelPt) }
+                                            )
+                                        }
+                                    }
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    Text("Botões Físicos A e B", style = MaterialTheme.typography.titleMedium)
+                                    ButtonActionPickerRow("Botão A (Curto)", hwSettings.buttonAShort) { viewModel.setButtonAction(ChameleonButtonType.A, false, it) }
+                                    ButtonActionPickerRow("Botão A (Longo)", hwSettings.buttonALong) { viewModel.setButtonAction(ChameleonButtonType.A, true, it) }
+                                    ButtonActionPickerRow("Botão B (Curto)", hwSettings.buttonBShort) { viewModel.setButtonAction(ChameleonButtonType.B, false, it) }
+                                    ButtonActionPickerRow("Botão B (Longo)", hwSettings.buttonBLong) { viewModel.setButtonAction(ChameleonButtonType.B, true, it) }
+                                }
+                            }
+                        }
+
+                        item {
+                            Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text("Bluetooth & Energia", style = MaterialTheme.typography.titleMedium)
+                                    SimpleSwitchRow("Exigir Pareamento BLE", "Solicita PIN de 6 dígitos ao parear novos aparelhos", hwSettings.blePairingEnabled) {
+                                        viewModel.setBlePairing(it)
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedTextField(
+                                            value = pinDraft,
+                                            onValueChange = { pinDraft = it.filter(Char::isDigit).take(6) },
+                                            label = { Text("PIN BLE (6 dígitos)") },
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Button(
+                                            enabled = pinDraft.length == 6,
+                                            onClick = { viewModel.setBlePin(pinDraft) }
+                                        ) { Text("Salvar PIN") }
+                                    }
+                                    OutlinedButton(onClick = { viewModel.clearBleBonds() }, modifier = Modifier.fillMaxWidth()) {
+                                        Text("Limpar Dispositivos BLE Pareados")
+                                    }
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    Text("Tempo de Hibernação (Sleep: ${hwSettings.sleepTimeoutSec}s)", style = MaterialTheme.typography.labelMedium)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        listOf(15, 30, 60, 120).forEach { sec ->
+                                            FilterChip(selected = hwSettings.sleepTimeoutSec == sec, onClick = { viewModel.setSleepTimeout(sec) }, label = { Text("${sec}s") })
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        item {
+                            Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Firmware & Manutenção", style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        "Chip ID: ${info.chipId.ifBlank { "—" }} • BLE MAC: ${info.bleAddress.ifBlank { "—" }}",
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    OutlinedButton(onClick = { viewModel.refreshAllState() }, modifier = Modifier.fillMaxWidth()) {
+                                        Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Ressincronizar Estado do Dispositivo")
+                                    }
+                                    OutlinedButton(onClick = { viewModel.enterBootloaderDfu() }, modifier = Modifier.fillMaxWidth()) {
+                                        Icon(Icons.Rounded.SystemUpdateAlt, null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Entrar em Modo DFU (Atualizar Firmware)")
+                                    }
+                                    OutlinedButton(onClick = { viewModel.resetSettings() }, modifier = Modifier.fillMaxWidth()) {
+                                        Icon(Icons.Rounded.RestartAlt, null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Resetar Apenas Configurações")
+                                    }
+                                    Button(
+                                        onClick = { showFactoryResetDialog = true },
+                                        colors = ButtonDefaults.buttonColors(containerColor = PulseCoral),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Icon(Icons.Rounded.Warning, null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Reset de Fábrica (Apaga Todos os Slots)")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ==================== DIALOGS ====================
+
+    renameDialogFreq?.let { freq ->
+        val slot = slots.getOrNull(info.activeSlot)
+        var text by remember { mutableStateOf(if (freq == ChameleonFrequency.HF) slot?.hfNick.orEmpty() else slot?.lfNick.orEmpty()) }
+        AlertDialog(
+            onDismissRequest = { renameDialogFreq = null },
+            title = { Text("Renomear Slot ${info.activeSlot + 1} (${freq.labelPt})") },
+            text = { OutlinedTextField(text, { text = it.take(32) }, label = { Text("Apelido (até 32 chars)") }, singleLine = true) },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.renameSlot(info.activeSlot, freq, text)
+                    renameDialogFreq = null
+                }) { Text("Salvar na Flash") }
+            },
+            dismissButton = { TextButton(onClick = { renameDialogFreq = null }) { Text("Cancelar") } }
+        )
+    }
+
+    pickTagTypeFreq?.let { freq ->
+        val choices = if (freq == ChameleonFrequency.HF) ChameleonTagType.hfTypes else ChameleonTagType.lfTypes
+        AlertDialog(
+            onDismissRequest = { pickTagTypeFreq = null },
+            title = { Text("Tipo de Tag — Slot ${info.activeSlot + 1} (${freq.labelPt})") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    choices.forEach { t ->
+                        Surface(
+                            onClick = {
+                                viewModel.setSlotTagType(info.activeSlot, t)
+                                pickTagTypeFreq = null
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh
+                        ) {
+                            Text(t.label, modifier = Modifier.fillMaxWidth().padding(12.dp), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { pickTagTypeFreq = null }) { Text("Fechar") } }
+        )
+    }
+
+    if (showSaveScanDialog) {
+        var name by remember { mutableStateOf(lastScan?.tagType?.label ?: "Meu Cartão") }
+        AlertDialog(
+            onDismissRequest = { showSaveScanDialog = false },
+            title = { Text("Salvar Cartão na Carteira") },
+            text = { OutlinedTextField(name, { name = it }, label = { Text("Nome do cartão") }, singleLine = true) },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.saveLastScanToVault(name)
+                    showSaveScanDialog = false
+                }) { Text("Salvar") }
+            },
+            dismissButton = { TextButton(onClick = { showSaveScanDialog = false }) { Text("Cancelar") } }
+        )
+    }
+
+    if (showNewCardDialog) {
+        var name by remember { mutableStateOf("") }
+        var uid by remember { mutableStateOf("04:A1:B2:C3") }
+        var type by remember { mutableStateOf(ChameleonTagType.MIFARE_1K) }
+        AlertDialog(
+            onDismissRequest = { showNewCardDialog = false },
+            title = { Text("Criar Cartão Virtual") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(name, { name = it }, label = { Text("Nome (ex: Portaria)") }, singleLine = true)
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(ChameleonTagType.MIFARE_1K, ChameleonTagType.NTAG_215, ChameleonTagType.EM410X, ChameleonTagType.HID_PROX, ChameleonTagType.VIKING).forEach { t ->
+                            FilterChip(selected = type == t, onClick = { type = t }, label = { Text(t.label.substringBefore(" ")) })
+                        }
+                    }
+                    OutlinedTextField(uid, { uid = it.uppercase() }, label = { Text("UID / ID em Hex") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.saveCard(ChameleonSavedCard(name = name.ifBlank { type.label }, tagType = type, uidHex = uid))
+                    showNewCardDialog = false
+                }) { Text("Criar") }
+            },
+            dismissButton = { TextButton(onClick = { showNewCardDialog = false }) { Text("Cancelar") } }
+        )
+    }
+
+    t5577WriteCard?.let { (lfType, uidHex) ->
+        var newKey by remember { mutableStateOf("20206666") }
+        AlertDialog(
+            onDismissRequest = { t5577WriteCard = null },
+            title = { Text("Clonar para Tag T5577 (125 kHz)") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Encoste uma tag virgem T5577 na antena LF do Chameleon Ultra para gravar:\n${lfType.label} • $uidHex", style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(newKey, { newKey = it.uppercase().take(8) }, label = { Text("Chave T5577 (4B Hex, padrão 20206666)") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.writeLfToT5577(lfType, uidHex, newKey)
+                    t5577WriteCard = null
+                }) { Text("Gravar T5577") }
+            },
+            dismissButton = { TextButton(onClick = { t5577WriteCard = null }) { Text("Cancelar") } }
+        )
+    }
+
+    if (showFactoryResetDialog) {
+        var confirmed by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { showFactoryResetDialog = false },
+            title = { Text("Reset de Fábrica do Chameleon!", color = PulseCoral) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Isto apagará TODOS os 8 slots HF/LF e restaurará o Chameleon Ultra ao estado original de fábrica.")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = confirmed, onCheckedChange = { confirmed = it })
+                        Text("Sim, desejo apagar todos os dados do dispositivo.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = confirmed,
+                    colors = ButtonDefaults.buttonColors(containerColor = PulseCoral),
+                    onClick = {
+                        showFactoryResetDialog = false
+                        viewModel.factoryReset()
+                    }
+                ) { Text("Executar Reset") }
+            },
+            dismissButton = { TextButton(onClick = { showFactoryResetDialog = false }) { Text("Cancelar") } }
+        )
+    }
+}
+
+@Composable
+private fun SlotFrequencyCard(
+    slotIndex: Int,
+    frequency: ChameleonFrequency,
+    enabled: Boolean,
+    tagType: ChameleonTagType,
+    nickname: String,
+    accent: androidx.compose.ui.graphics.Color,
+    onToggle: (Boolean) -> Unit,
+    onChangeType: () -> Unit,
+    onRename: () -> Unit,
+    onClear: () -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        border = BorderStroke(1.dp, if (enabled) accent.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Slot ${slotIndex + 1} • ${frequency.labelPt}", style = MaterialTheme.typography.labelMedium, color = accent)
+                    Text(nickname.ifBlank { tagType.label }, style = MaterialTheme.typography.titleMedium)
+                    Text("Tipo: ${tagType.label}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = enabled, onCheckedChange = onToggle)
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AssistChip(onClick = onChangeType, label = { Text("Tipo") }, leadingIcon = { Icon(Icons.Rounded.Settings, null, modifier = Modifier.size(15.dp)) })
+                AssistChip(onClick = onRename, label = { Text("Renomear") }, leadingIcon = { Icon(Icons.Rounded.Edit, null, modifier = Modifier.size(15.dp)) })
+                AssistChip(onClick = onClear, label = { Text("Limpar") }, leadingIcon = { Icon(Icons.Rounded.Delete, null, modifier = Modifier.size(15.dp)) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun SimpleSwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.width(8.dp))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun ButtonActionPickerRow(
+    label: String,
+    current: ChameleonButtonAction,
+    onSelect: (ChameleonButtonAction) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("$label: ${current.labelPt}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ChameleonButtonAction.entries.forEach { act ->
+                FilterChip(
+                    selected = current == act,
+                    onClick = { onSelect(act) },
+                    label = { Text(act.labelPt, maxLines = 1) }
+                )
+            }
+        }
+    }
+}

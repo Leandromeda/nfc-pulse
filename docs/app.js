@@ -3,6 +3,11 @@
   const LATEST_FALLBACK_APK = `https://github.com/${REPO}/releases/latest/download/NFC-Pulse-latest.apk`;
 
   const MODES = {
+    chameleon: {
+      title: 'Chameleon Ultra & Lite Integrado',
+      desc: 'Controle os 8 slots HF/LF via BLE ou USB-C, clone tags 13.56 MHz e 125 kHz (EM410X, HID Prox, T5577), colete nonces MFKey32, faça sniffing e personalize LEDs e botões.',
+      badge: 'HF + LF'
+    },
     read: {
       title: 'Leitura & Inspeção Profunda',
       desc: 'Identifica fabricante (ISO 7816-6), modelo do chip (NTAG, MIFARE, DESFire, ISO-DEP, FeliCa), UID em 3 formatos, memória e registros NDEF.',
@@ -35,7 +40,7 @@
     }
   };
 
-  let currentMode = 'read';
+  let currentMode = 'chameleon';
   const canvas = document.getElementById('nfcStageCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -72,7 +77,88 @@
 
     ctx.clearRect(0, 0, w, h);
 
-    if (currentMode === 'read') {
+    if (currentMode === 'chameleon') {
+      const slotColors = ['#00d4c4', '#10b981', '#38bdf8', '#f59e0b', '#22c55e', '#06b6d4', '#f97316', '#14b8a6'];
+      const activeSlot = Math.floor(t * 0.85) % 8;
+      const skin = slotColors[activeSlot];
+      const tongueReach = (Math.sin(t * 2.6) + 1) * 0.5;
+
+      // 8 physical LED slot dots along the bottom
+      for (let i = 0; i < 8; i++) {
+        const lx = 112 + i * 42;
+        const ly = h - 28;
+        ctx.beginPath();
+        ctx.arc(lx, ly, i === activeSlot ? 7.5 : 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = i === activeSlot ? slotColors[i] : 'rgba(155,177,194,0.22)';
+        ctx.fill();
+        ctx.fillStyle = '#9bb1c2';
+        ctx.font = '600 10px JetBrains Mono, monospace';
+        ctx.fillText(String(i + 1), lx - 3, ly + 18);
+      }
+
+      // RF ripples from curled spiral tail
+      for (let i = 0; i < 2; i++) {
+        const p = (t * 0.6 + i * 0.5) % 1;
+        ctx.beginPath();
+        ctx.arc(105, cy + 16, 18 + p * 46, 0, Math.PI * 2);
+        ctx.strokeStyle = skin + Math.round((1 - p) * 110).toString(16).padStart(2, '0');
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+      }
+
+      // Curled spiral tail
+      ctx.beginPath();
+      ctx.moveTo(148, cy + 20);
+      ctx.bezierCurveTo(88, cy + 32, 82, cy - 14, 118, cy - 14);
+      ctx.bezierCurveTo(140, cy - 14, 138, cy + 10, 118, cy + 8);
+      ctx.strokeStyle = skin;
+      ctx.lineWidth = 9;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      // Stylized Chameleon body + casque crest
+      ctx.beginPath();
+      ctx.moveTo(142, cy + 20);
+      ctx.bezierCurveTo(148, cy - 42, 224, cy - 48, 250, cy - 28);
+      ctx.lineTo(265, cy - 46);
+      ctx.bezierCurveTo(286, cy - 34, 298, cy - 10, 300, cy + 6);
+      ctx.lineTo(282, cy + 16);
+      ctx.bezierCurveTo(258, cy + 32, 190, cy + 34, 142, cy + 20);
+      ctx.closePath();
+      ctx.fillStyle = skin;
+      ctx.fill();
+
+      // Swiveling turret eye
+      const ex = 266, ey = cy - 10;
+      ctx.beginPath(); ctx.arc(ex, ey, 14, 0, Math.PI * 2); ctx.fillStyle = '#07121a'; ctx.fill();
+      ctx.beginPath(); ctx.arc(ex, ey, 10, 0, Math.PI * 2); ctx.fillStyle = '#edf4f9'; ctx.fill();
+      const ea = Math.sin(t * 2.1) * 0.6;
+      ctx.beginPath(); ctx.arc(ex + Math.cos(ea) * 3.5, ey + Math.sin(ea) * 2.5, 4.5, 0, Math.PI * 2); ctx.fillStyle = '#07121a'; ctx.fill();
+
+      // Target HF/LF Card on the right
+      const tagX = 392, tagY = cy - 34;
+      roundRect(tagX, tagY, 92, 64, 12, '#132635', skin, 2.2);
+      ctx.fillStyle = '#edf4f9';
+      ctx.font = '600 11px JetBrains Mono, monospace';
+      ctx.fillText(activeSlot % 2 === 0 ? 'HF 13.56M' : 'LF 125kHz', tagX + 12, cy - 4);
+      ctx.fillStyle = skin;
+      ctx.fillText('SLOT ' + (activeSlot + 1), tagX + 22, cy + 16);
+
+      // Glowing electromagnetic chameleon tongue zapping the tag
+      const tx = 298 + (tagX - 292) * tongueReach;
+      const ty = cy + 6 - Math.sin(tongueReach * Math.PI) * 14;
+      ctx.beginPath();
+      ctx.moveTo(298, cy + 6);
+      ctx.lineTo(tx, ty);
+      ctx.strokeStyle = '#ff6b9d';
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(tx, ty, 6.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#ff6b9d';
+      ctx.fill();
+    } else if (currentMode === 'read') {
       // Expanding concentric RF field waves
       for (let i = 0; i < 3; i++) {
         const p = (t * 0.55 + i * 0.33) % 1;

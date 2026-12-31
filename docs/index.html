@@ -38,12 +38,12 @@
           <h1>Domine tudo o que o NFC do seu Android pode fazer.</h1>
           <p class="hero-lead">
             <strong>NFC Pulse</strong> reúne leitura profunda, gravação multi-registro, clonagem em lote,
-            emulação HCE Type 4, automações sem plugins pagos, console APDU e atualizações dentro do próprio app.
+            emulação HCE Type 4, automações nativas, console APDU e <strong>integração completa com Chameleon Ultra &amp; Lite</strong> (BLE + USB-C) com animações amigáveis.
           </p>
           <div class="hero-actions">
             <a class="btn btn-primary" id="heroDownloadBtn" href="https://github.com/Leandromeda/nfc-pulse/releases/latest/download/NFC-Pulse-latest.apk">
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              Baixar APK Assinado (<span id="heroVersionLabel">v1.0.0</span>)
+              Baixar APK Assinado (<span id="heroVersionLabel">v1.1.0</span>)
             </a>
             <a class="btn btn-secondary" href="https://github.com/Leandromeda/nfc-pulse" target="_blank" rel="noopener">
               Ver Código no GitHub
@@ -52,15 +52,16 @@
           <div class="release-meta">
             <span>Android <strong>8.0+</strong></span>
             <span>Tamanho: <strong id="heroApkSize">Calculando...</strong></span>
+            <span>Hardware: <strong>NFC + Chameleon Ultra/Lite</strong></span>
             <span>Assinatura: <strong>RSA-4096 Permanente</strong></span>
-            <span>Anúncios: <strong>Zero</strong></span>
           </div>
         </div>
 
-        <!-- Live Animated NFC Explainer Stage -->
+        <!-- Live Animated NFC & Chameleon Explainer Stage -->
         <div class="stage-card">
-          <div class="stage-tabs" role="tablist" aria-label="Demonstração animada das operações NFC">
-            <button class="stage-tab active" data-mode="read" role="tab" aria-selected="true">Ler</button>
+          <div class="stage-tabs" role="tablist" aria-label="Demonstração animada das operações NFC e Chameleon Ultra">
+            <button class="stage-tab active" data-mode="chameleon" role="tab" aria-selected="true">Chameleon Ultra</button>
+            <button class="stage-tab" data-mode="read" role="tab" aria-selected="false">Ler</button>
             <button class="stage-tab" data-mode="write" role="tab" aria-selected="false">Gravar</button>
             <button class="stage-tab" data-mode="clone" role="tab" aria-selected="false">Clonar</button>
             <button class="stage-tab" data-mode="hce" role="tab" aria-selected="false">Emular HCE</button>
@@ -72,10 +73,10 @@
           </div>
           <div class="stage-caption">
             <div>
-              <h3 id="stageTitle">Leitura &amp; Inspeção Profunda</h3>
-              <p id="stageDesc">Identifica fabricante (ISO 7816-6), modelo do chip (NTAG, MIFARE, DESFire, ISO-DEP, FeliCa), UID em 3 formatos, uso de memória e todos os registros NDEF.</p>
+              <h3 id="stageTitle">Chameleon Ultra &amp; Lite Integrado</h3>
+              <p id="stageDesc">Controle os 8 slots HF/LF via BLE ou USB-C, clone tags 13.56 MHz e 125 kHz (EM410X, HID Prox, T5577), colete nonces MFKey32, faça sniffing e personalize LEDs e botões.</p>
             </div>
-            <span class="stage-badge mono" id="stageBadge">13.56 MHz</span>
+            <span class="stage-badge mono" id="stageBadge">HF + LF</span>
           </div>
         </div>
       </div>
@@ -161,6 +162,11 @@
               </tr>
             </thead>
             <tbody>
+              <tr>
+                <td>Integração Nativa Chameleon Ultra &amp; Lite (BLE + USB-C, 8 Slots, LF 125k, T5577, MFKey32)</td>
+                <td class="col-pulse">Sim, completo + animações camaleão</td>
+                <td class="col-other">Não incluso</td>
+              </tr>
               <tr>
                 <td>Emulação de Tag Type 4 (HCE) + Monitor APDU ao vivo</td>
                 <td class="col-pulse">Nativo e completo</td>
