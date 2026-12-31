@@ -75,6 +75,7 @@ import io.github.leandromeda.nfcpulse.ui.theme.PulseEmerald
 @Composable
 fun ReadScreen(
     scannedTag: ScannedTagInfo?,
+    onOpenHardwareDiagnostics: () -> Unit,
     onCloneFromCurrent: (ByteArray, String) -> Unit,
     onEditInWriter: (ScannedTagInfo) -> Unit,
     onRequestDeepDump: () -> Unit,
@@ -100,7 +101,7 @@ fun ReadScreen(
                             .padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        NfcScanAnimation(size = 190.dp, isSuccess = false)
+                        NfcScanAnimation(size = 180.dp, isSuccess = false)
                         Spacer(Modifier.height(10.dp))
                         Text(
                             text = "Pronto para Ler",
@@ -113,7 +114,16 @@ fun ReadScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(14.dp))
+                        OutlinedButton(
+                            onClick = onOpenHardwareDiagnostics,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.Memory, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Analisar Hardware NFC do Meu Celular", maxLines = 1, softWrap = false)
+                        }
+                        Spacer(Modifier.height(14.dp))
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)

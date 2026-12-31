@@ -99,4 +99,24 @@ class NfcPulseUnitTest {
         assertEquals(ChameleonTagType.EM410X, ChameleonTagType.fromCode(100))
         assertEquals(ChameleonTagType.HID_PROX, ChameleonTagType.fromCode(200))
     }
+
+    @Test
+    fun cardPuterNfcFile_importsAndExportsCleanly() {
+        val sample = """
+            Filetype: Flipper NFC device
+            Version: 4
+            Device type: Mifare Classic
+            UID: DE AD BE EF
+            ATQA: 00 04
+            SAK: 08
+        """.trimIndent()
+        val card = io.github.leandromeda.nfcpulse.data.cardputer.CardPuterAdvBridge
+            .parseBruceFlipperNfcFile(sample, "Portaria").getOrThrow()
+        assertEquals("DE:AD:BE:EF", card.uidHex)
+        assertEquals(ChameleonTagType.MIFARE_1K, card.tagType)
+        val exported = io.github.leandromeda.nfcpulse.data.cardputer.CardPuterAdvBridge
+            .exportToBruceFlipperNfc(card)
+        assertTrue(exported.contains("UID: DE AD BE EF"))
+        assertTrue(exported.contains("SAK: 08"))
+    }
 }

@@ -116,7 +116,32 @@
       ctx.lineCap = 'round';
       ctx.stroke();
 
-      // Stylized Chameleon body + casque crest
+      // Target HF/LF Card on the right
+      const tagX = 392, tagY = cy - 34;
+      roundRect(tagX, tagY, 92, 64, 12, '#132635', skin, 2.2);
+      ctx.fillStyle = '#edf4f9';
+      ctx.font = '600 11px JetBrains Mono, monospace';
+      ctx.fillText(activeSlot % 2 === 0 ? 'HF 13.56M' : 'LF 125kHz', tagX + 12, cy - 4);
+      ctx.fillStyle = skin;
+      ctx.fillText('SLOT ' + (activeSlot + 1), tagX + 22, cy + 16);
+
+      // Glowing electromagnetic chameleon tongue emerging cleanly from mouth
+      const mouthX = 286, mouthY = cy + 9;
+      const tx = mouthX + (tagX + 14 - mouthX) * tongueReach;
+      const ty = mouthY - Math.sin(tongueReach * Math.PI) * 12;
+      ctx.beginPath();
+      ctx.moveTo(mouthX - 8, mouthY);
+      ctx.lineTo(tx, ty);
+      ctx.strokeStyle = '#ff6b9d';
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(tx, ty, 6.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#ff6b9d';
+      ctx.fill();
+
+      // Stylized Chameleon body + casque crest drawn on top of mouth anchor
       ctx.beginPath();
       ctx.moveTo(142, cy + 20);
       ctx.bezierCurveTo(148, cy - 42, 224, cy - 48, 250, cy - 28);
@@ -134,30 +159,6 @@
       ctx.beginPath(); ctx.arc(ex, ey, 10, 0, Math.PI * 2); ctx.fillStyle = '#edf4f9'; ctx.fill();
       const ea = Math.sin(t * 2.1) * 0.6;
       ctx.beginPath(); ctx.arc(ex + Math.cos(ea) * 3.5, ey + Math.sin(ea) * 2.5, 4.5, 0, Math.PI * 2); ctx.fillStyle = '#07121a'; ctx.fill();
-
-      // Target HF/LF Card on the right
-      const tagX = 392, tagY = cy - 34;
-      roundRect(tagX, tagY, 92, 64, 12, '#132635', skin, 2.2);
-      ctx.fillStyle = '#edf4f9';
-      ctx.font = '600 11px JetBrains Mono, monospace';
-      ctx.fillText(activeSlot % 2 === 0 ? 'HF 13.56M' : 'LF 125kHz', tagX + 12, cy - 4);
-      ctx.fillStyle = skin;
-      ctx.fillText('SLOT ' + (activeSlot + 1), tagX + 22, cy + 16);
-
-      // Glowing electromagnetic chameleon tongue zapping the tag
-      const tx = 298 + (tagX - 292) * tongueReach;
-      const ty = cy + 6 - Math.sin(tongueReach * Math.PI) * 14;
-      ctx.beginPath();
-      ctx.moveTo(298, cy + 6);
-      ctx.lineTo(tx, ty);
-      ctx.strokeStyle = '#ff6b9d';
-      ctx.lineWidth = 4.5;
-      ctx.lineCap = 'round';
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(tx, ty, 6.5, 0, Math.PI * 2);
-      ctx.fillStyle = '#ff6b9d';
-      ctx.fill();
     } else if (currentMode === 'read') {
       // Expanding concentric RF field waves
       for (let i = 0; i < 3; i++) {

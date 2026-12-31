@@ -151,20 +151,17 @@ fun ChameleonTongueScanAnimation(
         val w = this.size.width
         val h = this.size.height
 
-        // Left: Stylized mini chameleon facing right
-        val chamW = w * 0.52f
-        val mouthX = chamW * 0.90f
-        val mouthY = h * 0.50f
+        // Exact transform shared between chameleon drawing and mouth anchor
+        val ox = -w * 0.04f
+        val oy = h * 0.02f
+        val sx = 0.56f
+        val sy = 0.94f
+        val sw = w * sx
+        val sh = h * sy
 
-        drawStylizedChameleon(
-            bodyOffset = Offset(-w * 0.08f, 0f),
-            scaleX = 0.58f,
-            scaleY = 0.92f,
-            skinColor = skinColor,
-            highlightColor = PulseEmerald,
-            eyeAngleRad = 0.1f,
-            mouthOpenFraction = if (isScanning) cycle else cycle * 0.4f
-        )
+        // Mouth opening sits cleanly between snout tip (0.91, 0.49) and lower jaw (0.84, 0.55)
+        val mouthX = ox + sw * 0.855f
+        val mouthY = oy + sh * 0.515f
 
         // Right: Target RFID/NFC tag card
         val tagX = w * 0.72f
@@ -175,23 +172,35 @@ fun ChameleonTongueScanAnimation(
         drawRoundRect(skinColor, Offset(tagX, tagY), Size(tagW, tagH), CornerRadius(10.dp.toPx()), style = Stroke(2.2.dp.toPx()))
         drawCircle(skinColor.copy(alpha = 0.5f), radius = 6.dp.toPx(), center = Offset(tagX + tagW * 0.5f, tagY + tagH * 0.5f), style = Stroke(2.dp.toPx()))
 
-        // Electromagnetic "tongue" extending from mouth toward tag
-        val reach = if (isScanning) cycle else cycle * 0.55f
-        val tipX = mouthX + (tagX - mouthX + 6.dp.toPx()) * reach
-        val tipY = mouthY + sin(reach * PI).toFloat() * (-8.dp.toPx())
-        if (reach > 0.05f) {
+        // Electromagnetic "tongue" drawn first from inside the mouth so there is zero gap
+        val reach = if (isScanning) cycle else cycle * 0.72f
+        val targetX = tagX + tagW * 0.22f
+        val tipX = mouthX + (targetX - mouthX) * reach
+        val tipY = mouthY - sin(reach * PI).toFloat() * 7.dp.toPx()
+        if (reach > 0.04f) {
             drawLine(
                 brush = Brush.horizontalGradient(listOf(skinColor, Color(0xFFFF6B9D))),
-                start = Offset(mouthX, mouthY),
+                start = Offset(mouthX - 4.dp.toPx(), mouthY),
                 end = Offset(tipX, tipY),
-                strokeWidth = 4.dp.toPx(),
+                strokeWidth = 4.2.dp.toPx(),
                 cap = StrokeCap.Round
             )
             drawCircle(Color(0xFFFF6B9D), radius = 5.5.dp.toPx(), center = Offset(tipX, tipY))
             if (reach > 0.85f) {
-                drawCircle(skinColor.copy(alpha = 0.4f), radius = 14.dp.toPx(), center = Offset(tipX, tipY), style = Stroke(2.dp.toPx()))
+                drawCircle(skinColor.copy(alpha = 0.4f), radius = 13.dp.toPx(), center = Offset(tipX, tipY), style = Stroke(2.dp.toPx()))
             }
         }
+
+        // Draw chameleon on top so the tongue emerges naturally from the mouth cavity
+        drawStylizedChameleon(
+            bodyOffset = Offset(ox, oy),
+            scaleX = sx,
+            scaleY = sy,
+            skinColor = skinColor,
+            highlightColor = PulseEmerald,
+            eyeAngleRad = 0.1f,
+            mouthOpenFraction = if (isScanning) cycle else cycle * 0.45f
+        )
     }
 }
 

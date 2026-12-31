@@ -96,9 +96,19 @@ class ChameleonClient {
         val bleResp = runCatching { sendCmd(ChameleonCommand.GET_DEVICE_BLE_ADDRESS) }.getOrNull()
         val bleAddr = bleResp?.data?.toHex(":") ?: ""
 
-        val batResp = runCatching { sendCmd(ChameleonCommand.GET_BATTERY_CHARGE) }.getOrNull()
-        val voltage = if (batResp != null && batResp.data.size >= 2) ChameleonCodec.u16BE(batResp.data[0], batResp.data[1]) else 4000
-        val percent = batResp?.data?.getOrNull(2)?.toInt()?.and(0xFF)?.coerceIn(0, 100) ?: 100
+        var batResp = runCatching { sendCmd(ChameleonCommand.GET_BATTERY_CHARGE_EX) }.getOrNull()
+            ?.takeIf { it.status == 0 && it.data.size >= 3 }
+            ?: runCatching { sendCmd(ChameleonCommand.GET_BATTERY_CHARGE) }.getOrNull()
+        var voltage = if (batResp != null && batResp.data.size >= 2) ChameleonCodec.u16BE(batResp.data[0], batResp.data[1]) else 0
+        var percent = batResp?.data?.getOrNull(2)?.toInt()?.and(0xFF)?.coerceIn(0, 100) ?: 0
+        if (voltage == 0) {
+            kotlinx.coroutines.delay(220L)
+            batResp = runCatching { sendCmd(ChameleonCommand.GET_BATTERY_CHARGE_EX) }.getOrNull()
+                ?.takeIf { it.status == 0 && it.data.size >= 3 }
+                ?: runCatching { sendCmd(ChameleonCommand.GET_BATTERY_CHARGE) }.getOrNull()
+            voltage = if (batResp != null && batResp.data.size >= 2) ChameleonCodec.u16BE(batResp.data[0], batResp.data[1]) else 0
+            percent = batResp?.data?.getOrNull(2)?.toInt()?.and(0xFF)?.coerceIn(0, 100) ?: 0
+        }
 
         val modeResp = runCatching { sendCmd(ChameleonCommand.GET_DEVICE_MODE) }.getOrNull()
         val isReader = modeResp?.data?.getOrNull(0)?.toInt() == 1

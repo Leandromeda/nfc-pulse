@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Create
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Nfc
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -53,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import io.github.leandromeda.nfcpulse.domain.model.NfcOperationMode
 import io.github.leandromeda.nfcpulse.domain.model.UpdateState
@@ -60,9 +62,11 @@ import io.github.leandromeda.nfcpulse.ui.components.ActiveNfcOperationDialog
 import io.github.leandromeda.nfcpulse.ui.components.FeedbackBanner
 import io.github.leandromeda.nfcpulse.ui.components.NfcStatusBanner
 import io.github.leandromeda.nfcpulse.ui.screens.AnimatedSplashScreen
+import io.github.leandromeda.nfcpulse.ui.screens.CardPuterAdvScreen
 import io.github.leandromeda.nfcpulse.ui.screens.ChameleonScreen
 import io.github.leandromeda.nfcpulse.ui.screens.EmulateAutomateScreen
 import io.github.leandromeda.nfcpulse.ui.screens.MoreScreen
+import io.github.leandromeda.nfcpulse.ui.screens.NfcHardwareDiagnosticsDialog
 import io.github.leandromeda.nfcpulse.ui.screens.ReadScreen
 import io.github.leandromeda.nfcpulse.ui.screens.ToolsScreen
 import io.github.leandromeda.nfcpulse.ui.screens.WriteScreen
@@ -220,11 +224,12 @@ private fun NfcPulseMainScaffold(
         NavTab("Ler", Icons.Rounded.Nfc),
         NavTab("Gravar", Icons.Rounded.Create),
         NavTab("Chameleon", Icons.Rounded.Memory),
-        NavTab("Ferramentas", Icons.Rounded.Build),
+        NavTab("Funções", Icons.Rounded.Build),
         NavTab("Mais", Icons.Rounded.Menu)
     )
     var currentTab by rememberSaveable { mutableIntStateOf(0) }
     var toolsSubMode by rememberSaveable { mutableIntStateOf(0) }
+    var showHardwareDiagnostics by rememberSaveable { mutableStateOf(false) }
 
     val hasHardware by viewModel.hasNfcHardware.collectAsState()
     val isNfcEnabled by viewModel.isNfcEnabled.collectAsState()
@@ -246,6 +251,7 @@ private fun NfcPulseMainScaffold(
     val prefs by viewModel.preferences.collectAsState()
     val updateState by viewModel.updateState.collectAsState()
     val chameleonConnected by chameleonViewModel.isConnected.collectAsState()
+    val chameleonSavedCards by chameleonViewModel.savedCards.collectAsState()
 
     val hasUpdateBadge = updateState is UpdateState.Available || updateState is UpdateState.ReadyToInstall
 
@@ -260,15 +266,23 @@ private fun NfcPulseMainScaffold(
                                 0 -> "Leitor & Inspetor NFC"
                                 1 -> "Gravador NDEF Multi-Registro"
                                 2 -> "Chameleon Ultra & Lite Hub"
-                                3 -> "Ferramentas, HCE & Automações"
+                                3 -> "Ferramentas, HCE & CardPuter"
                                 else -> "Histórico, Updates & Créditos"
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
                         )
                     }
                 },
                 actions = {
+                    IconButton(onClick = { showHardwareDiagnostics = true }) {
+                        Icon(
+                            Icons.Rounded.PhoneAndroid,
+                            contentDescription = "Diagnóstico de Hardware NFC do Celular",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     if (hasUpdateBadge) {
                         IconButton(onClick = { currentTab = 4 }) {
                             BadgedBox(badge = { Badge() }) {
@@ -299,7 +313,14 @@ private fun NfcPulseMainScaffold(
                                 else -> Icon(tab.icon, contentDescription = tab.label)
                             }
                         },
-                        label = { Text(tab.label, maxLines = 1) }
+                        label = {
+                            Text(
+                                text = tab.label,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     )
                 }
             }
@@ -328,6 +349,7 @@ private fun NfcPulseMainScaffold(
                 when (currentTab) {
                     0 -> ReadScreen(
                         scannedTag = scannedTag,
+                        onOpenHardwareDiagnostics = { showHardwareDiagnostics = true },
                         onCloneFromCurrent = { bytes, uid ->
                             viewModel.setOperationMode(
                                 NfcOperationMode.CloneWrite(
@@ -377,25 +399,24 @@ private fun NfcPulseMainScaffold(
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 6.dp)
                         ) {
-                            listOf("Utilitários NFC", "HCE & Automações").forEachIndexed { idx, label ->
+                            listOf("NFC", "HCE & Auto", "CardPuter").forEachIndexed { idx, label ->
                                 SegmentedButton(
                                     selected = toolsSubMode == idx,
                                     onClick = { toolsSubMode = idx },
-                                    shape = SegmentedButtonDefaults.itemShape(idx, 2)
+                                    shape = SegmentedButtonDefaults.itemShape(idx, 3)
                                 ) {
-                                    Text(label, maxLines = 1)
+                                    Text(label, fontSize = 12.sp, maxLines = 1, softWrap = false)
                                 }
                             }
                         }
                         Box(modifier = Modifier.weight(1f)) {
-                            if (toolsSubMode == 0) {
-                                ToolsScreen(
+                            when (toolsSubMode) {
+                                0 -> ToolsScreen(
                                     rawMemoryBlocks = rawMemory,
                                     apduHistory = apduHistory,
                                     onStartOperation = { viewModel.setOperationMode(it) }
                                 )
-                            } else {
-                                EmulateAutomateScreen(
+                                1 -> EmulateAutomateScreen(
                                     hceEnabled = hceEnabled,
                                     hceProfiles = hceProfiles,
                                     hceActiveProfile = hceActive,
@@ -417,6 +438,10 @@ private fun NfcPulseMainScaffold(
                                     onCreateSampleAutomation = {
                                         viewModel.saveAutomationRule(viewModel.createSampleAutomation())
                                     }
+                                )
+                                else -> CardPuterAdvScreen(
+                                    savedChameleonCards = chameleonSavedCards,
+                                    onImportCardToVault = { card -> chameleonViewModel.saveCard(card) }
                                 )
                             }
                         }
@@ -450,5 +475,9 @@ private fun NfcPulseMainScaffold(
             mode = operationMode,
             onCancel = { viewModel.cancelOperation() }
         )
+
+        if (showHardwareDiagnostics) {
+            NfcHardwareDiagnosticsDialog(onDismiss = { showHardwareDiagnostics = false })
+        }
     }
 }

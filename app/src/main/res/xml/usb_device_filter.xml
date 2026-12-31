@@ -4,4 +4,6 @@
     <usb-device vendor-id="26728" product-id="34438" />
     <!-- 0x1915 / 0x521F (6421 / 21023): Nordic nRF52840 DFU Bootloader -->
     <usb-device vendor-id="6421" product-id="21023" />
+    <!-- 0x303A (12346): Espressif ESP32-S3 (M5Stack CardPuter Adv) -->
+    <usb-device vendor-id="12346" />
 </resources>

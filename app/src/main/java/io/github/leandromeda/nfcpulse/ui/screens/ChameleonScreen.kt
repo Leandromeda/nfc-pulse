@@ -271,77 +271,136 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
             val currentSlot = slots.getOrNull(info.activeSlot) ?: ChameleonSlotState(info.activeSlot)
             val slotAccent = ChameleonSlotPalette[info.activeSlot.coerceIn(0, 7)]
 
-            // Compact Connected Header with Animated Color-Shifting Chameleon
+            // Compact Connected Header with Animated Color-Shifting Chameleon (Responsive 2-row layout)
             Card(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 border = BorderStroke(1.dp, slotAccent.copy(alpha = 0.45f))
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    ChameleonMascotAnimation(
-                        isConnected = true,
-                        isReaderMode = info.isReaderMode,
-                        activeSlot = info.activeSlot,
-                        size = 64.dp
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(info.modelName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.width(6.dp))
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = if (info.isReaderMode) PulseAmber.copy(alpha = 0.18f) else slotAccent.copy(alpha = 0.18f)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ChameleonMascotAnimation(
+                            isConnected = true,
+                            isReaderMode = info.isReaderMode,
+                            activeSlot = info.activeSlot,
+                            size = 56.dp
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = info.modelName,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            Text(
+                                text = "FW ${info.firmwareVersion} • ${info.transportName}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
+                        IconButton(
+                            onClick = { viewModel.setReaderMode(!info.isReaderMode) },
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(
+                                if (info.isReaderMode) Icons.Rounded.CreditCard else Icons.Rounded.Radar,
+                                contentDescription = "Alternar Emulador/Leitor",
+                                tint = if (info.isReaderMode) PulseAmber else slotAccent
+                            )
+                        }
+                        IconButton(
+                            onClick = { viewModel.disconnect() },
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(Icons.Rounded.LinkOff, contentDescription = "Desconectar", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+
+                    // Horizontal Status Pills Row (Slot / Mode + Battery + Refresh)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (info.isReaderMode) PulseAmber.copy(alpha = 0.18f) else slotAccent.copy(alpha = 0.18f)
+                        ) {
+                            Text(
+                                text = if (info.isReaderMode) "MODO LEITOR" else "SLOT ${info.activeSlot + 1} ATIVO",
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (info.isReaderMode) PulseAmber else slotAccent,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
+                                Icon(Icons.Rounded.BatteryChargingFull, null, tint = PulseEmerald, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
                                 Text(
-                                    text = if (info.isReaderMode) "LEITOR" else "SLOT ${info.activeSlot + 1}",
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    text = if (info.batteryVoltageMv > 0) "${info.batteryPercent}% (${"%.2f".format(info.batteryVoltageMv / 1000.0)}V)" else "USB / Carregando",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = if (info.isReaderMode) PulseAmber else slotAccent
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.BatteryChargingFull, null, tint = PulseEmerald, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(3.dp))
+
+                        Surface(
+                            onClick = { viewModel.setReaderMode(!info.isReaderMode) },
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh
+                        ) {
                             Text(
-                                "${info.batteryPercent}% (${"%.2f".format(info.batteryVoltageMv / 1000.0)}V) • FW ${info.firmwareVersion} • ${info.transportName}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = if (info.isReaderMode) "Ir p/ Emulador" else "Ir p/ Leitor",
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
-                    }
-                    IconButton(onClick = { viewModel.setReaderMode(!info.isReaderMode) }) {
-                        Icon(
-                            if (info.isReaderMode) Icons.Rounded.CreditCard else Icons.Rounded.Radar,
-                            contentDescription = "Alternar Emulador/Leitor",
-                            tint = if (info.isReaderMode) PulseAmber else slotAccent
-                        )
-                    }
-                    IconButton(onClick = { viewModel.disconnect() }) {
-                        Icon(Icons.Rounded.LinkOff, contentDescription = "Desconectar", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
 
-            // Friendly 5-Section Horizontal Chip Bar
-            val subTabs = listOf("Slots 1–8", "Ler & Clonar", "Carteira (${savedCards.size})", "Pro & Sniff", "Configurar")
+            // Friendly 5-Section Horizontal Chip Bar (compact, scrollable, clear labels)
+            val subTabs = listOf("Slots 1–8", "Ler & Clonar", "Carteira (${savedCards.size})", "Pro & Sniff", "Config")
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 subTabs.forEachIndexed { idx, title ->
                     FilterChip(
                         selected = subTab == idx,
                         onClick = { subTab = idx },
-                        label = { Text(title) }
+                        label = { Text(title, maxLines = 1, softWrap = false) }
                     )
                 }
             }
