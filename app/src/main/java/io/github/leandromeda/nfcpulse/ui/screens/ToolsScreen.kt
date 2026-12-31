@@ -106,7 +106,7 @@ fun ToolsScreen(
                 ) {
                     NfcCloneAnimation(isWritingTargetPhase = false, size = 140.dp)
                     Spacer(Modifier.height(8.dp))
-                    Text("Clonar Tag NFC", style = MaterialTheme.typography.titleLarge)
+                    SingleLineText("Clonar Tag NFC", style = MaterialTheme.typography.titleLarge)
                     Text(
                         "Na prática: como tirar uma xerox de uma tag para criar 1 cópia ou várias idênticas em sequência.",
                         style = MaterialTheme.typography.bodySmall,
@@ -143,7 +143,7 @@ fun ToolsScreen(
         item {
             ToolActionCard(
                 icon = Icons.Rounded.DeleteSweep,
-                title = "Apagar Tag (Erase NDEF)",
+                title = "Apagar Tag (NDEF)",
                 description = "Como passar a borracha num quadro branco: apaga os registros atuais para reutilizar a tag.",
                 accent = MaterialTheme.colorScheme.primary,
                 onClick = { onStartOperation(NfcOperationMode.Erase) }
@@ -152,7 +152,7 @@ fun ToolsScreen(
         item {
             ToolActionCard(
                 icon = Icons.Rounded.CleaningServices,
-                title = "Formatar Tag para NDEF",
+                title = "Formatar Tag NDEF",
                 description = "Como preparar um caderno em branco novo: inicializa chips virgens para aceitar links, Wi-Fi e contatos.",
                 accent = MaterialTheme.colorScheme.secondary,
                 onClick = { onStartOperation(NfcOperationMode.FormatNdef) }
@@ -161,8 +161,8 @@ fun ToolsScreen(
         item {
             ToolActionCard(
                 icon = Icons.Rounded.Memory,
-                title = "Limpar Memória Bruta (NTAG/Ultralight)",
-                description = "Como esvaziar completamente todas as gavetas da tag: zera página por página (0x04+) sem deixar sobras.",
+                title = "Limpar Memória Bruta",
+                description = "NTAG/Ultralight — como esvaziar todas as gavetas da tag: zera página por página (0x04+) sem deixar sobras.",
                 accent = PulseAmber,
                 onClick = { onStartOperation(NfcOperationMode.WipeRawMemory) }
             )
@@ -180,8 +180,8 @@ fun ToolsScreen(
         item {
             ToolActionCard(
                 icon = Icons.Rounded.Key,
-                title = "Definir Senha (NTAG213 / 215 / 216)",
-                description = "Como um cadeado de segredo num diário: só quem sabe a senha altera a tag — e dá para destrancar depois.",
+                title = "Definir Senha (NTAG21x)",
+                description = "NTAG213 / 215 / 216 — como um cadeado de segredo num diário: só quem sabe a senha altera a tag.",
                 accent = PulseAmber,
                 onClick = { showSetPasswordDialog = true }
             )
@@ -189,8 +189,8 @@ fun ToolsScreen(
         item {
             ToolActionCard(
                 icon = Icons.Rounded.LockOpen,
-                title = "Remover Senha (NTAG213 / 215 / 216)",
-                description = "Destranca o cadeado usando a senha atual e libera a tag novamente para gravações.",
+                title = "Remover Senha (NTAG21x)",
+                description = "NTAG213 / 215 / 216 — destranca o cadeado usando a senha atual e libera a tag novamente.",
                 accent = PulseEmerald,
                 onClick = { showRemovePasswordDialog = true }
             )
@@ -198,8 +198,8 @@ fun ToolsScreen(
         item {
             ToolActionCard(
                 icon = Icons.Rounded.Lock,
-                title = "Bloquear Permanentemente (Somente Leitura)",
-                description = "IRREVERSÍVEL — como escrever de caneta permanente e plastificar: protege para sempre, mas nunca mais pode apagar.",
+                title = "Bloqueio Permanente",
+                description = "Somente Leitura (IRREVERSÍVEL) — como escrever de caneta permanente e plastificar: protege para sempre, mas nunca mais pode apagar.",
                 accent = PulseCoral,
                 onClick = {
                     lockConfirmedCheck = false
@@ -211,7 +211,7 @@ fun ToolsScreen(
         item {
             Spacer(Modifier.height(4.dp))
             SectionHeader(
-                title = "Engenharia & Diagnóstico RF",
+                title = "Diagnóstico & RF",
                 subtitle = "Veja o interior técnico do chip, converse via APDU e meça o sinal",
                 icon = Icons.Rounded.Terminal
             )
@@ -228,7 +228,7 @@ fun ToolsScreen(
                 ) {
                     NfcApduStreamAnimation()
                     Spacer(Modifier.height(8.dp))
-                    Text("Leitor Hex Bruto & Console APDU", style = MaterialTheme.typography.titleMedium)
+                    SingleLineText("Leitor Hex & Console APDU", style = MaterialTheme.typography.titleMedium)
                     Text(
                         "Na prática: Ler Hex é como abrir o capô para ver cada byte guardado; Console APDU é conversar no idioma direto de cartões inteligentes (EMV / DESFire).",
                         style = MaterialTheme.typography.bodySmall,
@@ -273,7 +273,7 @@ fun ToolsScreen(
                 ) {
                     NfcBenchmarkAnimation()
                     Spacer(Modifier.height(6.dp))
-                    Text("Benchmark de Acoplamento RF", style = MaterialTheme.typography.titleMedium)
+                    SingleLineText("Benchmark de Sinal RF", style = MaterialTheme.typography.titleMedium)
                     Text(
                         "Na prática: como um teste de velocidade do Wi-Fi para ver quão forte e rápido o chip responde sobre a antena.",
                         style = MaterialTheme.typography.bodySmall,
@@ -291,7 +291,7 @@ fun ToolsScreen(
 
         if (apduHistory.isNotEmpty()) {
             item {
-                Text("Últimas Transações APDU", style = MaterialTheme.typography.titleMedium)
+                SingleLineText("Últimas Transações APDU", style = MaterialTheme.typography.titleMedium)
             }
             items(apduHistory.take(6), key = { it.id }) { ex ->
                 Surface(
@@ -319,7 +319,7 @@ fun ToolsScreen(
     if (showLockWarning) {
         AlertDialog(
             onDismissRequest = { showLockWarning = false },
-            title = { Text("Bloqueio Permanente!", color = PulseCoral) },
+            title = { SingleLineText("Bloqueio Permanente!", color = PulseCoral) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Bloquear uma tag em modo Somente Leitura altera bits físicos no chip e NÃO PODE SER DESFEITO. A tag nunca mais poderá ser apagada ou regravada.")
@@ -350,7 +350,7 @@ fun ToolsScreen(
         var protectRead by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { showSetPasswordDialog = false },
-            title = { Text("Proteger Tag NTAG21x com Senha") },
+            title = { SingleLineText("Definir Senha NTAG21x") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Anote a senha! Sem ela você não conseguirá alterar a tag.", style = MaterialTheme.typography.bodySmall)
@@ -391,7 +391,7 @@ fun ToolsScreen(
         var pwd by remember { mutableStateOf("1234ABCD") }
         AlertDialog(
             onDismissRequest = { showRemovePasswordDialog = false },
-            title = { Text("Remover Senha NTAG21x") },
+            title = { SingleLineText("Remover Senha NTAG21x") },
             text = {
                 OutlinedTextField(
                     value = pwd,
@@ -417,7 +417,7 @@ fun ToolsScreen(
         var customKey by remember { mutableStateOf("FFFFFFFFFFFF") }
         AlertDialog(
             onDismissRequest = { showHexDialog = false },
-            title = { Text("Leitura de Memória Bruta (Hex)") },
+            title = { SingleLineText("Leitura Hex Bruta") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -455,7 +455,7 @@ fun ToolsScreen(
         )
         AlertDialog(
             onDismissRequest = { showApduDialog = false },
-            title = { Text("Console APDU (ISO-DEP)") },
+            title = { SingleLineText("Console APDU") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Presets rápidos:", style = MaterialTheme.typography.labelMedium)
@@ -528,7 +528,7 @@ private fun ToolActionCard(
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
+                SingleLineText(title, style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(2.dp))
                 Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

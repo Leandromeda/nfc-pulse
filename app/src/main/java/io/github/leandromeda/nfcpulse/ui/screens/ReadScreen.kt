@@ -159,7 +159,7 @@ fun ReadScreen(
                             NfcScanAnimation(size = 76.dp, isSuccess = true)
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
+                                SingleLineText(
                                     text = scannedTag.chipModel,
                                     style = MaterialTheme.typography.titleLarge,
                                     color = MaterialTheme.colorScheme.onSurface
@@ -304,7 +304,7 @@ fun ReadScreen(
                                 ) {
                                     Icon(Icons.Rounded.Nfc, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(34.dp))
                                     Spacer(Modifier.height(8.dp))
-                                    Text("Nenhum registro NDEF encontrado", style = MaterialTheme.typography.titleMedium)
+                                    SingleLineText("Sem registros NDEF", style = MaterialTheme.typography.titleMedium)
                                     Text(
                                         text = if (scannedTag.isNdefFormatable)
                                             "Esta tag pode ser formatada e gravada na aba Gravar."
@@ -330,7 +330,7 @@ fun ReadScreen(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                         ) {
                             Column(modifier = Modifier.padding(16.dp)) {
-                                Text("Especificações de Hardware & RF", style = MaterialTheme.typography.titleMedium)
+                                SingleLineText("Especificações RF", style = MaterialTheme.typography.titleMedium)
                                 Spacer(Modifier.height(8.dp))
                                 InfoKeyValueRow("Fabricante", scannedTag.manufacturer)
                                 InfoKeyValueRow("Modelo / Família", scannedTag.chipModel)
@@ -366,7 +366,7 @@ fun ReadScreen(
                                         .padding(20.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    Text("Dump de memória ainda não capturado", style = MaterialTheme.typography.titleMedium)
+                                    SingleLineText("Memória Hex não lida", style = MaterialTheme.typography.titleMedium)
                                     Spacer(Modifier.height(6.dp))
                                     Text(
                                         "Toque abaixo e encoste a tag para ler todas as páginas NTAG/Ultralight, blocos ISO 15693 ou setores MIFARE Classic.",
@@ -429,7 +429,7 @@ private fun NdefRecordCard(record: ParsedNdefRecord) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Rounded.Verified, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(
+                    SingleLineText(
                         text = "#${record.index + 1} • ${record.title}",
                         style = MaterialTheme.typography.titleMedium
                     )

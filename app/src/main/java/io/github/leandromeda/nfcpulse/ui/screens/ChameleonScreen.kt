@@ -183,9 +183,9 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.SystemUpdateAlt, null, tint = PulseTeal, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Atualizando Firmware (Nordic DFU)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.weight(1f))
-                            Text("${fw.progressPercent}%", style = MaterialTheme.typography.labelLarge, color = PulseTeal, fontWeight = FontWeight.Bold)
+                            SingleLineText("Atualizando Firmware (DFU)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Spacer(Modifier.width(8.dp))
+                            SingleLineText("${fw.progressPercent}%", style = MaterialTheme.typography.labelLarge, color = PulseTeal, fontWeight = FontWeight.Bold)
                         }
                         LinearProgressIndicator(
                             progress = { (fw.progressPercent / 100f).coerceIn(0f, 1f) },
@@ -211,7 +211,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.CheckCircle, null, tint = PulseEmerald, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Firmware Atualizado!", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            SingleLineText("Firmware Atualizado!", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                             IconButton(onClick = { viewModel.dismissFirmwareState() }, modifier = Modifier.size(28.dp)) {
                                 Icon(Icons.Rounded.Close, contentDescription = "Fechar", modifier = Modifier.size(16.dp))
                             }
@@ -247,7 +247,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                         Icon(Icons.Rounded.Warning, null, tint = PulseCoral, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Erro no Firmware / DFU", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = PulseCoral)
+                            SingleLineText("Erro no Firmware / DFU", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = PulseCoral)
                             Spacer(Modifier.height(2.dp))
                             Text(fw.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -287,7 +287,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                 size = 152.dp
                             )
                             Spacer(Modifier.height(6.dp))
-                            Text("Chameleon Ultra & Lite", style = MaterialTheme.typography.headlineMedium)
+                            SingleLineText("Chameleon Ultra & Lite", style = MaterialTheme.typography.headlineMedium)
                             Spacer(Modifier.height(6.dp))
                             Text(
                                 "Controle os 8 slots HF/LF, clone cartões 13.56 MHz e 125 kHz (T5577), capture nonces MFKey32, faça sniffing e atualize o firmware oficial — tudo com uma experiência simples e visual.",
@@ -353,7 +353,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
 
                 if (discovered.isNotEmpty()) {
                     item {
-                        Text("Dispositivos Encontrados (${discovered.size})", style = MaterialTheme.typography.titleMedium)
+                        SingleLineText("Dispositivos (${discovered.size})", style = MaterialTheme.typography.titleMedium)
                     }
                     items(discovered, key = { it.address }) { dev ->
                         Surface(
@@ -369,7 +369,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                 Icon(Icons.Rounded.Bluetooth, null, tint = MaterialTheme.colorScheme.primary)
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(dev.name, style = MaterialTheme.typography.titleMedium)
+                                    SingleLineText(dev.name, style = MaterialTheme.typography.titleMedium)
                                     Text("${dev.address} • Sinal ${dev.rssi} dBm", style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
                                 }
                                 SingleLineText("Conectar", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
@@ -387,7 +387,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Rounded.SystemUpdateAlt, null, tint = PulseAmber, modifier = Modifier.size(20.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("Recuperação de Firmware (Modo DFU)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                SingleLineText("Recuperação DFU", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                             }
                             Text(
                                 "Seu Chameleon já está em modo Bootloader/DFU (LEDs travados ou atualização interrompida)? Baixe e regrave o firmware oficial diretamente via BLE ou USB-C.",
@@ -546,7 +546,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item {
-                        Text("Seletor Rápido dos 8 Slots (LEDs Físicos)", style = MaterialTheme.typography.titleMedium)
+                        SingleLineText("Seletor dos 8 Slots (LEDs)", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(8.dp))
                         ChameleonSlotLedBar(
                             slots = slots,
@@ -600,7 +600,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                         ) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Opções Avançadas do Emulador (Slot ${info.activeSlot + 1})", style = MaterialTheme.typography.titleMedium)
+                                SingleLineText("Emulador • Slot ${info.activeSlot + 1}", style = MaterialTheme.typography.titleMedium)
                                 SimpleSwitchRow("Detecção MFKey32", "Captura nonces de leitores para recuperar chaves", emuCfg.detectionEnabled) {
                                     viewModel.updateEmulatorConfig(detection = it)
                                 }
@@ -610,11 +610,11 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                 SimpleSwitchRow("Modo Magic Gen2 (CUID)", "Permite gravar Bloco 0 diretamente", emuCfg.gen2Mode) {
                                     viewModel.updateEmulatorConfig(gen2 = it)
                                 }
-                                SimpleSwitchRow("Usar Anti-Colisão do Bloco 0", "Deriva UID/ATQA/SAK do bloco 0 da memória", emuCfg.useBlock0AntiColl) {
+                                SimpleSwitchRow("Anti-Colisão do Bloco 0", "Deriva UID/ATQA/SAK do bloco 0 da memória", emuCfg.useBlock0AntiColl) {
                                     viewModel.updateEmulatorConfig(block0 = it)
                                 }
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                Text("Modo de Escrita no Slot", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                SingleLineText("Modo de Escrita no Slot", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Row(
                                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -652,9 +652,9 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                     isLfFrequency = lastScan?.frequency == ChameleonFrequency.LF
                                 )
                                 Spacer(Modifier.height(6.dp))
-                                Text("Leitor Dual-Band (HF 13.56 MHz + LF 125 kHz)", style = MaterialTheme.typography.titleLarge)
+                                SingleLineText("Leitor Dual-Band (HF + LF)", style = MaterialTheme.typography.titleLarge)
                                 Text(
-                                    "Aproxime o cartão ou chaveiro na antena do Chameleon Ultra e escolha a frequência.",
+                                    "Aproxime o cartão ou chaveiro na antena do Chameleon Ultra (HF 13.56 MHz ou LF 125 kHz) e escolha a frequência.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -686,7 +686,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                 Spacer(Modifier.height(12.dp))
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 Spacer(Modifier.height(10.dp))
-                                Text("Protocolo LF 125 kHz:", style = MaterialTheme.typography.labelMedium, modifier = Modifier.align(Alignment.Start))
+                                SingleLineText("Protocolo LF 125 kHz:", style = MaterialTheme.typography.labelMedium, modifier = Modifier.align(Alignment.Start))
                                 Spacer(Modifier.height(6.dp))
                                 Row(
                                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -729,7 +729,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                 border = BorderStroke(1.dp, (if (scan.frequency == ChameleonFrequency.LF) PulseAmber else PulseTeal).copy(alpha = 0.55f))
                             ) {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("Última Tag Capturada • ${scan.tagType.label}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                                    SingleLineText("Tag Capturada • ${scan.tagType.label}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                                     Text(
                                         text = scan.uidHex,
                                         style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Monospace)
@@ -785,7 +785,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                 ) {
                     item {
                         SectionHeader(
-                            title = "Carteira de Cartões HF & LF",
+                            title = "Carteira HF & LF",
                             subtitle = "Carregue qualquer cartão salvo no Slot ${info.activeSlot + 1} em 1 toque",
                             icon = Icons.Rounded.CreditCard,
                             action = {
@@ -809,7 +809,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                             Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(card.name, style = MaterialTheme.typography.titleMedium)
+                                        SingleLineText(card.name, style = MaterialTheme.typography.titleMedium)
                                         Text(
                                             "${card.tagType.label} • ${card.uidHex}",
                                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
@@ -871,7 +871,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                 ) {
                                     ChameleonSniffEyeAnimation(isActive = emuCfg.detectionEnabled || hfFieldOn || isBusy, size = 104.dp)
                                     Spacer(Modifier.height(6.dp))
-                                    Text("MFKey32, Sniffers & Campo RF", style = MaterialTheme.typography.titleLarge)
+                                    SingleLineText("MFKey32, Sniffers & RF", style = MaterialTheme.typography.titleLarge)
                                     Text(
                                         "Na prática: como escutar o cumprimento secreto entre uma fechadura e um crachá para descobrir a chave (MFKey32) ou monitorar sinais HF/LF ao vivo.",
                                         style = MaterialTheme.typography.bodySmall,
@@ -921,7 +921,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
 
                         if (mfkeyEntries.isNotEmpty()) {
                             item {
-                                Text("Nonces MFKey32 Capturados (${mfkeyEntries.size})", style = MaterialTheme.typography.titleMedium)
+                                SingleLineText("Nonces MFKey32 (${mfkeyEntries.size})", style = MaterialTheme.typography.titleMedium)
                             }
                             items(mfkeyEntries) { e ->
                                 val line = "mfkey32v2 ${e.uidHex} ${e.ntHex} ${e.nrHex} ${e.arHex}"
@@ -931,7 +931,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text("Bloco ${e.block} • Key ${e.keyType} • UID ${e.uidHex}", style = MaterialTheme.typography.labelMedium, color = PulseEmerald)
+                                            SingleLineText("Bloco ${e.block} • Key ${e.keyType} • UID ${e.uidHex}", style = MaterialTheme.typography.labelMedium, color = PulseEmerald)
                                             Text("NT=${e.ntHex} NR=${e.nrHex} AR=${e.arHex}", style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
                                         }
                                         IconButton(onClick = { copyToClipboard(context, "MFKey32", line) }) {
@@ -944,7 +944,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
 
                         if (sniffLog.isNotEmpty()) {
                             item {
-                                Text("Log do Sniffer", style = MaterialTheme.typography.titleMedium)
+                                SingleLineText("Log do Sniffer", style = MaterialTheme.typography.titleMedium)
                             }
                             items(sniffLog.take(6)) { logLine ->
                                 Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
@@ -960,7 +960,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                             ) {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("Editor T55xx & Limpador de Senha T5577", style = MaterialTheme.typography.titleMedium)
+                                    SingleLineText("Editor & Senha T5577", style = MaterialTheme.typography.titleMedium)
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         OutlinedTextField(
                                             value = t55Block,
@@ -1018,7 +1018,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                             ) {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("Console de Comandos Brutos", style = MaterialTheme.typography.titleMedium)
+                                    SingleLineText("Console de Comandos", style = MaterialTheme.typography.titleMedium)
                                     Row(
                                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1072,7 +1072,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                         item {
                             Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text("Animação dos LEDs do Chameleon", style = MaterialTheme.typography.titleMedium)
+                                    SingleLineText("Animação dos LEDs", style = MaterialTheme.typography.titleMedium)
                                     Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         ChameleonAnimationMode.entries.forEach { m ->
                                             FilterChip(
@@ -1083,7 +1083,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                         }
                                     }
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                    Text("Botões Físicos A e B", style = MaterialTheme.typography.titleMedium)
+                                    SingleLineText("Botões Físicos A e B", style = MaterialTheme.typography.titleMedium)
                                     ButtonActionPickerRow("Botão A (Curto)", hwSettings.buttonAShort) { viewModel.setButtonAction(ChameleonButtonType.A, false, it) }
                                     ButtonActionPickerRow("Botão A (Longo)", hwSettings.buttonALong) { viewModel.setButtonAction(ChameleonButtonType.A, true, it) }
                                     ButtonActionPickerRow("Botão B (Curto)", hwSettings.buttonBShort) { viewModel.setButtonAction(ChameleonButtonType.B, false, it) }
@@ -1095,7 +1095,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                         item {
                             Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text("Bluetooth & Energia", style = MaterialTheme.typography.titleMedium)
+                                    SingleLineText("Bluetooth & Energia", style = MaterialTheme.typography.titleMedium)
                                     SimpleSwitchRow("Exigir Pareamento BLE", "Solicita PIN de 6 dígitos ao parear novos aparelhos", hwSettings.blePairingEnabled) {
                                         viewModel.setBlePairing(it)
                                     }
@@ -1117,7 +1117,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                         SingleLineText("Limpar Pareados BLE")
                                     }
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                    Text("Tempo de Hibernação (Sleep: ${hwSettings.sleepTimeoutSec}s)", style = MaterialTheme.typography.labelMedium)
+                                    SingleLineText("Hibernação (Sleep: ${hwSettings.sleepTimeoutSec}s)", style = MaterialTheme.typography.labelMedium)
                                     Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         listOf(15, 30, 60, 120).forEach { sec ->
                                             FilterChip(selected = hwSettings.sleepTimeoutSec == sec, onClick = { viewModel.setSleepTimeout(sec) }, label = { SingleLineText("${sec}s") })
@@ -1130,7 +1130,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                         item {
                             Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text("Firmware Oficial & Manutenção", style = MaterialTheme.typography.titleMedium)
+                                    SingleLineText("Firmware & Manutenção", style = MaterialTheme.typography.titleMedium)
                                     Text(
                                         "Instalado: FW ${info.firmwareVersion} (${info.modelName})\nChip ID: ${info.chipId.ifBlank { "—" }} • BLE MAC: ${info.bleAddress.ifBlank { "—" }}",
                                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
@@ -1250,7 +1250,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
         var text by remember { mutableStateOf(if (freq == ChameleonFrequency.HF) slot?.hfNick.orEmpty() else slot?.lfNick.orEmpty()) }
         AlertDialog(
             onDismissRequest = { renameDialogFreq = null },
-            title = { Text("Renomear Slot ${info.activeSlot + 1} (${freq.labelPt})") },
+            title = { SingleLineText("Renomear Slot ${info.activeSlot + 1} (${freq.labelPt})") },
             text = {
                 OutlinedTextField(
                     value = text,
@@ -1274,7 +1274,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
         val choices = if (freq == ChameleonFrequency.HF) ChameleonTagType.hfTypes else ChameleonTagType.lfTypes
         AlertDialog(
             onDismissRequest = { pickTagTypeFreq = null },
-            title = { Text("Tipo de Tag — Slot ${info.activeSlot + 1} (${freq.labelPt})") },
+            title = { SingleLineText("Tipo • Slot ${info.activeSlot + 1} (${freq.labelPt})") },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     choices.forEach { t ->
@@ -1286,7 +1286,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh
                         ) {
-                            Text(t.label, modifier = Modifier.fillMaxWidth().padding(12.dp), style = MaterialTheme.typography.bodyMedium)
+                            SingleLineText(t.label, modifier = Modifier.fillMaxWidth().padding(12.dp), style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
@@ -1299,7 +1299,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
         var name by remember { mutableStateOf(lastScan?.tagType?.label ?: "Meu Cartão") }
         AlertDialog(
             onDismissRequest = { showSaveScanDialog = false },
-            title = { Text("Salvar Cartão na Carteira") },
+            title = { SingleLineText("Salvar Cartão") },
             text = {
                 OutlinedTextField(
                     value = name,
@@ -1325,7 +1325,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
         var type by remember { mutableStateOf(ChameleonTagType.MIFARE_1K) }
         AlertDialog(
             onDismissRequest = { showNewCardDialog = false },
-            title = { Text("Criar Cartão Virtual") },
+            title = { SingleLineText("Criar Cartão Virtual") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
@@ -1365,7 +1365,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
         var newKey by remember { mutableStateOf("20206666") }
         AlertDialog(
             onDismissRequest = { t5577WriteCard = null },
-            title = { Text("Clonar para Tag T5577 (125 kHz)") },
+            title = { SingleLineText("Clonar Tag T5577") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Encoste uma tag virgem T5577 na antena LF do Chameleon Ultra para gravar:\n${lfType.label} • $uidHex", style = MaterialTheme.typography.bodySmall)
@@ -1393,7 +1393,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
         var confirmed by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { showFactoryResetDialog = false },
-            title = { Text("Reset de Fábrica do Chameleon!", color = PulseCoral) },
+            title = { SingleLineText("Reset de Fábrica!", color = PulseCoral) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Isto apagará TODOS os 8 slots HF/LF e restaurará o Chameleon Ultra ao estado original de fábrica.")
@@ -1421,7 +1421,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
         val transportHint = if (info.transportName.contains("USB", ignoreCase = true)) "USB-C OTG" else "Bluetooth LE"
         AlertDialog(
             onDismissRequest = { pendingFlashRelease = null },
-            title = { Text("Gravar Firmware ${release.tagName}?") },
+            title = { SingleLineText("Gravar ${release.tagName}?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -1454,7 +1454,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
         var recoverLite by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { showDfuRecoveryDialog = false },
-            title = { Text("Restaurar Chameleon em Modo DFU") },
+            title = { SingleLineText("Restaurar em Modo DFU") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
@@ -1511,8 +1511,8 @@ private fun SlotFrequencyCard(
         Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Slot ${slotIndex + 1} • ${frequency.labelPt}", style = MaterialTheme.typography.labelMedium, color = accent)
-                    Text(nickname.ifBlank { tagType.label }, style = MaterialTheme.typography.titleMedium)
+                    SingleLineText("Slot ${slotIndex + 1} • ${frequency.labelPt}", style = MaterialTheme.typography.labelMedium, color = accent)
+                    SingleLineText(nickname.ifBlank { tagType.label }, style = MaterialTheme.typography.titleMedium)
                     Text("Tipo: ${tagType.label}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = enabled, onCheckedChange = onToggle)
@@ -1534,7 +1534,7 @@ private fun SlotFrequencyCard(
 private fun SimpleSwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            SingleLineText(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(8.dp))

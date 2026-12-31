@@ -149,9 +149,9 @@ object NfcHardwareDiagnostics {
 
         val caps = listOf(
             NfcCapabilityItem(
-                title = "Ler, Gravar e Clonar Tags NDEF (NTAG, Ultralight, ISO 15693)",
+                title = "Ler, Gravar e Clonar NDEF",
                 analogy = "Como ler e escrever num post-it digital: qualquer aparelho encosta e já abre o link, Wi-Fi ou contato.",
-                explanation = "Operação padrão HF 13,56 MHz para links, Wi-Fi, vCard, PIX, automações e senhas NTAG21x.",
+                explanation = "Operação padrão HF 13,56 MHz (NTAG, Ultralight, ISO 15693) para links, Wi-Fi, vCard, PIX, automações e senhas NTAG21x.",
                 hardwareBadges = listOf(
                     HardwareSupportBadge("Antena Interna", internalState(hasNfc)),
                     HardwareSupportBadge("Chameleon Ultra", chamState),
@@ -159,7 +159,7 @@ object NfcHardwareDiagnostics {
                 )
             ),
             NfcCapabilityItem(
-                title = "Ler e Gravar Setores MIFARE Classic 1K / 4K",
+                title = "MIFARE Classic 1K / 4K",
                 analogy = "Como abrir gavetas trancadas com chaves individuais dentro de um arquivo de escritório.",
                 explanation = if (hasNxpMifare)
                     "A antena interna deste aparelho tem suporte NXP nativo a MIFARE Classic — e o Chameleon Ultra também lê, testa chaves e recupera nonces."
@@ -172,9 +172,9 @@ object NfcHardwareDiagnostics {
                 )
             ),
             NfcCapabilityItem(
-                title = "Emular Cartão NDEF Virtual (HCE Type 4 & Custom AID)",
+                title = "Emular Cartão Virtual (HCE)",
                 analogy = "Como transformar o próprio aparelho num cartão de visitas ou bilhete digital na hora.",
-                explanation = "Permite que outro leitor leia URLs, vCard, Wi-Fi ou respostas APDU diretamente do seu dispositivo.",
+                explanation = "Permite que outro leitor leia URLs, vCard, Wi-Fi ou respostas APDU (HCE Type 4 & Custom AID) diretamente do seu dispositivo.",
                 hardwareBadges = listOf(
                     HardwareSupportBadge("Antena Interna (HCE)", internalState(hasHce)),
                     HardwareSupportBadge("Chameleon Ultra", chamState),
@@ -182,9 +182,9 @@ object NfcHardwareDiagnostics {
                 )
             ),
             NfcCapabilityItem(
-                title = "Emular UID Fixo / Crachá Físico MIFARE (8 Slots)",
+                title = "Emular Crachá & UID (8 Slots)",
                 analogy = "O UID é como o número do RG do crachá. O Android troca esse número por segurança; hardware dedicado mantém o RG exato.",
-                explanation = "A antena interna sempre gera UID aleatório em HCE. Para emular crachás de portaria com UID fixo, use hardware externo.",
+                explanation = "A antena interna sempre gera UID aleatório em HCE. Para emular crachás MIFARE com UID fixo, use hardware externo.",
                 hardwareBadges = listOf(
                     HardwareSupportBadge("Antena Interna", HardwareBadgeState.UNSUPPORTED),
                     HardwareSupportBadge("Chameleon Ultra", chamState),
@@ -192,9 +192,9 @@ object NfcHardwareDiagnostics {
                 )
             ),
             NfcCapabilityItem(
-                title = "Tags LF 125 kHz (EM410X, HID Prox, Viking, T5577)",
+                title = "Tags LF 125 kHz (EM410X)",
                 analogy = "Como rádio FM e AM: a antena interna só sintoniza FM (13,56 MHz); chaveiros antigos de portaria usam AM (125 kHz).",
-                explanation = "Leitura, emulação em 8 slots e clonagem para chaveiros regraváveis T5577 exigem bobina LF 125 kHz.",
+                explanation = "Leitura (EM410X, HID Prox, Viking), emulação em 8 slots e clonagem para chaveiros regraváveis T5577 exigem bobina LF 125 kHz.",
                 hardwareBadges = listOf(
                     HardwareSupportBadge("Antena Interna", HardwareBadgeState.UNSUPPORTED),
                     HardwareSupportBadge("Chameleon Ultra", chamState),
@@ -202,9 +202,9 @@ object NfcHardwareDiagnostics {
                 )
             ),
             NfcCapabilityItem(
-                title = "Console APDU (ISO-DEP / EMV / Smart Cards / DESFire)",
+                title = "Console APDU (EMV / DESFire)",
                 analogy = "Como conversar direto no idioma técnico de um caixa eletrônico com o chip de um cartão inteligente.",
-                explanation = "Envia comandos hexadecimais C-APDU e traduz automaticamente os códigos de resposta SW1/SW2.",
+                explanation = "Envia comandos hexadecimais C-APDU (ISO-DEP / EMV / Smart Cards) e traduz automaticamente os códigos de resposta SW1/SW2.",
                 hardwareBadges = listOf(
                     HardwareSupportBadge("Antena Interna", internalState(hasNfc)),
                     HardwareSupportBadge("Chameleon Ultra", chamState),
@@ -212,9 +212,9 @@ object NfcHardwareDiagnostics {
                 )
             ),
             NfcCapabilityItem(
-                title = "Sniffing RF Passivo, MFKey32 e Backdoor Magic Gen1A",
+                title = "Sniffing RF, MFKey32 & Magic",
                 analogy = "Como escutar o aperto de mão secreto entre a fechadura e o crachá para descobrir a chave sem ter o cartão.",
-                explanation = "Requer modo promíscuo de rádio e quadros de 7 bits não permitidos pela API NFC do Android.",
+                explanation = "Sniffing passivo, captura MFKey32 e backdoor Magic Gen1A requerem modo promíscuo de rádio fora da API NFC do Android.",
                 hardwareBadges = listOf(
                     HardwareSupportBadge("Antena Interna", HardwareBadgeState.UNSUPPORTED),
                     HardwareSupportBadge("Chameleon Ultra", chamState),

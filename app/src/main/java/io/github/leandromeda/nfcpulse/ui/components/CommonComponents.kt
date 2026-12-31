@@ -94,8 +94,8 @@ fun NfcStatusBanner(
             Icon(Icons.Rounded.Nfc, contentDescription = null, tint = fg, modifier = Modifier.size(26.dp))
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (!hasNfcHardware) "Hardware NFC indisponível" else "NFC desativado no aparelho",
+                SingleLineText(
+                    text = if (!hasNfcHardware) "NFC indisponível" else "NFC desativado",
                     style = MaterialTheme.typography.titleMedium,
                     color = fg
                 )
@@ -144,7 +144,7 @@ fun FeedbackBanner(
             )
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(feedback.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                SingleLineText(feedback.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 Spacer(Modifier.height(2.dp))
                 Text(feedback.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -216,7 +216,7 @@ fun SectionHeader(
             Spacer(Modifier.width(10.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+            SingleLineText(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
             if (subtitle != null) {
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -238,25 +238,25 @@ fun ActiveNfcOperationDialog(
 
     val (title, hint) = when (mode) {
         is NfcOperationMode.Write -> {
-            val countText = if (mode.multiWrite) " (${mode.writtenCount} gravadas — modo lote)" else ""
-            "Aproxime a Tag para Gravar$countText" to "Mantenha a tag NFC encostada na antena até concluir a transferência."
+            val countText = if (mode.multiWrite) " (${mode.writtenCount})" else ""
+            "Gravar Tag NFC$countText" to "Mantenha a tag NFC encostada na antena até concluir a transferência."
         }
-        NfcOperationMode.ImportDraftsFromTag -> "Importar Registros da Tag" to "Encoste uma tag NFC existente para adicionar os registros dela à sua lista atual."
-        is NfcOperationMode.CloneCapture -> "Passo 1/2: Ler Tag de Origem" to "Encoste a tag que deseja copiar para capturar todos os registros NDEF."
+        NfcOperationMode.ImportDraftsFromTag -> "Importar da Tag" to "Encoste uma tag NFC existente para adicionar os registros dela à sua lista atual."
+        is NfcOperationMode.CloneCapture -> "Passo 1/2: Ler Origem" to "Encoste a tag que deseja copiar para capturar todos os registros NDEF."
         is NfcOperationMode.CloneWrite -> {
-            val extra = if (mode.multiTarget) " (${mode.clonedCount} clonadas)" else ""
-            "Passo 2/2: Gravar Tag de Destino$extra" to "Tag ${mode.sourceUid} capturada! Encoste a nova tag virgem ou regravável."
+            val extra = if (mode.multiTarget) " (${mode.clonedCount})" else ""
+            "Passo 2/2: Gravar Destino$extra" to "Tag ${mode.sourceUid} capturada! Encoste a nova tag virgem ou regravável."
         }
-        NfcOperationMode.Erase -> "Aproxime a Tag para Apagar" to "Os registros NDEF atuais serão substituídos por um bloco vazio."
-        NfcOperationMode.FormatNdef -> "Aproxime a Tag para Formatar" to "A tag será inicializada para o padrão NFC Forum NDEF."
-        NfcOperationMode.WipeRawMemory -> "Limpeza Profunda de Memória" to "Todas as páginas de usuário da tag NTAG/Ultralight serão zeradas."
-        NfcOperationMode.LockReadOnly -> "Bloqueio Permanente (Somente Leitura)" to "ATENÇÃO: Esta ação é irreversível! Encoste a tag apenas se tiver certeza."
-        is NfcOperationMode.SetNtagPassword -> "Aplicar Senha na Tag NTAG" to "Encoste uma tag NXP NTAG213/215/216 para gravar PWD e PACK."
-        is NfcOperationMode.RemoveNtagPassword -> "Remover Senha da Tag NTAG" to "Encoste a tag protegida para autenticar e desativar a proteção."
-        is NfcOperationMode.RawMemoryRead -> "Leitura de Memória Bruta (Hex)" to "Mantenha a tag firme para ler todas as páginas/setores em Hex e ASCII."
-        is NfcOperationMode.ApduTransceive -> "Enviar Comando APDU (ISO-DEP)" to "Encoste um cartão inteligente (ISO 14443-4 / EMV / DESFire) para transação."
+        NfcOperationMode.Erase -> "Apagar Tag NFC" to "Os registros NDEF atuais serão substituídos por um bloco vazio."
+        NfcOperationMode.FormatNdef -> "Formatar Tag NDEF" to "A tag será inicializada para o padrão NFC Forum NDEF."
+        NfcOperationMode.WipeRawMemory -> "Limpar Memória Bruta" to "Todas as páginas de usuário da tag NTAG/Ultralight serão zeradas."
+        NfcOperationMode.LockReadOnly -> "Bloqueio Permanente" to "ATENÇÃO: Esta ação é irreversível! Encoste a tag apenas se tiver certeza."
+        is NfcOperationMode.SetNtagPassword -> "Definir Senha NTAG" to "Encoste uma tag NXP NTAG213/215/216 para gravar PWD e PACK."
+        is NfcOperationMode.RemoveNtagPassword -> "Remover Senha NTAG" to "Encoste a tag protegida para autenticar e desativar a proteção."
+        is NfcOperationMode.RawMemoryRead -> "Ler Memória Bruta" to "Mantenha a tag firme para ler todas as páginas/setores em Hex e ASCII."
+        is NfcOperationMode.ApduTransceive -> "Enviar Comando APDU" to "Encoste um cartão inteligente (ISO 14443-4 / EMV / DESFire) para transação."
         NfcOperationMode.SignalBenchmark -> "Benchmark de Sinal RF" to "Mantenha a tag parada sobre a antena para medir a latência média em ms."
-        is NfcOperationMode.BindAutomationUid -> "Vincular Tag à Automação" to "Encoste qualquer tag NFC (mesmo protegida) para capturar o UID como gatilho."
+        is NfcOperationMode.BindAutomationUid -> "Vincular Tag NFC" to "Encoste qualquer tag NFC (mesmo protegida) para capturar o UID como gatilho."
         NfcOperationMode.IdleRead -> "" to ""
     }
 
@@ -287,7 +287,7 @@ fun ActiveNfcOperationDialog(
                 }
 
                 Spacer(Modifier.height(14.dp))
-                Text(
+                SingleLineText(
                     text = title,
                     style = MaterialTheme.typography.titleLarge,
                     color = if (mode is NfcOperationMode.LockReadOnly) PulseCoral else MaterialTheme.colorScheme.onSurface

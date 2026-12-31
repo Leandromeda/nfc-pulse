@@ -153,7 +153,7 @@ fun HardwareDiagnosticsFullScreen(
                     ) {
                         DittoHardwareHeroAnimation(externalConnected = report.chameleonConnected || report.cardPuterUsbDetected)
                         Spacer(Modifier.height(6.dp))
-                        Text("Mapa Completo do Seu Hardware", style = MaterialTheme.typography.titleLarge)
+                        SingleLineText("Mapa do Seu Hardware", style = MaterialTheme.typography.titleLarge)
                         Spacer(Modifier.height(4.dp))
                         Text(
                             "Veja abaixo todos os hardwares NFC/RFID detectados e exatamente qual equipamento usar em cada operação.",
@@ -176,7 +176,7 @@ fun HardwareDiagnosticsFullScreen(
             // 1. Detected & Connected Hardware Units
             item {
                 SectionHeader(
-                    title = "Hardwares Detectados & Conectados",
+                    title = "Hardwares Detectados",
                     subtitle = "Antena interna, Chameleon Ultra/Lite e CardPuter Adv",
                     icon = Icons.Rounded.Memory
                 )
@@ -198,7 +198,7 @@ fun HardwareDiagnosticsFullScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(8.dp))
-                            Text(unit.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                            SingleLineText(unit.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                         }
                         Text(unit.statusLabel, style = MaterialTheme.typography.labelMedium, color = accent, fontWeight = FontWeight.SemiBold)
                         Text(unit.details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -213,7 +213,7 @@ fun HardwareDiagnosticsFullScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                 ) {
                     Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
-                        Text("Ficha Técnica da Antena Interna", style = MaterialTheme.typography.titleMedium)
+                        SingleLineText("Ficha da Antena Interna", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(6.dp))
                         InfoKeyValueRow("Aparelho", report.deviceModel)
                         InfoKeyValueRow("Sistema", report.androidVersion)
@@ -231,7 +231,7 @@ fun HardwareDiagnosticsFullScreen(
             // 3. Action-to-Hardware Matrix with Everyday Analogies
             item {
                 SectionHeader(
-                    title = "Qual Hardware Usar em Cada Ação",
+                    title = "Hardware por Operação",
                     subtitle = "Comparativo direto com analogias simples do dia a dia",
                     icon = Icons.Rounded.Lightbulb
                 )
@@ -243,7 +243,7 @@ fun HardwareDiagnosticsFullScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                 ) {
                     Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(item.title, style = MaterialTheme.typography.titleMedium)
+                        SingleLineText(item.title, style = MaterialTheme.typography.titleMedium)
 
                         // Simple Everyday Analogy Callout
                         Surface(
@@ -344,7 +344,7 @@ fun CardPuterAdvScreen(
     ) {
         item {
             SectionHeader(
-                title = "M5Stack CardPuter Adv (NFC Bridge)",
+                title = "CardPuter Adv Bridge",
                 subtitle = "Integre seu CardPuter Adv com Cap ST25R3916, Unit NFC, RFID2 ou PN532 via USB-C, Wi-Fi (Bruce) ou arquivos .nfc",
                 icon = Icons.Rounded.DeveloperBoard
             )
@@ -361,10 +361,10 @@ fun CardPuterAdvScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Usb, null, tint = PulseTeal)
                         Spacer(Modifier.width(8.dp))
-                        Text("Conexão USB-C Serial (ESP32-S3 / Bruce)", style = MaterialTheme.typography.titleMedium)
+                        SingleLineText("USB-C Serial (Bruce)", style = MaterialTheme.typography.titleMedium)
                     }
                     Text(
-                        "Na prática: funciona como um cabo de controle remoto — envie comandos do NFC Pulse direto para o CardPuter Adv (firmware Bruce ou sketch bridge).",
+                        "Na prática: funciona como um cabo de controle remoto — envie comandos do NFC Pulse direto para o CardPuter Adv (ESP32-S3 / Bruce).",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -424,10 +424,10 @@ fun CardPuterAdvScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Wifi, null, tint = PulseSky)
                         Spacer(Modifier.width(8.dp))
-                        Text("Ponte Wi-Fi / HTTP (Bruce WebUI ou Bridge)", style = MaterialTheme.typography.titleMedium)
+                        SingleLineText("Ponte Wi-Fi / HTTP", style = MaterialTheme.typography.titleMedium)
                     }
                     Text(
-                        "Conecte ao Wi-Fi do CardPuter Adv (padrão Bruce AP: 192.168.4.1) ou informe o IP local para acionar leitura remota.",
+                        "Conecte ao Wi-Fi do CardPuter Adv (Bruce WebUI / AP: 192.168.4.1) ou informe o IP local para acionar leitura remota.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -499,7 +499,7 @@ fun CardPuterAdvScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.FileUpload, null, tint = PulseAmber)
                         Spacer(Modifier.width(8.dp))
-                        Text("Importar / Exportar Formato .nfc (Bruce / Flipper)", style = MaterialTheme.typography.titleMedium)
+                        SingleLineText("Importar / Exportar .nfc", style = MaterialTheme.typography.titleMedium)
                     }
                     Text(
                         "Na prática: como trocar arquivos de cartão entre o microSD do CardPuter Adv, o NFC Pulse e os 8 slots do Chameleon Ultra.",

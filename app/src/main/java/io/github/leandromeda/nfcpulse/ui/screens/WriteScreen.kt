@@ -179,7 +179,7 @@ fun WriteScreen(
                         Icon(Icons.Rounded.Contactless, null, tint = PulseEmerald, modifier = Modifier.size(22.dp))
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Emulando Tag NFC (HCE)", style = MaterialTheme.typography.titleSmall, color = PulseEmerald)
+                            SingleLineText("Emulando Tag NFC (HCE)", style = MaterialTheme.typography.titleSmall, color = PulseEmerald)
                             Text(
                                 "Aproxime outro leitor NFC para ler seus ${drafts.size} registro(s) atuais.",
                                 style = MaterialTheme.typography.bodySmall,
@@ -206,7 +206,7 @@ fun WriteScreen(
                 ) {
                     NfcWriteAnimation(size = 136.dp)
                     Spacer(Modifier.height(6.dp))
-                    Text("Construtor de Registros NDEF", style = MaterialTheme.typography.titleLarge)
+                    SingleLineText("Construtor NDEF", style = MaterialTheme.typography.titleLarge)
                     Text(
                         text = if (drafts.isEmpty())
                             "Monte registros (Wi-Fi, Link, Contato, PIX, Mapas, Filamento 3D...), importe CSV ou emule via HCE."
@@ -255,7 +255,7 @@ fun WriteScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Gravação em Lote (Multi-Write)", style = MaterialTheme.typography.titleMedium)
+                                SingleLineText("Gravação em Lote", style = MaterialTheme.typography.titleMedium)
                                 Text(
                                     "Mantém o gravador ativo para gravar várias tags em sequência.",
                                     style = MaterialTheme.typography.bodySmall,
@@ -311,7 +311,7 @@ fun WriteScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
+                        SingleLineText(
                             "#${idx + 1} • ${draft.kind.titlePt}",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.primary
@@ -350,7 +350,7 @@ fun WriteScreen(
                     .padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Opções de Registros & Perfis", style = MaterialTheme.typography.headlineMedium)
+                SingleLineText("Opções da Lista", style = MaterialTheme.typography.headlineMedium)
                 Text(
                     "Gerencie sua lista atual, importe de tags físicas ou CSV, exporte perfis e emule via HCE.",
                     style = MaterialTheme.typography.bodySmall,
@@ -380,7 +380,7 @@ fun WriteScreen(
                 }
                 WriterOptionRow(
                     icon = Icons.Rounded.FolderOpen,
-                    title = "Carregar tag de um perfil",
+                    title = "Carregar de um perfil",
                     subtitle = "Carregue perfis salvos (${savedTemplates.size} disponível(is))"
                 ) {
                     showOptionsSheet = false
@@ -388,7 +388,7 @@ fun WriteScreen(
                 }
                 WriterOptionRow(
                     icon = Icons.Rounded.Edit,
-                    title = "Gerenciar tags de perfis",
+                    title = "Gerenciar perfis",
                     subtitle = "Renomeie, duplique ou exclua perfis salvos"
                 ) {
                     showOptionsSheet = false
@@ -396,7 +396,7 @@ fun WriteScreen(
                 }
                 WriterOptionRow(
                     icon = Icons.Rounded.FileUpload,
-                    title = "Exportar todos os perfis de tags",
+                    title = "Exportar todos os perfis",
                     subtitle = "Salve backup em JSON no aparelho ou compartilhe"
                 ) {
                     showOptionsSheet = false
@@ -409,7 +409,7 @@ fun WriteScreen(
                 }
                 WriterOptionRow(
                     icon = Icons.Rounded.FileDownload,
-                    title = "Importar tag de perfis",
+                    title = "Importar perfis (JSON)",
                     subtitle = "Restaure perfis a partir de arquivo JSON ou texto"
                 ) {
                     showOptionsSheet = false
@@ -433,7 +433,7 @@ fun WriteScreen(
                 }
                 WriterOptionRow(
                     icon = Icons.Rounded.Contactless,
-                    title = "Emular uma tag NFC (HCE)",
+                    title = "Emular tag NFC (HCE)",
                     subtitle = "Emule seus registros atuais como etiqueta NFC Type 4"
                 ) {
                     showOptionsSheet = false
@@ -466,7 +466,7 @@ fun WriteScreen(
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Adicionar Registro (${filteredKinds.size})", style = MaterialTheme.typography.headlineMedium)
+                SingleLineText("Adicionar Registro (${filteredKinds.size})", style = MaterialTheme.typography.headlineMedium)
                 Text(
                     "Texto, URLs, Bio, Pagamentos, Mapas, Navegação GPS, Street View, Wi-Fi, Bluetooth, Filamento 3D e mais.",
                     style = MaterialTheme.typography.bodySmall,
@@ -502,7 +502,7 @@ fun WriteScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(kind.titlePt, style = MaterialTheme.typography.titleMedium)
+                                SingleLineText(kind.titlePt, style = MaterialTheme.typography.titleMedium)
                                 Text(kind.subtitlePt, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Spacer(Modifier.width(8.dp))
@@ -542,7 +542,7 @@ fun WriteScreen(
         var templateName by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showSaveTemplateDialog = false },
-            title = { Text("Salvar Perfil de Gravação") },
+            title = { SingleLineText("Salvar Perfil") },
             text = {
                 OutlinedTextField(
                     value = templateName,
@@ -572,7 +572,7 @@ fun WriteScreen(
         var appendMode by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { showTemplatesDialog = false },
-            title = { Text("Carregar Perfil Salvo") },
+            title = { SingleLineText("Carregar Perfil") },
             text = {
                 if (savedTemplates.isEmpty()) {
                     Text("Você ainda não salvou nenhum perfil. Monte registros e use Opções → Salvar tag no perfil.")
@@ -598,7 +598,7 @@ fun WriteScreen(
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh
                             ) {
                                 Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-                                    Text(tpl.name, style = MaterialTheme.typography.titleMedium)
+                                    SingleLineText(tpl.name, style = MaterialTheme.typography.titleMedium)
                                     Text("${tpl.recordCount} registro(s) • ${tpl.estimatedBytes} bytes", style = MaterialTheme.typography.bodySmall)
                                 }
                             }
@@ -614,7 +614,7 @@ fun WriteScreen(
     if (showManageTemplatesDialog) {
         AlertDialog(
             onDismissRequest = { showManageTemplatesDialog = false },
-            title = { Text("Gerenciar Perfis (${savedTemplates.size})") },
+            title = { SingleLineText("Gerenciar Perfis (${savedTemplates.size})") },
             text = {
                 if (savedTemplates.isEmpty()) {
                     Text("Nenhum perfil salvo ainda.")
@@ -633,7 +633,7 @@ fun WriteScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(tpl.name, style = MaterialTheme.typography.titleSmall)
+                                        SingleLineText(tpl.name, style = MaterialTheme.typography.titleSmall)
                                         Text("${tpl.recordCount} reg. • ${tpl.estimatedBytes} B", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     IconButton(onClick = { renamingTemplate = tpl }, modifier = Modifier.size(34.dp)) {
@@ -670,7 +670,7 @@ fun WriteScreen(
         var draftName by remember(tpl.id) { mutableStateOf(tpl.name) }
         AlertDialog(
             onDismissRequest = { renamingTemplate = null },
-            title = { Text("Renomear Perfil") },
+            title = { SingleLineText("Renomear Perfil") },
             text = {
                 OutlinedTextField(
                     value = draftName,
@@ -695,7 +695,7 @@ fun WriteScreen(
         var jsonInput by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showImportProfilesDialog = false },
-            title = { Text("Importar Perfis (JSON)") },
+            title = { SingleLineText("Importar Perfis (JSON)") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(
@@ -739,7 +739,7 @@ fun WriteScreen(
         }
         AlertDialog(
             onDismissRequest = { showImportCsvDialog = false },
-            title = { Text("Importar Registros de CSV") },
+            title = { SingleLineText("Importar CSV") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
@@ -801,7 +801,7 @@ private fun WriterOptionRow(
             Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
+                SingleLineText(title, style = MaterialTheme.typography.titleMedium)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -840,7 +840,7 @@ private fun RecordFormDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(kind.titlePt) },
+        title = { SingleLineText(kind.titlePt) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),

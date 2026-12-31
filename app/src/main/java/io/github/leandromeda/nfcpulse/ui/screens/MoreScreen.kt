@@ -114,7 +114,7 @@ fun MoreScreen(
         // 1. IN-APP UPDATER SECTION
         item {
             SectionHeader(
-                title = "Atualizações no Aplicativo",
+                title = "Atualizações",
                 subtitle = "Versão instalada: v${BuildConfig.VERSION_NAME} • Verificação direta via GitHub Releases",
                 icon = Icons.Rounded.SystemUpdate
             )
@@ -131,7 +131,7 @@ fun MoreScreen(
         // 2. DEVELOPER CREDITS SECTION (GitHub @Leandromeda)
         item {
             SectionHeader(
-                title = "Créditos & Desenvolvedor",
+                title = "Desenvolvedor",
                 subtitle = "Projeto open-source com assinatura permanente e updates integrados",
                 icon = Icons.Rounded.Code
             )
@@ -158,8 +158,8 @@ fun MoreScreen(
                         }
                         Spacer(Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Leandro G. Rosa", style = MaterialTheme.typography.titleLarge)
-                            Text(
+                            SingleLineText("Leandro G. Rosa", style = MaterialTheme.typography.titleLarge)
+                            SingleLineText(
                                 "@Leandromeda",
                                 style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
                                 color = MaterialTheme.colorScheme.primary,
@@ -252,7 +252,7 @@ fun MoreScreen(
         // 4. HISTORY SECTION
         item {
             SectionHeader(
-                title = "Histórico de Leituras (${historyItems.size})",
+                title = "Histórico (${historyItems.size})",
                 subtitle = "Toque em qualquer tag salva para reabrir na aba Ler",
                 icon = Icons.Rounded.History,
                 action = {
@@ -313,7 +313,7 @@ fun MoreScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(item.chipModel, style = MaterialTheme.typography.titleMedium)
+                            SingleLineText(item.chipModel, style = MaterialTheme.typography.titleMedium)
                             Text(
                                 "${item.uidHex} • ${fmt.format(Date(item.scannedAtMillis))}",
                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
@@ -372,7 +372,7 @@ private fun UpdaterCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Verified, null, tint = PulseEmerald)
                         Spacer(Modifier.width(8.dp))
-                        Text("Você já está na versão mais recente (v${updateState.currentVersion})!", style = MaterialTheme.typography.titleMedium, color = PulseEmerald)
+                        SingleLineText("Atualizado (v${updateState.currentVersion})", style = MaterialTheme.typography.titleMedium, color = PulseEmerald)
                     }
                     OutlinedButton(onClick = onCheck) {
                         Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(16.dp))
@@ -383,7 +383,7 @@ private fun UpdaterCard(
 
                 is UpdateState.Available -> {
                     val rel = updateState.release
-                    Text("Nova versão disponível: ${rel.tagName}", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                    SingleLineText("Nova versão: ${rel.tagName}", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
                     Text("Publicado em ${rel.publishedAt} • ${formatBytes(rel.apkSizeBytes)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                         Text(rel.changelog, modifier = Modifier.fillMaxWidth().padding(10.dp), style = MaterialTheme.typography.bodySmall)
@@ -397,7 +397,7 @@ private fun UpdaterCard(
 
                 is UpdateState.Downloading -> {
                     val frac = if (updateState.totalBytes > 0) (updateState.bytesDownloaded.toFloat() / updateState.totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
-                    Text("Baixando ${updateState.release.apkName}...", style = MaterialTheme.typography.titleMedium)
+                    SingleLineText("Baixando ${updateState.release.apkName}...", style = MaterialTheme.typography.titleMedium)
                     LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth().height(8.dp))
                     Text(
                         "${formatBytes(updateState.bytesDownloaded)} / ${formatBytes(updateState.totalBytes)} (${(frac * 100).toInt()}%) • ${formatBytes(updateState.speedBytesPerSec)}/s",
@@ -415,7 +415,7 @@ private fun UpdaterCard(
                 }
 
                 is UpdateState.ReadyToInstall -> {
-                    Text("APK verificado e pronto para instalar!", style = MaterialTheme.typography.titleMedium, color = PulseEmerald)
+                    SingleLineText("APK pronto para instalar!", style = MaterialTheme.typography.titleMedium, color = PulseEmerald)
                     Text(
                         "SHA-256: ${updateState.sha256Actual.take(24)}...",
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
@@ -429,7 +429,7 @@ private fun UpdaterCard(
                 }
 
                 is UpdateState.Error -> {
-                    Text("Erro na atualização", style = MaterialTheme.typography.titleMedium, color = PulseCoral)
+                    SingleLineText("Erro na atualização", style = MaterialTheme.typography.titleMedium, color = PulseCoral)
                     Text(updateState.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     OutlinedButton(onClick = onCheck) {
                         Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(16.dp))

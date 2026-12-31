@@ -135,7 +135,7 @@ fun EmulateAutomateScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
+                                    SingleLineText(
                                         text = if (hceEnabled) "Emulação HCE Ativa" else "Emulação HCE Pausada",
                                         style = MaterialTheme.typography.titleLarge
                                     )
@@ -155,7 +155,7 @@ fun EmulateAutomateScreen(
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(modifier = Modifier.padding(10.dp)) {
-                                        Text("Cartão Ativo: ${hceActiveProfile.name}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                        SingleLineText("Cartão Ativo: ${hceActiveProfile.name}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                         Text(
                                             text = if (hceActiveProfile.mode == "CUSTOM_AID") "AID F04E464350554C5345 • ${hceActiveProfile.customHexPayload.ifBlank { hceActiveProfile.primaryValue }}"
                                             else "${hceActiveProfile.recordKind.titlePt}: ${hceActiveProfile.primaryValue}",
@@ -174,7 +174,7 @@ fun EmulateAutomateScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Cartões Virtuais", style = MaterialTheme.typography.titleMedium)
+                        SingleLineText("Cartões Virtuais", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                         Button(onClick = { showNewHceDialog = true }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                             Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
@@ -203,7 +203,7 @@ fun EmulateAutomateScreen(
                             )
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(profile.name, style = MaterialTheme.typography.titleMedium)
+                                SingleLineText(profile.name, style = MaterialTheme.typography.titleMedium)
                                 Text(
                                     text = if (profile.mode == "CUSTOM_AID") "Custom AID • ${profile.customHexPayload.ifBlank { profile.primaryValue }}"
                                     else "${profile.recordKind.titlePt} • ${profile.primaryValue}",
@@ -224,7 +224,7 @@ fun EmulateAutomateScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Monitor APDU HCE (${hceLogs.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        SingleLineText("Monitor APDU HCE (${hceLogs.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                         if (hceLogs.isNotEmpty()) {
                             TextButton(onClick = onClearHceLogs) { SingleLineText("Limpar") }
                         }
@@ -252,7 +252,7 @@ fun EmulateAutomateScreen(
                             color = MaterialTheme.colorScheme.surfaceContainerLow
                         ) {
                             Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
-                                Text("${log.directionLabel} • SW=${log.statusWord}", style = MaterialTheme.typography.labelMedium, color = PulseEmerald)
+                                SingleLineText("${log.directionLabel} • SW=${log.statusWord}", style = MaterialTheme.typography.labelMedium, color = PulseEmerald)
                                 Text("IN:  ${log.commandHex}", style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
                                 Text("OUT: ${log.responseHex}", style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), color = MaterialTheme.colorScheme.primary)
                             }
@@ -278,8 +278,8 @@ fun EmulateAutomateScreen(
                         ) {
                             NfcAutomationAnimation(activeStep = runningAutomationStep?.first ?: -1)
                             Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = runningAutomationStep?.let { "Executando: ${it.second}..." } ?: "Motor de Automações NFC",
+                            SingleLineText(
+                                text = runningAutomationStep?.let { "Executando: ${it.second}..." } ?: "Automações NFC",
                                 style = MaterialTheme.typography.titleLarge
                             )
                             Text(
@@ -325,7 +325,7 @@ fun EmulateAutomateScreen(
                         Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(rule.name, style = MaterialTheme.typography.titleMedium)
+                                    SingleLineText(rule.name, style = MaterialTheme.typography.titleMedium)
                                     Text(
                                         text = if (rule.triggerUid.isNotBlank()) "Gatilho UID: ${rule.triggerUid} • ${rule.runCount}x executada"
                                         else "Sem UID vinculado (toque em Vincular ou Gravar)",
@@ -428,7 +428,7 @@ private fun NewHceProfileDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Novo Cartão Virtual HCE") },
+        title = { SingleLineText("Novo Cartão HCE") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -513,7 +513,7 @@ private fun NewAutomationRuleDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Criar Automação NFC") },
+        title = { SingleLineText("Criar Automação NFC") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
