@@ -317,7 +317,7 @@ fun EmulateAutomateScreen(
                                     ) {
                                         Icon(Icons.Rounded.Bolt, null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        SingleLineText("Criar Exemplo")
+                                        SingleLineText("Criar Exemplos")
                                     }
                                 }
                             }

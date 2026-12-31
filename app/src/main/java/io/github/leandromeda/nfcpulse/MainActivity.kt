@@ -486,7 +486,7 @@ private fun NfcPulseMainScaffold(
                                     onTestRunAutomation = { rule -> viewModel.testRunAutomation(rule) },
                                     onPinAutomationShortcut = { rule -> viewModel.pinAutomationShortcut(rule) },
                                     onCreateSampleAutomation = {
-                                        viewModel.saveAutomationRule(viewModel.createSampleAutomation())
+                                        viewModel.restoreDefaultAutomations()
                                     }
                                 )
                                 else -> CardPuterAdvScreen(

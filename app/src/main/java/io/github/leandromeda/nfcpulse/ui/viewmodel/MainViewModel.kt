@@ -7,6 +7,7 @@ import android.nfc.Tag
 import android.util.Base64
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.lifecycle.AndroidViewModel
@@ -71,6 +72,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val keyAutoHistory = booleanPreferencesKey("auto_save_history")
     private val keyAutoRun = booleanPreferencesKey("auto_run_automations")
     private val keyDeepRead = booleanPreferencesKey("deep_memory_read")
+    private val keyDefaultAutomationsSeed = intPreferencesKey("default_automations_seed_v")
 
     val preferences: StateFlow<AppPreferences> = app.dataStore.data
         .map { p ->
@@ -203,6 +205,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val active = list.firstOrNull { it.isActive } ?: list.first()
                 runCatching { json.decodeFromString<HceProfile>(active.profileJson) }
                     .getOrNull()?.let { HceController.updateActiveProfile(it) }
+            }
+
+            // Seed 3 useful default automations once (for fresh installs and upgrades from v1.8.1)
+            val currentSeed = app.dataStore.data.first()[keyDefaultAutomationsSeed] ?: 0
+            if (currentSeed < 2) {
+                val existing = db.automationRuleDao().observeAll().first()
+                val existingIds = existing.map { it.id }.toSet()
+                val existingNames = existing.map { it.name.trim().lowercase() }.toSet()
+                createDefaultAutomations().forEach { rule ->
+                    if (rule.id !in existingIds && rule.name.trim().lowercase() !in existingNames) {
+                        db.automationRuleDao().upsert(
+                            AutomationRuleEntity(
+                                id = rule.id,
+                                name = rule.name,
+                                triggerUid = rule.triggerUid,
+                                enabled = rule.enabled,
+                                ruleJson = json.encodeToString(rule),
+                                runCount = rule.runCount,
+                                createdAtMillis = rule.createdAt
+                            )
+                        )
+                    }
+                }
+                app.dataStore.edit { it[keyDefaultAutomationsSeed] = 2 }
             }
         }
     }
@@ -872,15 +898,66 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    fun createSampleAutomation(): AutomationRule = AutomationRule(
-        name = "Modo Mesa / Escritório",
-        actions = listOf(
-            AutomationAction(type = AutomationActionType.VIBRATE),
-            AutomationAction(type = AutomationActionType.SET_RINGER_MODE, param1 = "Vibrar"),
-            AutomationAction(type = AutomationActionType.SPEAK_TTS, param1 = "Modo escritório ativado pelo NFC Pulse"),
-            AutomationAction(type = AutomationActionType.SHOW_NOTIFICATION, param1 = "NFC Pulse", param2 = "Perfil Escritório aplicado!")
+    fun createDefaultAutomations(): List<AutomationRule> {
+        val now = System.currentTimeMillis()
+        return listOf(
+            AutomationRule(
+                id = "default_auto_desk",
+                name = "Modo Mesa / Escritório",
+                createdAt = now - 2_000L,
+                actions = listOf(
+                    AutomationAction(type = AutomationActionType.VIBRATE),
+                    AutomationAction(type = AutomationActionType.SET_RINGER_MODE, param1 = "Vibrar"),
+                    AutomationAction(type = AutomationActionType.SET_MEDIA_VOLUME, param1 = "25"),
+                    AutomationAction(type = AutomationActionType.SHOW_NOTIFICATION, param1 = "NFC Pulse", param2 = "Modo Escritório ativado!")
+                )
+            ),
+            AutomationRule(
+                id = "default_auto_night",
+                name = "Modo Noite / Dormir",
+                createdAt = now - 1_000L,
+                actions = listOf(
+                    AutomationAction(type = AutomationActionType.VIBRATE),
+                    AutomationAction(type = AutomationActionType.TOGGLE_DND),
+                    AutomationAction(type = AutomationActionType.SET_MEDIA_VOLUME, param1 = "0"),
+                    AutomationAction(type = AutomationActionType.SET_ALARM, param1 = "07:00", param2 = "Acordar"),
+                    AutomationAction(type = AutomationActionType.SHOW_NOTIFICATION, param1 = "NFC Pulse", param2 = "Modo Noite ativado — bons sonhos!")
+                )
+            ),
+            AutomationRule(
+                id = "default_auto_car",
+                name = "Modo Carro / Rota",
+                createdAt = now,
+                actions = listOf(
+                    AutomationAction(type = AutomationActionType.VIBRATE),
+                    AutomationAction(type = AutomationActionType.SET_RINGER_MODE, param1 = "Normal"),
+                    AutomationAction(type = AutomationActionType.SET_MEDIA_VOLUME, param1 = "85"),
+                    AutomationAction(type = AutomationActionType.MEDIA_PLAY_PAUSE),
+                    AutomationAction(type = AutomationActionType.SPEAK_TTS, param1 = "Modo carro ativado. Boa viagem!"),
+                    AutomationAction(type = AutomationActionType.SHOW_NOTIFICATION, param1 = "NFC Pulse", param2 = "Modo Carro ativado!")
+                )
+            )
         )
-    )
+    }
+
+    fun restoreDefaultAutomations() {
+        viewModelScope.launch(Dispatchers.IO) {
+            createDefaultAutomations().forEach { rule ->
+                db.automationRuleDao().upsert(
+                    AutomationRuleEntity(
+                        id = rule.id,
+                        name = rule.name,
+                        triggerUid = rule.triggerUid,
+                        enabled = rule.enabled,
+                        ruleJson = json.encodeToString(rule),
+                        runCount = rule.runCount,
+                        createdAtMillis = rule.createdAt
+                    )
+                )
+            }
+            postFeedback(true, "Automações Prontas", "3 automações úteis foram adicionadas (Escritório, Noite e Carro).")
+        }
+    }
 
     // ==================== IN-APP UPDATER ====================
 
@@ -890,13 +967,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             updater.checkLatestRelease().fold(
                 onSuccess = { release ->
                     if (release == null) {
-                        if (!silent) _updateState.value = UpdateState.UpToDate(BuildConfig.VERSION_NAME)
+                        _updateState.value = UpdateState.UpToDate(BuildConfig.VERSION_NAME)
                         return@fold
                     }
                     val cmp = VersionComparator.compare(release.versionName, BuildConfig.VERSION_NAME)
                     if (cmp > 0) {
                         _updateState.value = UpdateState.Available(release)
-                    } else if (!silent) {
+                    } else {
                         _updateState.value = UpdateState.UpToDate(BuildConfig.VERSION_NAME)
                     }
                 },
