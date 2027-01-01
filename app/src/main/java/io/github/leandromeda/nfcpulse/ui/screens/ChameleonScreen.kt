@@ -126,6 +126,12 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
     val sniffLog by viewModel.sniffLog.collectAsState()
     val hfFieldOn by viewModel.hfFieldOn.collectAsState()
     val rawConsoleLog by viewModel.rawConsoleLog.collectAsState()
+    val valueBlockInfo by viewModel.valueBlockInfo.collectAsState()
+    val keyDictionaries by viewModel.keyDictionaries.collectAsState()
+    val selectedDictId by viewModel.selectedDictionaryId.collectAsState()
+    val lfSignalAnalysis by viewModel.lfSignalAnalysis.collectAsState()
+    val authTraceReport by viewModel.authTraceReport.collectAsState()
+    val gen4ConfigSummary by viewModel.gen4ConfigSummary.collectAsState()
     val firmwareState by viewModel.firmwareState.collectAsState()
     val feedback by viewModel.feedback.collectAsState()
 
@@ -1009,6 +1015,56 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                     }
                                 }
                             }
+                        }
+
+                        // 1. Live Value Blocks (MIFARE Classic)
+                        item {
+                            LiveValueBlocksCard(
+                                valueBlockInfo = valueBlockInfo,
+                                onReadBlock = { blk, keyB, key -> viewModel.readMifareValueBlock(blk, keyB, key) },
+                                onWriteValue = { blk, keyB, key, value, backup ->
+                                    viewModel.writeMifareValueBlock(blk, keyB, key, value, backup)
+                                }
+                            )
+                        }
+
+                        // 2. Dictionary Download & Key Manager
+                        item {
+                            KeyDictionariesCard(
+                                dictionaries = keyDictionaries,
+                                selectedDictionaryId = selectedDictId,
+                                onSelectDictionary = { viewModel.selectKeyDictionary(it) },
+                                onDownloadDictionary = { title, url -> viewModel.downloadKeyDictionary(title, url) },
+                                onImportDictionary = { name, raw -> viewModel.importCustomDictionary(name, raw) },
+                                onDeleteDictionary = { viewModel.deleteKeyDictionary(it) }
+                            )
+                        }
+
+                        // 3. LF Signal Analysis (125 kHz Oscilloscope)
+                        item {
+                            LfSignalAnalysisCard(
+                                analysis = lfSignalAnalysis,
+                                onCaptureLfSignal = { viewModel.runLfSniffer() }
+                            )
+                        }
+
+                        // 4. Active Authentication Trace
+                        item {
+                            ActiveAuthTraceCard(
+                                report = authTraceReport,
+                                onRunTrace = { blk, keyB, key -> viewModel.runActiveAuthTrace(blk, keyB, key) }
+                            )
+                        }
+
+                        // 5. MIFARE Classic Gen4 (Magic Card Configurator)
+                        item {
+                            MifareGen4ConfigCard(
+                                configSummary = gen4ConfigSummary,
+                                onReadConfig = { pwd -> viewModel.readGen4Config(pwd) },
+                                onApplyConfig = { pwd, profile, shadow ->
+                                    viewModel.applyGen4Config(pwd, profile, shadow)
+                                }
+                            )
                         }
 
                         // Raw Binary / HF 14A Command Console

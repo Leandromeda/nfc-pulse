@@ -387,4 +387,63 @@ class NfcPulseUnitTest {
         assertEquals("Fallback", helper.sanitizeShortcutLabel("   ", "Fallback"))
         assertEquals(28, helper.sanitizeShortcutLabel("Nome muito longo para atalho de tela inicial Android", "F").length)
     }
+
+    @Test
+    fun chameleonToolsHelper_encodesDecodesMifareValueBlocksAndGuardsTrailers() {
+        val helper = io.github.leandromeda.nfcpulse.data.chameleon.ChameleonToolsHelper
+        val encoded = helper.encodeMifareValueBlock(value = 2500, backupAddress = 5)
+        assertEquals(16, encoded.size)
+        val decoded = helper.decodeMifareValueBlock(blockNumber = 5, block16 = encoded)
+        assertTrue(decoded.isValidValueBlock)
+        assertEquals(2500, decoded.value)
+        assertEquals(5, decoded.backupAddress)
+
+        // Corrupted byte invalidates value block
+        val corrupted = encoded.copyOf()
+        corrupted[0] = (corrupted[0].toInt() xor 0xFF).toByte()
+        assertTrue(!helper.decodeMifareValueBlock(5, corrupted).isValidValueBlock)
+
+        // Safety checks for sector trailers & block 0
+        assertTrue(!helper.isSafeDataBlock(0))
+        assertTrue(helper.isSafeDataBlock(1))
+        assertTrue(!helper.isSafeDataBlock(3))
+        assertTrue(helper.isSafeDataBlock(4))
+        assertTrue(!helper.isSafeDataBlock(7))
+    }
+
+    @Test
+    fun chameleonToolsHelper_parsesDictionariesAnalyzesLfAndBuildsGen4Commands() {
+        val helper = io.github.leandromeda.nfcpulse.data.chameleon.ChameleonToolsHelper
+        val dicText = """
+            # Proxmark3 sample
+            FFFFFFFFFFFF
+            a0:a1:a2:a3:a4:a5
+            FFFFFFFFFFFF
+            INVALIDKEY
+            d3 f7 d3 f7 d3 f7 # comment
+        """.trimIndent()
+        val parsed = helper.parseKeyDictionaryText(dicText)
+        assertEquals(listOf("FFFFFFFFFFFF", "A0A1A2A3A4A5", "D3F7D3F7D3F7"), parsed)
+
+        // LF Signal Analysis on alternating square wave
+        val wave = ByteArray(64) { i -> if ((i / 4) % 2 == 0) 210.toByte() else 40.toByte() }
+        val lf = helper.analyzeLfSignal(wave)
+        assertEquals(64, lf.samples.size)
+        assertEquals(170, lf.peakToPeak)
+        assertTrue(lf.transitions > 8)
+
+        // Gen4 commands & parser
+        val getCmd = helper.buildGen4GetConfigCommand("00000000")
+        assertEquals("CF00000000C6", getCmd.toHex())
+        val setCmd = helper.buildGen4SetConfigCommand(
+            "00000000",
+            io.github.leandromeda.nfcpulse.data.chameleon.Gen4CardProfile.MF1_1K_7B,
+            io.github.leandromeda.nfcpulse.data.chameleon.Gen4ShadowMode.SHADOW
+        )
+        assertTrue(setCmd.toHex().startsWith("CF00000000F0"))
+        val summary = helper.parseGen4ConfigResponse(setCmd.copyOfRange(6, setCmd.size))
+        assertEquals("MIFARE 1K (7B)", summary.profileLabel)
+        assertEquals("Shadow", summary.shadowModeLabel)
+        assertEquals(7, summary.uidLengthBytes)
+    }
 }

@@ -93,6 +93,24 @@ class ChameleonViewModel(application: Application) : AndroidViewModel(applicatio
     private val _rawConsoleLog = MutableStateFlow<List<String>>(emptyList())
     val rawConsoleLog = _rawConsoleLog.asStateFlow()
 
+    private val _valueBlockInfo = MutableStateFlow<io.github.leandromeda.nfcpulse.data.chameleon.MifareValueBlockInfo?>(null)
+    val valueBlockInfo = _valueBlockInfo.asStateFlow()
+
+    private val _keyDictionaries = MutableStateFlow<List<io.github.leandromeda.nfcpulse.data.chameleon.KeyDictionaryInfo>>(emptyList())
+    val keyDictionaries = _keyDictionaries.asStateFlow()
+
+    private val _selectedDictionaryId = MutableStateFlow("builtin_default")
+    val selectedDictionaryId = _selectedDictionaryId.asStateFlow()
+
+    private val _lfSignalAnalysis = MutableStateFlow<io.github.leandromeda.nfcpulse.data.chameleon.LfSignalAnalysis?>(null)
+    val lfSignalAnalysis = _lfSignalAnalysis.asStateFlow()
+
+    private val _authTraceReport = MutableStateFlow<io.github.leandromeda.nfcpulse.data.chameleon.AuthTraceReport?>(null)
+    val authTraceReport = _authTraceReport.asStateFlow()
+
+    private val _gen4ConfigSummary = MutableStateFlow<io.github.leandromeda.nfcpulse.data.chameleon.Gen4ConfigSummary?>(null)
+    val gen4ConfigSummary = _gen4ConfigSummary.asStateFlow()
+
     private val _firmwareState = MutableStateFlow<io.github.leandromeda.nfcpulse.data.chameleon.ChameleonFirmwareState>(
         io.github.leandromeda.nfcpulse.data.chameleon.ChameleonFirmwareState.Idle
     )
@@ -111,6 +129,7 @@ class ChameleonViewModel(application: Application) : AndroidViewModel(applicatio
 
     init {
         seedInitialCardsIfEmpty()
+        refreshKeyDictionaries()
     }
 
     private fun seedInitialCardsIfEmpty() {
@@ -484,15 +503,209 @@ class ChameleonViewModel(application: Application) : AndroidViewModel(applicatio
     fun checkSector0MifareKeys() {
         viewModelScope.launch(Dispatchers.IO) {
             _isBusy.value = true
-            runCatching { client.checkMifareKeysDictionary(0) }.fold(
+            val activeDict = _keyDictionaries.value.firstOrNull { it.id == _selectedDictionaryId.value }
+            val keys = activeDict?.keys ?: io.github.leandromeda.nfcpulse.data.chameleon.ChameleonToolsHelper.BUILT_IN_DEFAULT_KEYS
+            runCatching { client.checkMifareKeysDictionary(0, keys) }.fold(
                 onSuccess = { (kA, kB) ->
                     notifyUser(
                         kA != null || kB != null,
-                        "Verificação de Chaves (Setor 0)",
+                        "Verificação de Chaves (Setor 0 • ${keys.size} chaves)",
                         "Key A: ${kA ?: "Não encontrada"} | Key B: ${kB ?: "Não encontrada"}"
                     )
                 },
                 onFailure = { err -> notifyUser(false, "Erro ao Testar Chaves", err.message ?: "Falha.") }
+            )
+            _isBusy.value = false
+        }
+    }
+
+    // ==================== 1. LIVE VALUE BLOCKS (MIFARE CLASSIC) ====================
+
+    fun readMifareValueBlock(block: Int, useKeyB: Boolean, keyHex: String) {
+        if (!client.isConnected) {
+            notifyUser(false, "Chameleon Desconectado", "Conecte o Chameleon Ultra ou use o Modo Demo primeiro.")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            _isBusy.value = true
+            val keyType = if (useKeyB) 0x61 else 0x60
+            runCatching {
+                val raw = client.readMifareBlock(block, keyType, keyHex)
+                io.github.leandromeda.nfcpulse.data.chameleon.ChameleonToolsHelper.decodeMifareValueBlock(block, raw)
+            }.fold(
+                onSuccess = { info ->
+                    _valueBlockInfo.value = info
+                    if (info.isValidValueBlock) {
+                        notifyUser(true, "Value Block #$block Lido", "Valor atual: ${info.value} (Backup #${info.backupAddress})")
+                    } else {
+                        notifyUser(true, "Bloco #$block Lido (Dados Comuns)", "Este bloco não está formatado como Value Block ainda. Você pode gravar um valor para inicializá-lo.")
+                    }
+                },
+                onFailure = { err -> notifyUser(false, "Falha ao Ler Bloco #$block", err.message ?: "Verifique chave e posicionamento.") }
+            )
+            _isBusy.value = false
+        }
+    }
+
+    fun writeMifareValueBlock(block: Int, useKeyB: Boolean, keyHex: String, newValue: Int, backupAddress: Int) {
+        if (!client.isConnected) {
+            notifyUser(false, "Chameleon Desconectado", "Conecte o Chameleon Ultra ou use o Modo Demo primeiro.")
+            return
+        }
+        if (!io.github.leandromeda.nfcpulse.data.chameleon.ChameleonToolsHelper.isSafeDataBlock(block)) {
+            notifyUser(false, "Bloco Protegido", "O bloco #$block é bloco 0 (fabricante) ou Sector Trailer. Escolha um bloco de dados (ex: 1, 2, 4, 5).")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            _isBusy.value = true
+            val keyType = if (useKeyB) 0x61 else 0x60
+            runCatching {
+                val encoded = io.github.leandromeda.nfcpulse.data.chameleon.ChameleonToolsHelper.encodeMifareValueBlock(newValue, backupAddress)
+                client.writeMifareBlock(block, keyType, keyHex, encoded)
+                io.github.leandromeda.nfcpulse.data.chameleon.ChameleonToolsHelper.decodeMifareValueBlock(block, encoded)
+            }.fold(
+                onSuccess = { info ->
+                    _valueBlockInfo.value = info
+                    notifyUser(true, "Value Block #$block Atualizado!", "Novo valor gravado: ${info.value} (Backup #${info.backupAddress})")
+                },
+                onFailure = { err -> notifyUser(false, "Erro ao Gravar Value Block", err.message ?: "Falha na gravação.") }
+            )
+            _isBusy.value = false
+        }
+    }
+
+    // ==================== 2. KEY DICTIONARY MANAGER & DOWNLOADER ====================
+
+    fun refreshKeyDictionaries() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val loaded = io.github.leandromeda.nfcpulse.data.chameleon.ChameleonToolsHelper.loadSavedDictionaries(app)
+            _keyDictionaries.value = loaded
+            if (loaded.none { it.id == _selectedDictionaryId.value }) {
+                _selectedDictionaryId.value = loaded.firstOrNull()?.id ?: "builtin_default"
+            }
+        }
+    }
+
+    fun selectKeyDictionary(id: String) {
+        _selectedDictionaryId.value = id
+    }
+
+    fun downloadKeyDictionary(title: String, url: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _isBusy.value = true
+            io.github.leandromeda.nfcpulse.data.chameleon.ChameleonToolsHelper.downloadDictionary(app, title, url).fold(
+                onSuccess = { dict ->
+                    refreshKeyDictionaries()
+                    _selectedDictionaryId.value = dict.id
+                    notifyUser(true, "Dicionário Baixado!", "\"${dict.name}\" pronto com ${dict.keys.size} chave(s) MIFARE.")
+                },
+                onFailure = { err ->
+                    notifyUser(false, "Erro no Download", err.message ?: "Não foi possível baixar o dicionário.")
+                }
+            )
+            _isBusy.value = false
+        }
+    }
+
+    fun importCustomDictionary(name: String, rawText: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            io.github.leandromeda.nfcpulse.data.chameleon.ChameleonToolsHelper.saveCustomDictionary(app, name, rawText).fold(
+                onSuccess = { dict ->
+                    refreshKeyDictionaries()
+                    _selectedDictionaryId.value = dict.id
+                    notifyUser(true, "Dicionário Salvo!", "\"${dict.name}\" importado com ${dict.keys.size} chave(s).")
+                },
+                onFailure = { err ->
+                    notifyUser(false, "Importação Inválida", err.message ?: "Nenhuma chave Hex válida encontrada.")
+                }
+            )
+        }
+    }
+
+    fun deleteKeyDictionary(id: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            io.github.leandromeda.nfcpulse.data.chameleon.ChameleonToolsHelper.deleteCustomDictionary(app, id)
+            refreshKeyDictionaries()
+        }
+    }
+
+    // ==================== 3. ACTIVE AUTHENTICATION TRACE ====================
+
+    fun runActiveAuthTrace(block: Int, useKeyB: Boolean, keyHex: String) {
+        if (!client.isConnected) {
+            notifyUser(false, "Chameleon Desconectado", "Conecte o Chameleon Ultra ou use o Modo Demo primeiro.")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            _isBusy.value = true
+            val keyType = if (useKeyB) 0x61 else 0x60
+            runCatching { client.runActiveAuthTrace(block, keyType, keyHex) }.fold(
+                onSuccess = { report ->
+                    _authTraceReport.value = report
+                    notifyUser(
+                        report.authenticated,
+                        if (report.authenticated) "Trace de Autenticação OK!" else "Autenticação Recusada",
+                        "UID ${report.uidHex} • Bloco #${report.block} • ${report.steps.size} etapa(s) registradas."
+                    )
+                },
+                onFailure = { err -> notifyUser(false, "Erro no Auth Trace", err.message ?: "Falha na inspeção.") }
+            )
+            _isBusy.value = false
+        }
+    }
+
+    // ==================== 4. MIFARE CLASSIC GEN4 (MAGIC CARD) ====================
+
+    fun readGen4Config(passwordHex: String) {
+        if (!client.isConnected) {
+            notifyUser(false, "Chameleon Desconectado", "Conecte o Chameleon Ultra ou use o Modo Demo primeiro.")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            _isBusy.value = true
+            runCatching {
+                val cmd = io.github.leandromeda.nfcpulse.data.chameleon.ChameleonToolsHelper.buildGen4GetConfigCommand(passwordHex)
+                val resp = client.sendRawHf14A(cmd.toHex())
+                io.github.leandromeda.nfcpulse.data.chameleon.ChameleonToolsHelper.parseGen4ConfigResponse(resp)
+            }.fold(
+                onSuccess = { summary ->
+                    _gen4ConfigSummary.value = summary
+                    notifyUser(true, "Configuração Gen4 Lida", "${summary.profileLabel} • ${summary.shadowModeLabel} • UID ${summary.uidLengthBytes}B")
+                },
+                onFailure = { err -> notifyUser(false, "Falha ao Ler Gen4", err.message ?: "Encoste um cartão mágico Gen4 GTU e confira a senha.") }
+            )
+            _isBusy.value = false
+        }
+    }
+
+    fun applyGen4Config(
+        passwordHex: String,
+        profile: io.github.leandromeda.nfcpulse.data.chameleon.Gen4CardProfile,
+        shadowMode: io.github.leandromeda.nfcpulse.data.chameleon.Gen4ShadowMode
+    ) {
+        if (!client.isConnected) {
+            notifyUser(false, "Chameleon Desconectado", "Conecte o Chameleon Ultra ou use o Modo Demo primeiro.")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            _isBusy.value = true
+            runCatching {
+                val cmd = io.github.leandromeda.nfcpulse.data.chameleon.ChameleonToolsHelper.buildGen4SetConfigCommand(
+                    passwordHex = passwordHex,
+                    profile = profile,
+                    shadowMode = shadowMode
+                )
+                client.sendRawHf14A(cmd.toHex())
+                val readBack = client.sendRawHf14A(
+                    io.github.leandromeda.nfcpulse.data.chameleon.ChameleonToolsHelper.buildGen4GetConfigCommand(passwordHex).toHex()
+                )
+                io.github.leandromeda.nfcpulse.data.chameleon.ChameleonToolsHelper.parseGen4ConfigResponse(readBack)
+            }.fold(
+                onSuccess = { summary ->
+                    _gen4ConfigSummary.value = summary
+                    notifyUser(true, "Cartão Gen4 Configurado!", "${profile.labelPt} • Shadow: ${shadowMode.labelPt}")
+                },
+                onFailure = { err -> notifyUser(false, "Erro ao Configurar Gen4", err.message ?: "Verifique se o cartão é Gen4 GTU e a senha.") }
             )
             _isBusy.value = false
         }
@@ -517,7 +730,7 @@ class ChameleonViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    // ==================== SNIFFERS, FIELD & RAW CONSOLE ====================
+    // ==================== SNIFFERS, LF SIGNAL ANALYSIS, FIELD & RAW CONSOLE ====================
 
     fun runHfSniffer() {
         viewModelScope.launch(Dispatchers.IO) {
@@ -539,9 +752,11 @@ class ChameleonViewModel(application: Application) : AndroidViewModel(applicatio
             _isBusy.value = true
             runCatching { client.sniffLf(3000) }.fold(
                 onSuccess = { data ->
-                    val entry = if (data.isEmpty()) "[LF Sniff] Nenhum sinal 125 kHz capturado." else "[LF Sniff • ${data.size} B] ${data.toHex(" ")}"
+                    val analysis = io.github.leandromeda.nfcpulse.data.chameleon.ChameleonToolsHelper.analyzeLfSignal(data)
+                    _lfSignalAnalysis.value = analysis
+                    val entry = if (data.isEmpty()) "[LF Sniff] Nenhum sinal 125 kHz capturado." else "[LF • ${data.size} amostras • ${analysis.estimatedModulation}] ${analysis.rawHexPreview}"
                     _sniffLog.value = (listOf(entry) + _sniffLog.value).take(30)
-                    notifyUser(true, "Sniffer LF Concluído", entry)
+                    notifyUser(true, "Análise LF Concluída", "${data.size} amostras • ${analysis.estimatedModulation}")
                 },
                 onFailure = { err -> notifyUser(false, "Erro no Sniffer LF", err.message ?: "Falha.") }
             )

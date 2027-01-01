@@ -366,6 +366,8 @@ class VirtualChameleonTransport : ChameleonTransport {
     private var blePin = "123456"
     private var sleepTimeout = 30
     private var longPressMs = 1000
+    private val demoBlocks = mutableMapOf<Int, ByteArray>()
+    private var demoGen4Config = byteArrayOf(0x00, 0x00, 0x04, 0x00, 0x04, 0x00, 0x08)
 
     private val hfEnabled = BooleanArray(8) { it < 4 }
     private val lfEnabled = BooleanArray(8) { it < 3 }
@@ -531,7 +533,22 @@ class VirtualChameleonTransport : ChameleonTransport {
             ChameleonCommand.MF1_SUPPORT_DETECT.code -> reply(frame.command, 0)
             ChameleonCommand.MF1_NT_LEVEL_DETECT.code -> reply(frame.command, 0, byteArrayOf(0x01)) // Weak PRNG
             ChameleonCommand.MF1_CHECK_KEY.code -> reply(frame.command, 0)
-            ChameleonCommand.MF1_READ_BLOCK.code -> reply(frame.command, 0, byteArrayOf(0xDE.toByte(), 0xAD.toByte(), 0xBE.toByte(), 0xEF.toByte(), 0x22, 0x08, 0x04, 0x00, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69))
+            ChameleonCommand.MF1_READ_BLOCK.code -> {
+                val blk = d.getOrNull(1)?.toInt()?.and(0xFF) ?: 0
+                val blockBytes = if (blk == 0) {
+                    byteArrayOf(0xDE.toByte(), 0xAD.toByte(), 0xBE.toByte(), 0xEF.toByte(), 0x22, 0x08, 0x04, 0x00, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69)
+                } else {
+                    demoBlocks[blk] ?: ChameleonToolsHelper.encodeMifareValueBlock(150, blk)
+                }
+                reply(frame.command, 0, blockBytes)
+            }
+            ChameleonCommand.MF1_WRITE_BLOCK.code -> {
+                if (d.size >= 24) {
+                    val blk = d[1].toInt() and 0xFF
+                    demoBlocks[blk] = d.copyOfRange(8, 24)
+                }
+                reply(frame.command, 0)
+            }
             ChameleonCommand.SCAN_EM410X_TAG.code -> reply(frame.command, 0, byteArrayOf(0x10, 0x00, 0x4A, 0x8F.toByte(), 0x2C))
             ChameleonCommand.SCAN_HID_PROX_TAG.code -> reply(frame.command, 0, byteArrayOf(0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x1A, 0x2B, 0x00, 0x00, 0x3C, 0x4D))
             ChameleonCommand.SCAN_VIKING_TAG.code -> reply(frame.command, 0, byteArrayOf(0x12, 0x34, 0x56, 0x78))
@@ -556,8 +573,32 @@ class VirtualChameleonTransport : ChameleonTransport {
             ChameleonCommand.MF1_SET_ANTI_COLLISION.code -> reply(frame.command, 0)
 
             ChameleonCommand.HF14A_SNIFF.code -> reply(frame.command, 0x00, byteArrayOf(0x26, 0x04, 0x00, 0x93.toByte(), 0x20, 0xDE.toByte(), 0xAD.toByte(), 0xBE.toByte(), 0xEF.toByte(), 0x60, 0x00))
-            ChameleonCommand.LF_SNIFF.code -> reply(frame.command, 0x40, byteArrayOf(0xFF.toByte(), 0x80.toByte(), 0x10, 0x00, 0x4A, 0x8F.toByte(), 0x2C))
-            ChameleonCommand.HF14A_RAW_COMMAND.code -> reply(frame.command, 0x00, byteArrayOf(0x90.toByte(), 0x00))
+            ChameleonCommand.LF_SNIFF.code -> {
+                // Realistic 96-sample ASK/Manchester 125 kHz waveform for Demo LF Signal Analysis
+                val wave = ByteArray(96) { i ->
+                    val bit = ((i / 6) % 2 == 0) xor ((i / 18) % 3 == 0)
+                    val base = if (bit) 208 else 52
+                    val ripple = ((i * 19) % 14) - 7
+                    (base + ripple).coerceIn(10, 245).toByte()
+                }
+                reply(frame.command, 0x40, wave)
+            }
+            ChameleonCommand.HF14A_RAW_COMMAND.code -> {
+                // Check if this is a Gen4 0xCF command (payload header is 6 bytes before raw bytes)
+                val raw = if (d.size > 6) d.copyOfRange(6, d.size) else ByteArray(0)
+                if (raw.size >= 6 && raw[0] == 0xCF.toByte()) {
+                    when (raw[5]) {
+                        0xC6.toByte() -> reply(frame.command, 0x00, demoGen4Config)
+                        0xF0.toByte() -> {
+                            if (raw.size > 6) demoGen4Config = raw.copyOfRange(6, raw.size)
+                            reply(frame.command, 0x00, byteArrayOf(0x90.toByte(), 0x00))
+                        }
+                        else -> reply(frame.command, 0x00, byteArrayOf(0x90.toByte(), 0x00))
+                    }
+                } else {
+                    reply(frame.command, 0x00, byteArrayOf(0x90.toByte(), 0x00))
+                }
+            }
 
             // Emulator Config & MFKey32
             ChameleonCommand.MF1_GET_EMULATOR_CONFIG.code -> reply(

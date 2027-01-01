@@ -346,14 +346,17 @@ class ChameleonClient {
         )
     }
 
-    suspend fun checkMifareKeysDictionary(sector: Int = 0): Pair<String?, String?> {
+    suspend fun checkMifareKeysDictionary(
+        sector: Int = 0,
+        customKeys: List<String> = ChameleonToolsHelper.BUILT_IN_DEFAULT_KEYS
+    ): Pair<String?, String?> {
         setReaderMode(true)
-        val dict = listOf("FFFFFFFFFFFF", "A0A1A2A3A4A5", "D3F7D3F7D3F7", "000000000000", "B0B1B2B3B4B5", "AABBCCDDEEFF")
+        val dict = customKeys.ifEmpty { ChameleonToolsHelper.BUILT_IN_DEFAULT_KEYS }
         val block = sector * 4
         var keyA: String? = null
         var keyB: String? = null
         for (k in dict) {
-            val kb = HexUtils.hexToBytes(k)
+            val kb = runCatching { HexUtils.hexToBytes(k) }.getOrNull()?.takeIf { it.size == 6 } ?: continue
             if (keyA == null && runCatching { sendCmd(ChameleonCommand.MF1_CHECK_KEY, byteArrayOf(0x60, block.toByte()) + kb).status == 0 }.getOrDefault(false)) {
                 keyA = k
             }
@@ -363,6 +366,100 @@ class ChameleonClient {
             if (keyA != null && keyB != null) break
         }
         return keyA to keyB
+    }
+
+    suspend fun readMifareBlock(block: Int, keyType: Int, keyHex: String): ByteArray {
+        setReaderMode(true)
+        val key = HexUtils.hexToBytes(keyHex)
+        require(key.size == 6) { "Chave MIFARE deve ter 6 bytes (12 dígitos Hex)." }
+        val payload = byteArrayOf(keyType.toByte(), block.toByte()) + key
+        return sendCmd(ChameleonCommand.MF1_READ_BLOCK, payload, timeoutMs = 5_000L).data
+    }
+
+    suspend fun writeMifareBlock(block: Int, keyType: Int, keyHex: String, data16: ByteArray) {
+        setReaderMode(true)
+        val key = HexUtils.hexToBytes(keyHex)
+        require(key.size == 6) { "Chave MIFARE deve ter 6 bytes (12 dígitos Hex)." }
+        require(data16.size == 16) { "Um bloco MIFARE tem exatamente 16 bytes." }
+        val payload = byteArrayOf(keyType.toByte(), block.toByte()) + key + data16
+        sendCmd(ChameleonCommand.MF1_WRITE_BLOCK, payload, timeoutMs = 5_000L)
+    }
+
+    suspend fun runActiveAuthTrace(block: Int, keyType: Int, keyHex: String): AuthTraceReport {
+        setReaderMode(true)
+        val key = HexUtils.hexToBytes(keyHex)
+        require(key.size == 6) { "Chave MIFARE deve ter 6 bytes (12 dígitos Hex)." }
+        val keyTypeLabel = if (keyType == 0x60) "Key A (0x60)" else "Key B (0x61)"
+        val steps = mutableListOf<AuthTraceStep>()
+
+        // Step 1: Anti-collision / Select 14443-A
+        val t1 = android.os.SystemClock.elapsedRealtime()
+        val scan = scanHf14A()
+        val dt1 = (android.os.SystemClock.elapsedRealtime() - t1).coerceAtLeast(1L)
+        if (scan == null) {
+            steps += AuthTraceStep(1, "Seleção ISO 14443-A (REQA)", "26 / 93 20", "(sem resposta)", false, dt1, "Nenhum cartão HF detectado na antena.")
+            return AuthTraceReport("—", "—", "—", block, keyTypeLabel, keyHex.uppercase(), false, steps)
+        }
+        steps += AuthTraceStep(
+            1,
+            "Seleção ISO 14443-A",
+            "CMD 2000 (SCAN_14A)",
+            "UID=${scan.uidHex} ATQA=${scan.atqaHex} SAK=${scan.sakHex}",
+            true,
+            dt1,
+            scan.extraSummary
+        )
+
+        // Step 2: MIFARE Classic Auth with known key
+        val t2 = android.os.SystemClock.elapsedRealtime()
+        val authPayload = byteArrayOf(keyType.toByte(), block.toByte()) + key
+        val authResp = runCatching { sendCmd(ChameleonCommand.MF1_CHECK_KEY, authPayload, timeoutMs = 5_000L) }
+        val dt2 = (android.os.SystemClock.elapsedRealtime() - t2).coerceAtLeast(1L)
+        val authOk = authResp.isSuccess && authResp.getOrNull()?.status == 0
+        steps += AuthTraceStep(
+            2,
+            "Autenticação Crypto-1 ($keyTypeLabel)",
+            "${"%02X %02X".format(keyType, block)} ${key.toHex(" ")}",
+            if (authOk) "STATUS=0x00 (AUTH OK)" else "ERR (${authResp.exceptionOrNull()?.message ?: "Chave recusada"})",
+            authOk,
+            dt2,
+            if (authOk) "Autenticação aceita no bloco #$block (Setor ${block / 4})." else "Cartão recusou a chave informada."
+        )
+
+        // Step 3: Read authenticated block bytes
+        if (authOk) {
+            val t3 = android.os.SystemClock.elapsedRealtime()
+            val readRes = runCatching { sendCmd(ChameleonCommand.MF1_READ_BLOCK, authPayload, timeoutMs = 5_000L).data }
+            val dt3 = (android.os.SystemClock.elapsedRealtime() - t3).coerceAtLeast(1L)
+            val blockData = readRes.getOrNull()
+            val vb = blockData?.let { ChameleonToolsHelper.decodeMifareValueBlock(block, it) }
+            val detail = when {
+                blockData == null -> "Falha ao ler bloco após autenticação."
+                vb?.isValidValueBlock == true -> "Value Block válido • Valor=${vb.value} (Backup #${vb.backupAddress})"
+                block % 4 == 3 -> "Sector Trailer (Chaves & Access Bits)"
+                else -> "Bloco de dados padrão (${blockData.size} bytes)"
+            }
+            steps += AuthTraceStep(
+                3,
+                "Leitura do Bloco #$block",
+                "30 ${"%02X".format(block)}",
+                blockData?.toHex(" ") ?: "(erro)",
+                blockData != null,
+                dt3,
+                detail
+            )
+        }
+
+        return AuthTraceReport(
+            uidHex = scan.uidHex,
+            atqaHex = scan.atqaHex,
+            sakHex = scan.sakHex,
+            block = block,
+            keyTypeLabel = keyTypeLabel,
+            keyHex = keyHex.uppercase(),
+            authenticated = authOk,
+            steps = steps
+        )
     }
 
     suspend fun setHfField(on: Boolean) {
