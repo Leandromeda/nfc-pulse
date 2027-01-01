@@ -9,8 +9,10 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -44,8 +46,13 @@ import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Nfc
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.TableChart
@@ -76,6 +83,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -96,12 +105,16 @@ import io.github.leandromeda.nfcpulse.domain.model.RecordDraft
 import io.github.leandromeda.nfcpulse.domain.model.RecordKind
 import io.github.leandromeda.nfcpulse.ui.components.CompactButtonPadding
 import io.github.leandromeda.nfcpulse.ui.components.InstalledAppPickerDialog
+import io.github.leandromeda.nfcpulse.ui.components.MorphBlobPink
 import io.github.leandromeda.nfcpulse.ui.components.NfcWriteAnimation
 import io.github.leandromeda.nfcpulse.ui.components.PairedBluetoothPickerDialog
 import io.github.leandromeda.nfcpulse.ui.components.QrCodeDialog
 import io.github.leandromeda.nfcpulse.ui.components.SingleLineText
+import io.github.leandromeda.nfcpulse.ui.theme.PulseAmber
 import io.github.leandromeda.nfcpulse.ui.theme.PulseCoral
 import io.github.leandromeda.nfcpulse.ui.theme.PulseEmerald
+import io.github.leandromeda.nfcpulse.ui.theme.PulseSky
+import io.github.leandromeda.nfcpulse.ui.theme.PulseTeal
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -268,6 +281,181 @@ fun WriteScreen(
                             Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             SingleLineText("Opções")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Rich Quick-Start Dashboard while no draft records have been added yet
+        if (drafts.isEmpty()) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SingleLineText(
+                        "Acesso Rápido",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = { showPickerSheet = true }) {
+                        SingleLineText("Ver todos (${RecordKind.entries.size - 2})")
+                    }
+                }
+            }
+
+            item {
+                val quickRows = listOf(
+                    listOf(
+                        QuickRecordItem(RecordKind.WIFI, "Wi-Fi", "Rede e senha", Icons.Rounded.Wifi, PulseTeal),
+                        QuickRecordItem(RecordKind.URL, "Link / URL", "Site ou perfil", Icons.Rounded.Link, PulseSky)
+                    ),
+                    listOf(
+                        QuickRecordItem(RecordKind.CONTACT, "Contato", "Cartão vCard", Icons.Rounded.Contacts, PulseEmerald),
+                        QuickRecordItem(RecordKind.CRYPTO_PIX, "PIX / Cripto", "Copia e cola", Icons.Rounded.Payments, PulseAmber)
+                    ),
+                    listOf(
+                        QuickRecordItem(RecordKind.ADDRESS, "Endereço", "Usar GPS atual", Icons.Rounded.LocationOn, PulseCoral),
+                        QuickRecordItem(RecordKind.SOCIAL, "Redes Sociais", "WhatsApp, IG...", Icons.Rounded.Public, MorphBlobPink)
+                    ),
+                    listOf(
+                        QuickRecordItem(RecordKind.ENCRYPTED_NOTE, "Nota Secreta", "Cofre AES-256", Icons.Rounded.Lock, PulseAmber),
+                        QuickRecordItem(RecordKind.APP_AAR, "Aplicativo", "Abrir um app", Icons.Rounded.Apps, PulseSky)
+                    )
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    quickRows.forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowItems.forEach { q ->
+                                QuickRecordTile(
+                                    item = q,
+                                    onClick = {
+                                        editingDraft = null
+                                        editingKind = q.kind
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        onClick = onImportFromTag,
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, PulseTeal.copy(alpha = 0.25f)),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Nfc, null, tint = PulseTeal, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                SingleLineText("Ler de Tag", style = MaterialTheme.typography.labelLarge)
+                                SingleLineText("Editar existente", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    Surface(
+                        onClick = { showImportCsvDialog = true },
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, PulseSky.copy(alpha = 0.25f)),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.TableChart, null, tint = PulseSky, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                SingleLineText("Importar CSV", style = MaterialTheme.typography.labelLarge)
+                                SingleLineText("Carregar lote", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (savedTemplates.isNotEmpty()) {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                SingleLineText("Perfis Salvos (${savedTemplates.size})", style = MaterialTheme.typography.titleSmall)
+                                TextButton(
+                                    onClick = { showTemplatesDialog = true },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                ) {
+                                    SingleLineText("Gerenciar")
+                                }
+                            }
+                            savedTemplates.take(3).forEach { tpl ->
+                                Surface(
+                                    onClick = { onLoadTemplate(tpl, false) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainer
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Rounded.FolderOpen, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(10.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            SingleLineText(tpl.name, style = MaterialTheme.typography.labelLarge)
+                                            SingleLineText(
+                                                "${tpl.recordCount} registro(s) • ~${tpl.estimatedBytes} B",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        SingleLineText("Abrir", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SingleLineText("Capacidade das Tags NTAG", style = MaterialTheme.typography.titleSmall)
+                            ChipCapacityRow("NTAG213", "144 B", "Links, PIX, Wi-Fi simples", 0.24f, PulseTeal)
+                            ChipCapacityRow("NTAG215", "504 B", "vCard, Cofre AES-256, Amiibo", 0.58f, PulseSky)
+                            ChipCapacityRow("NTAG216", "888 B", "Vários registros + automações", 1.0f, MorphBlobPink)
                         }
                     }
                 }
@@ -1802,6 +1990,92 @@ private fun ContactPickerActionSection(
                 text = errorMessage,
                 style = MaterialTheme.typography.bodySmall,
                 color = PulseCoral
+            )
+        }
+    }
+}
+
+private data class QuickRecordItem(
+    val kind: RecordKind,
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val accent: Color
+)
+
+@Composable
+private fun QuickRecordTile(
+    item: QuickRecordItem,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, item.accent.copy(alpha = 0.22f)),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(11.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = item.accent.copy(alpha = 0.14f),
+                modifier = Modifier.size(36.dp)
+            ) {
+                Icon(
+                    item.icon,
+                    contentDescription = null,
+                    tint = item.accent,
+                    modifier = Modifier.padding(8.dp)
+                )
+            }
+            Spacer(Modifier.width(9.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                SingleLineText(item.title, style = MaterialTheme.typography.labelLarge)
+                SingleLineText(
+                    item.subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChipCapacityRow(
+    name: String,
+    capacity: String,
+    hint: String,
+    fraction: Float,
+    color: Color
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SingleLineText("$name • $hint", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(6.dp))
+            SingleLineText(capacity, style = MaterialTheme.typography.labelSmall, color = color)
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(5.dp)
+                .clip(RoundedCornerShape(50))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction.coerceIn(0.08f, 1f))
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(color)
             )
         }
     }
