@@ -69,6 +69,7 @@ import io.github.leandromeda.nfcpulse.data.nfc.DeviceNfcHardwareReport
 import io.github.leandromeda.nfcpulse.data.nfc.HardwareBadgeState
 import io.github.leandromeda.nfcpulse.data.nfc.NfcHardwareDiagnostics
 import io.github.leandromeda.nfcpulse.ui.components.CompactButtonPadding
+import io.github.leandromeda.nfcpulse.ui.components.DittoCardPuterBridgeAnimation
 import io.github.leandromeda.nfcpulse.ui.components.DittoHardwareHeroAnimation
 import io.github.leandromeda.nfcpulse.ui.components.InfoKeyValueRow
 import io.github.leandromeda.nfcpulse.ui.components.SectionHeader
@@ -348,6 +349,32 @@ fun CardPuterAdvScreen(
                 subtitle = "Integre seu CardPuter Adv com Cap ST25R3916, Unit NFC, RFID2 ou PN532 via USB-C, Wi-Fi (Bruce) ou arquivos .nfc",
                 icon = Icons.Rounded.DeveloperBoard
             )
+        }
+
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                border = BorderStroke(1.dp, PulseSky.copy(alpha = 0.28f))
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    DittoCardPuterBridgeAnimation()
+                    SingleLineText(
+                        "Ponte RF & Serial NFCitto ↔ CardPuter",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        "Comunicação direta por cabo USB-C OTG ou Wi-Fi local (Bruce WebUI).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
 
         // 1. USB-C OTG Serial Bridge

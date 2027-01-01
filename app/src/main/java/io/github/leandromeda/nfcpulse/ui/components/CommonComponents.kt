@@ -93,8 +93,8 @@ fun NfcStatusBanner(
             modifier = Modifier.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Rounded.Nfc, contentDescription = null, tint = fg, modifier = Modifier.size(26.dp))
-            Spacer(Modifier.width(12.dp))
+            DittoSleepyNfcAnimation(size = 48.dp)
+            Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 SingleLineText(
                     text = if (!hasNfcHardware) "NFC indisponível" else "NFC desativado",
@@ -293,9 +293,8 @@ fun ActiveNfcOperationDialog(
                     is NfcOperationMode.SetNtagPassword, is NfcOperationMode.RemoveNtagPassword -> NfcLockAnimation(isDangerPermanent = false, size = 145.dp)
                     is NfcOperationMode.ApduTransceive, is NfcOperationMode.RawMemoryRead -> NfcApduStreamAnimation()
                     NfcOperationMode.SignalBenchmark -> NfcBenchmarkAnimation()
-                    NfcOperationMode.VerifyNxpOriginality -> NfcScanAnimation(size = 150.dp, isSuccess = false)
-                    NfcOperationMode.CompareCaptureA -> NfcCloneAnimation(isWritingTargetPhase = false, size = 145.dp)
-                    NfcOperationMode.CompareCaptureB -> NfcCloneAnimation(isWritingTargetPhase = true, size = 145.dp)
+                    NfcOperationMode.VerifyNxpOriginality -> DittoNxpDetectiveAnimation(isVerifiedOriginal = null)
+                    NfcOperationMode.CompareCaptureA, NfcOperationMode.CompareCaptureB -> DittoTagDiffAnimation(isIdentical = null)
                     is NfcOperationMode.BindAutomationUid -> NfcAutomationAnimation()
                     NfcOperationMode.IdleRead -> {}
                 }

@@ -250,7 +250,11 @@ fun WriteScreen(
                         .padding(18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    NfcWriteAnimation(size = 136.dp)
+                    if (drafts.isEmpty()) {
+                        io.github.leandromeda.nfcpulse.ui.components.DittoWriterCreateAnimation()
+                    } else {
+                        NfcWriteAnimation(size = 128.dp)
+                    }
                     Spacer(Modifier.height(6.dp))
                     SingleLineText("Construtor NDEF", style = MaterialTheme.typography.titleLarge)
                     Text(

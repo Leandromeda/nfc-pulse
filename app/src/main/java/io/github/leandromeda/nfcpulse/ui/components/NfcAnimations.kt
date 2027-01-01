@@ -56,7 +56,9 @@ fun DrawScope.drawMorphMascot(
     wideEyes: Boolean = false,
     wearingGlasses: Boolean = false,
     morphIntoCardFraction: Float = 0f,
-    eyeLookOffset: Offset = Offset.Zero
+    eyeLookOffset: Offset = Offset.Zero,
+    sleepy: Boolean = false,
+    dizzy: Boolean = false
 ) {
     val squashX = 1f + wobble * 0.08f
     val squashY = 1f - wobble * 0.07f
@@ -159,7 +161,22 @@ fun DrawScope.drawMorphMascot(
     val leftEye = Offset(center.x - eyeSpread + eyeLookOffset.x, eyeY)
     val rightEye = Offset(center.x + eyeSpread + eyeLookOffset.x, eyeY)
 
-    if (wideEyes) {
+    if (sleepy) {
+        val w = eyeR * 1.6f
+        listOf(leftEye, rightEye).forEach { eye ->
+            val lid = Path().apply {
+                moveTo(eye.x - w, eye.y)
+                quadraticTo(eye.x, eye.y + w * 0.75f, eye.x + w, eye.y)
+            }
+            drawPath(lid, MorphFaceDark, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+        }
+    } else if (dizzy) {
+        val r = eyeR * 1.45f
+        listOf(leftEye, rightEye).forEach { eye ->
+            drawLine(MorphFaceDark, eye + Offset(-r, -r), eye + Offset(r, r), strokeWidth = 2.1.dp.toPx(), cap = StrokeCap.Round)
+            drawLine(MorphFaceDark, eye + Offset(r, -r), eye + Offset(-r, r), strokeWidth = 2.1.dp.toPx(), cap = StrokeCap.Round)
+        }
+    } else if (wideEyes) {
         val wideR = eyeR * 2.35f
         val pupilR = eyeR * 1.15f
         val shineR = eyeR * 0.45f
@@ -188,7 +205,7 @@ fun DrawScope.drawMorphMascot(
         drawCircle(MorphFaceDark, radius = eyeR, center = rightEye)
     }
 
-    if (determined && !wideEyes) {
+    if (determined && !wideEyes && !sleepy && !dizzy) {
         drawLine(MorphFaceDark, leftEye + Offset(-eyeR, -eyeR * 1.4f), leftEye + Offset(eyeR * 1.2f, -eyeR * 0.6f), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
         drawLine(MorphFaceDark, rightEye + Offset(eyeR, -eyeR * 1.4f), rightEye + Offset(-eyeR * 1.2f, -eyeR * 0.6f), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
     }
@@ -204,21 +221,33 @@ fun DrawScope.drawMorphMascot(
     drawCircle(MorphBlobCheek.copy(alpha = 0.48f), radius = eyeR * 1.45f, center = Offset(leftEye.x - eyeR * 1.6f, eyeY + eyeR * (if (wideEyes) 2.5f else 1.7f)))
     drawCircle(MorphBlobCheek.copy(alpha = 0.48f), radius = eyeR * 1.45f, center = Offset(rightEye.x + eyeR * 1.6f, eyeY + eyeR * (if (wideEyes) 2.5f else 1.7f)))
 
-    if (wideEyes) {
-        // Cute surprised "O" mouth
-        val mouthCenter = Offset(center.x + eyeLookOffset.x * 0.5f, eyeY + ry * 0.40f)
-        val mw = rx * 0.22f
-        val mh = ry * 0.26f
+    if (wideEyes || sleepy) {
+        // Cute surprised "O" mouth (or tiny relaxed snoozing oval)
+        val mouthCenter = Offset(center.x + eyeLookOffset.x * 0.5f, eyeY + ry * (if (sleepy) 0.34f else 0.40f))
+        val mw = rx * (if (sleepy) 0.14f else 0.22f)
+        val mh = ry * (if (sleepy) 0.16f else 0.26f)
         drawOval(
             color = MorphFaceDark,
             topLeft = Offset(mouthCenter.x - mw / 2f, mouthCenter.y - mh / 2f),
             size = Size(mw, mh)
         )
-        drawOval(
-            color = MorphBlobCheek.copy(alpha = 0.85f),
-            topLeft = Offset(mouthCenter.x - mw * 0.30f, mouthCenter.y + mh * 0.04f),
-            size = Size(mw * 0.60f, mh * 0.36f)
-        )
+        if (!sleepy) {
+            drawOval(
+                color = MorphBlobCheek.copy(alpha = 0.85f),
+                topLeft = Offset(mouthCenter.x - mw * 0.30f, mouthCenter.y + mh * 0.04f),
+                size = Size(mw * 0.60f, mh * 0.36f)
+            )
+        }
+    } else if (dizzy) {
+        // Cute wavy confused mouth
+        val sy = eyeY + ry * 0.30f
+        val sw = rx * 0.36f
+        val wavy = Path().apply {
+            moveTo(center.x - sw, sy)
+            quadraticTo(center.x - sw * 0.5f, sy - ry * 0.10f, center.x, sy)
+            quadraticTo(center.x + sw * 0.5f, sy + ry * 0.10f, center.x + sw, sy)
+        }
+        drawPath(wavy, MorphFaceDark, style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round))
     } else {
         // Wide friendly smile
         val smilePath = Path().apply {
@@ -841,4 +870,525 @@ private fun DrawScope.drawCheckmarkBadge(center: Offset, radius: Float, color: C
         lineTo(center.x + radius * 0.45f, center.y - radius * 0.32f)
     }
     drawPath(path, Color.White, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+}
+
+/**
+ * 12. WRITER STUDIO MASCOT (Gravar empty state)
+ * Creative Ditto mascot hovering a glowing stylus beside a blank NFC tag with floating idea sparks.
+ */
+@Composable
+fun DittoWriterCreateAnimation(modifier: Modifier = Modifier) {
+    val inf = rememberInfiniteTransition(label = "writerCreateMascot")
+    val phase by inf.animateFloat(0f, (2f * PI).toFloat(), infiniteRepeatable(tween(2200, easing = LinearEasing)), label = "phase")
+    val writeMotion by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "write")
+
+    Canvas(modifier = modifier.size(width = 186.dp, height = 84.dp)) {
+        val cy = size.height * 0.56f
+        val mascotCenter = Offset(size.width * 0.34f, cy + sin(phase) * 2.5.dp.toPx())
+        val tagLeft = size.width * 0.58f
+        val tagTop = cy - 22.dp.toPx()
+        val tagW = 54.dp.toPx()
+        val tagH = 42.dp.toPx()
+
+        // Blank NFC tag card on the right
+        drawRoundRect(
+            color = PulseTeal.copy(alpha = 0.14f),
+            topLeft = Offset(tagLeft, tagTop),
+            size = Size(tagW, tagH),
+            cornerRadius = CornerRadius(9.dp.toPx())
+        )
+        drawRoundRect(
+            color = PulseTeal.copy(alpha = 0.65f),
+            topLeft = Offset(tagLeft, tagTop),
+            size = Size(tagW, tagH),
+            cornerRadius = CornerRadius(9.dp.toPx()),
+            style = Stroke(1.8.dp.toPx())
+        )
+        // Animated writing lines appearing on the tag
+        val line1 = 0.35f + 0.65f * writeMotion
+        val line2 = (writeMotion * 1.2f).coerceIn(0f, 1f)
+        drawLine(PulseTeal, Offset(tagLeft + 9.dp.toPx(), tagTop + 14.dp.toPx()), Offset(tagLeft + 9.dp.toPx() + 34.dp.toPx() * line1, tagTop + 14.dp.toPx()), strokeWidth = 2.4.dp.toPx(), cap = StrokeCap.Round)
+        drawLine(PulseSky, Offset(tagLeft + 9.dp.toPx(), tagTop + 24.dp.toPx()), Offset(tagLeft + 9.dp.toPx() + 26.dp.toPx() * line2, tagTop + 24.dp.toPx()), strokeWidth = 2.4.dp.toPx(), cap = StrokeCap.Round)
+        drawLine(MorphBlobPink, Offset(tagLeft + 9.dp.toPx(), tagTop + 33.dp.toPx()), Offset(tagLeft + 9.dp.toPx() + 18.dp.toPx() * line2, tagTop + 33.dp.toPx()), strokeWidth = 2.4.dp.toPx(), cap = StrokeCap.Round)
+
+        // Glowing floating stylus tip between Ditto and the tag
+        val penTip = Offset(tagLeft + 9.dp.toPx() + 24.dp.toPx() * writeMotion, tagTop + 13.dp.toPx() + 10.dp.toPx() * writeMotion)
+        val penTail = penTip + Offset(-16.dp.toPx(), -14.dp.toPx())
+        drawLine(PulseAmber, penTail, penTip, strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
+        drawCircle(Color.White, radius = 2.dp.toPx(), center = penTip)
+
+        // Floating creative idea sparkles
+        listOf(
+            Offset(mascotCenter.x - 32.dp.toPx(), cy - 24.dp.toPx() + sin(phase) * 4.dp.toPx()) to PulseTeal,
+            Offset(mascotCenter.x + 12.dp.toPx(), cy - 31.dp.toPx() + cos(phase) * 3.dp.toPx()) to PulseAmber,
+            Offset(tagLeft + tagW + 8.dp.toPx(), cy - 18.dp.toPx() - sin(phase) * 4.dp.toPx()) to PulseSky
+        ).forEach { (pt, col) ->
+            drawCircle(col.copy(alpha = 0.85f), radius = 3.dp.toPx(), center = pt)
+        }
+
+        drawMorphMascot(
+            center = mascotCenter,
+            radius = 23.dp.toPx(),
+            wobble = sin(phase * 1.5f) * 0.7f,
+            happy = true,
+            eyeLookOffset = Offset(2.5.dp.toPx(), 0f)
+        )
+    }
+}
+
+/**
+ * 13. CARDPUTER ADV BRIDGE MASCOT (USB-C & Wi-Fi link)
+ * Hacker-glasses Ditto exchanging glowing RF/Serial packets with a mini CardPuter Adv keypad device.
+ */
+@Composable
+fun DittoCardPuterBridgeAnimation(modifier: Modifier = Modifier) {
+    val inf = rememberInfiniteTransition(label = "cardPuterMascot")
+    val phase by inf.animateFloat(0f, (2f * PI).toFloat(), infiniteRepeatable(tween(2200, easing = LinearEasing)), label = "phase")
+    val packet by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1300, easing = LinearEasing)), label = "packet")
+
+    Canvas(modifier = modifier.size(width = 230.dp, height = 96.dp)) {
+        val cy = size.height * 0.56f
+        val mascotCenter = Offset(size.width * 0.22f, cy + sin(phase) * 2.5.dp.toPx())
+        val cpLeft = size.width * 0.56f
+        val cpTop = cy - 26.dp.toPx()
+        val cpW = 78.dp.toPx()
+        val cpH = 52.dp.toPx()
+
+        // Glowing USB-C / Wi-Fi link bridge between Ditto and CardPuter Adv
+        val linkStart = Offset(mascotCenter.x + 26.dp.toPx(), cy)
+        val linkEnd = Offset(cpLeft - 4.dp.toPx(), cy)
+        drawLine(PulseTeal.copy(alpha = 0.3f), linkStart, linkEnd, strokeWidth = 2.5.dp.toPx(), cap = StrokeCap.Round)
+        val txPos = Offset(linkStart.x + (linkEnd.x - linkStart.x) * packet, cy - 6.dp.toPx())
+        val rxPos = Offset(linkEnd.x - (linkEnd.x - linkStart.x) * packet, cy + 6.dp.toPx())
+        drawCircle(PulseTeal, radius = 3.5.dp.toPx(), center = txPos)
+        drawCircle(PulseSky, radius = 3.5.dp.toPx(), center = rxPos)
+
+        // Mini CardPuter Adv body (compact cyber handheld with screen + QWERTY dots)
+        drawRoundRect(
+            color = Color(0xFF1F2937),
+            topLeft = Offset(cpLeft, cpTop),
+            size = Size(cpW, cpH),
+            cornerRadius = CornerRadius(10.dp.toPx())
+        )
+        drawRoundRect(
+            color = PulseSky.copy(alpha = 0.65f),
+            topLeft = Offset(cpLeft, cpTop),
+            size = Size(cpW, cpH),
+            cornerRadius = CornerRadius(10.dp.toPx()),
+            style = Stroke(1.8.dp.toPx())
+        )
+        // Mini screen on top half of CardPuter
+        drawRoundRect(
+            color = PulseTeal.copy(alpha = 0.22f),
+            topLeft = Offset(cpLeft + 7.dp.toPx(), cpTop + 6.dp.toPx()),
+            size = Size(cpW - 14.dp.toPx(), 18.dp.toPx()),
+            cornerRadius = CornerRadius(4.dp.toPx())
+        )
+        drawLine(
+            PulseAmber,
+            Offset(cpLeft + 11.dp.toPx(), cpTop + 15.dp.toPx()),
+            Offset(cpLeft + 11.dp.toPx() + (cpW - 26.dp.toPx()) * (0.4f + 0.6f * packet), cpTop + 15.dp.toPx()),
+            strokeWidth = 2.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+        // Mini QWERTY keyboard grid dots on lower half
+        for (row in 0..2) {
+            for (col in 0..6) {
+                val kx = cpLeft + 10.dp.toPx() + col * 9.5.dp.toPx()
+                val ky = cpTop + 30.dp.toPx() + row * 6.5.dp.toPx()
+                drawCircle(Color.White.copy(alpha = if ((row + col) % 3 == 0) 0.65f else 0.3f), radius = 1.6.dp.toPx(), center = Offset(kx, ky))
+            }
+        }
+        // Pulsing RF wave arc above CardPuter antenna
+        val waveAlpha = (1f - packet) * 0.7f
+        drawArc(
+            color = PulseSky.copy(alpha = waveAlpha),
+            startAngle = -140f,
+            sweepAngle = 100f,
+            useCenter = false,
+            topLeft = Offset(cpLeft + cpW - 22.dp.toPx(), cpTop - 14.dp.toPx() - packet * 6.dp.toPx()),
+            size = Size(22.dp.toPx(), 22.dp.toPx()),
+            style = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
+        )
+
+        // Hacker-glasses Ditto
+        drawMorphMascot(
+            center = mascotCenter,
+            radius = 24.dp.toPx(),
+            wobble = sin(phase * 1.4f) * 0.7f,
+            happy = true,
+            wearingGlasses = true,
+            eyeLookOffset = Offset(2.5.dp.toPx(), 0f)
+        )
+    }
+}
+
+/**
+ * 14. NXP ORIGINALITY DETECTIVE MASCOT
+ * Detective Ditto with a sweeping magnifying glass inspecting an ECC-signed NXP chip.
+ * - isVerifiedOriginal == null  -> inspecting
+ * - isVerifiedOriginal == true  -> celebrating verified authentic chip!
+ * - isVerifiedOriginal == false -> wide-eyed alert!
+ */
+@Composable
+fun DittoNxpDetectiveAnimation(
+    isVerifiedOriginal: Boolean? = null,
+    modifier: Modifier = Modifier
+) {
+    val inf = rememberInfiniteTransition(label = "nxpDetectiveMascot")
+    val sweep by inf.animateFloat(0f, (2f * PI).toFloat(), infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "sweep")
+    val pulse by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1200, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
+
+    val accent = when (isVerifiedOriginal) {
+        true -> PulseEmerald
+        false -> PulseAmber
+        null -> PulseTeal
+    }
+
+    Canvas(modifier = modifier.size(width = 190.dp, height = 92.dp)) {
+        val cy = size.height * 0.56f
+        val mascotCenter = Offset(size.width * 0.30f, cy - (if (isVerifiedOriginal == true) pulse * 4.dp.toPx() else 0f))
+        val chipCenter = Offset(size.width * 0.72f, cy)
+        val chipR = 22.dp.toPx()
+
+        // NXP silicon chip with pins
+        for (i in -1..1) {
+            val offset = i * 10.dp.toPx()
+            drawLine(accent.copy(alpha = 0.6f), Offset(chipCenter.x - chipR - 6.dp.toPx(), chipCenter.y + offset), Offset(chipCenter.x + chipR + 6.dp.toPx(), chipCenter.y + offset), strokeWidth = 2.dp.toPx())
+            drawLine(accent.copy(alpha = 0.6f), Offset(chipCenter.x + offset, chipCenter.y - chipR - 6.dp.toPx()), Offset(chipCenter.x + offset, chipCenter.y + chipR + 6.dp.toPx()), strokeWidth = 2.dp.toPx())
+        }
+        drawRoundRect(
+            color = Color(0xFF16202A),
+            topLeft = Offset(chipCenter.x - chipR, chipCenter.y - chipR),
+            size = Size(chipR * 2f, chipR * 2f),
+            cornerRadius = CornerRadius(8.dp.toPx())
+        )
+        drawRoundRect(
+            color = accent,
+            topLeft = Offset(chipCenter.x - chipR, chipCenter.y - chipR),
+            size = Size(chipR * 2f, chipR * 2f),
+            cornerRadius = CornerRadius(8.dp.toPx()),
+            style = Stroke(2.dp.toPx())
+        )
+
+        // Laser scan line across chip or verified badge
+        if (isVerifiedOriginal == true) {
+            drawCheckmarkBadge(chipCenter, 12.dp.toPx(), PulseEmerald)
+        } else {
+            val scanY = chipCenter.y - chipR * 0.65f + chipR * 1.3f * pulse
+            drawLine(accent.copy(alpha = 0.85f), Offset(chipCenter.x - chipR + 4.dp.toPx(), scanY), Offset(chipCenter.x + chipR - 4.dp.toPx(), scanY), strokeWidth = 2.2.dp.toPx(), cap = StrokeCap.Round)
+        }
+
+        // Animated magnifying glass hovering over the chip
+        val lensCenter = chipCenter + Offset(cos(sweep) * 7.dp.toPx(), sin(sweep) * 5.dp.toPx())
+        drawCircle(accent.copy(alpha = 0.16f), radius = 14.dp.toPx(), center = lensCenter)
+        drawCircle(Color.White.copy(alpha = 0.85f), radius = 14.dp.toPx(), center = lensCenter, style = Stroke(2.5.dp.toPx()))
+        drawLine(Color.White.copy(alpha = 0.85f), lensCenter + Offset(10.dp.toPx(), 10.dp.toPx()), lensCenter + Offset(20.dp.toPx(), 20.dp.toPx()), strokeWidth = 3.5.dp.toPx(), cap = StrokeCap.Round)
+
+        drawMorphMascot(
+            center = mascotCenter,
+            radius = 24.dp.toPx(),
+            wobble = sin(sweep) * 0.7f,
+            happy = isVerifiedOriginal != false,
+            wideEyes = isVerifiedOriginal == false,
+            wearingGlasses = isVerifiedOriginal == null,
+            eyeLookOffset = Offset(3.dp.toPx(), sin(sweep) * 1.2.dp.toPx())
+        )
+    }
+}
+
+/**
+ * 15. TAG DIFF JUDGE MASCOT
+ * Center Ditto with eyes darting left <-> right comparing Tag A and Tag B!
+ */
+@Composable
+fun DittoTagDiffAnimation(
+    isIdentical: Boolean? = null,
+    modifier: Modifier = Modifier
+) {
+    val inf = rememberInfiniteTransition(label = "tagDiffMascot")
+    val look by inf.animateFloat(-1f, 1f, infiniteRepeatable(tween(1300, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "look")
+    val bounce by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bounce")
+
+    val accent = when (isIdentical) {
+        true -> PulseEmerald
+        false -> PulseAmber
+        null -> PulseTeal
+    }
+
+    Canvas(modifier = modifier.size(width = 216.dp, height = 88.dp)) {
+        val cy = size.height * 0.56f
+        val leftTag = Offset(size.width * 0.16f, cy)
+        val rightTag = Offset(size.width * 0.84f, cy)
+        val mascotCenter = Offset(size.width * 0.50f, cy - (if (isIdentical == true) bounce * 4.dp.toPx() else 0f))
+
+        // Tag A card (left) & Tag B card (right)
+        listOf(leftTag to PulseTeal, rightTag to if (isIdentical == false) PulseAmber else PulseSky).forEachIndexed { idx, (pt, col) ->
+            val highlight = if (idx == 0) (1f - look).coerceIn(0f, 1f) else (1f + look).coerceIn(0f, 1f)
+            drawRoundRect(
+                color = col.copy(alpha = 0.14f + 0.14f * highlight),
+                topLeft = Offset(pt.x - 20.dp.toPx(), pt.y - 22.dp.toPx()),
+                size = Size(40.dp.toPx(), 44.dp.toPx()),
+                cornerRadius = CornerRadius(8.dp.toPx())
+            )
+            drawRoundRect(
+                color = col.copy(alpha = 0.55f + 0.4f * highlight),
+                topLeft = Offset(pt.x - 20.dp.toPx(), pt.y - 22.dp.toPx()),
+                size = Size(40.dp.toPx(), 44.dp.toPx()),
+                cornerRadius = CornerRadius(8.dp.toPx()),
+                style = Stroke(1.8.dp.toPx())
+            )
+            // Mini data bars inside tag
+            drawLine(col, Offset(pt.x - 11.dp.toPx(), pt.y - 7.dp.toPx()), Offset(pt.x + 11.dp.toPx(), pt.y - 7.dp.toPx()), strokeWidth = 2.2.dp.toPx(), cap = StrokeCap.Round)
+            drawLine(col.copy(alpha = 0.7f), Offset(pt.x - 11.dp.toPx(), pt.y + 2.dp.toPx()), Offset(pt.x + (if (idx == 1 && isIdentical == false) 4.dp.toPx() else 11.dp.toPx()), pt.y + 2.dp.toPx()), strokeWidth = 2.2.dp.toPx(), cap = StrokeCap.Round)
+            drawLine(col.copy(alpha = 0.5f), Offset(pt.x - 11.dp.toPx(), pt.y + 11.dp.toPx()), Offset(pt.x + 6.dp.toPx(), pt.y + 11.dp.toPx()), strokeWidth = 2.2.dp.toPx(), cap = StrokeCap.Round)
+        }
+
+        // Comparison dashed link pulse
+        drawCircle(accent.copy(alpha = 0.75f), radius = 3.dp.toPx(), center = Offset(size.width * (0.50f + look * 0.22f), cy - 28.dp.toPx()))
+
+        // Judge Ditto looking back and forth between Tag A and Tag B
+        drawMorphMascot(
+            center = mascotCenter,
+            radius = 23.dp.toPx(),
+            wobble = look * 0.65f,
+            happy = isIdentical != false,
+            wideEyes = isIdentical == false,
+            eyeLookOffset = Offset(look * 4.5.dp.toPx(), 0f)
+        )
+    }
+}
+
+/**
+ * 16. SLEEPY NFC OFF MASCOT
+ * Cute compact snoozing Ditto with closed eyes and floating "zZz" bubbles when NFC is disabled.
+ */
+@Composable
+fun DittoSleepyNfcAnimation(
+    size: Dp = 48.dp,
+    modifier: Modifier = Modifier
+) {
+    val inf = rememberInfiniteTransition(label = "sleepyNfcMascot")
+    val breath by inf.animateFloat(0f, (2f * PI).toFloat(), infiniteRepeatable(tween(2600, easing = LinearEasing)), label = "breath")
+    val zFloat by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(2200, easing = LinearEasing)), label = "zFloat")
+
+    Canvas(modifier = modifier.size(size)) {
+        val cx = this.size.width * 0.44f
+        val cy = this.size.height * 0.62f
+
+        drawMorphMascot(
+            center = Offset(cx, cy),
+            radius = this.size.minDimension * 0.34f,
+            wobble = sin(breath) * 0.85f,
+            sleepy = true
+        )
+
+        // Two tiny floating Z glyphs drifting up-right
+        listOf(0f, 0.5f).forEach { offset ->
+            val t = (zFloat + offset) % 1f
+            val alpha = sin(t * PI).toFloat().coerceIn(0f, 1f) * 0.85f
+            val zx = this.size.width * (0.72f + 0.14f * t)
+            val zy = this.size.height * (0.42f - 0.32f * t)
+            val zs = (3.5.dp.toPx() + 2.dp.toPx() * t)
+            val zPath = Path().apply {
+                moveTo(zx - zs, zy - zs)
+                lineTo(zx + zs, zy - zs)
+                lineTo(zx - zs, zy + zs)
+                lineTo(zx + zs, zy + zs)
+            }
+            drawPath(zPath, PulseAmber.copy(alpha = alpha), style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+    }
+}
+
+/**
+ * 17. EMPTY STATE / VIRGIN TAG MASCOT (ReadScreen History empty & No-NDEF Tag)
+ */
+@Composable
+fun DittoEmptySearchAnimation(
+    isVirginTag: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val inf = rememberInfiniteTransition(label = "emptySearchMascot")
+    val phase by inf.animateFloat(0f, (2f * PI).toFloat(), infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "phase")
+
+    Canvas(modifier = modifier.size(width = 140.dp, height = 84.dp)) {
+        val cy = size.height * 0.58f
+        val mascotCenter = Offset(size.width * 0.38f, cy + sin(phase) * 2.5.dp.toPx())
+
+        if (isVirginTag) {
+            // Blank fresh tag held beside Ditto
+            val tx = size.width * 0.64f
+            val ty = cy - 18.dp.toPx() - sin(phase) * 3.dp.toPx()
+            drawRoundRect(PulseTeal.copy(alpha = 0.15f), Offset(tx, ty), Size(34.dp.toPx(), 42.dp.toPx()), CornerRadius(7.dp.toPx()))
+            drawRoundRect(PulseTeal.copy(alpha = 0.7f), Offset(tx, ty), Size(34.dp.toPx(), 42.dp.toPx()), CornerRadius(7.dp.toPx()), style = Stroke(1.8.dp.toPx()))
+            // Plus sign in center of blank tag
+            val pc = Offset(tx + 17.dp.toPx(), ty + 21.dp.toPx())
+            drawLine(PulseTeal, pc + Offset(-6.dp.toPx(), 0f), pc + Offset(6.dp.toPx(), 0f), strokeWidth = 2.2.dp.toPx(), cap = StrokeCap.Round)
+            drawLine(PulseTeal, pc + Offset(0f, -6.dp.toPx()), pc + Offset(0f, 6.dp.toPx()), strokeWidth = 2.2.dp.toPx(), cap = StrokeCap.Round)
+        } else {
+            // Curious magnifying glass swaying right
+            val lens = Offset(size.width * 0.72f + cos(phase) * 6.dp.toPx(), cy - 6.dp.toPx() + sin(phase) * 4.dp.toPx())
+            drawCircle(PulseSky.copy(alpha = 0.18f), radius = 13.dp.toPx(), center = lens)
+            drawCircle(PulseSky, radius = 13.dp.toPx(), center = lens, style = Stroke(2.4.dp.toPx()))
+            drawLine(PulseSky, lens + Offset(9.dp.toPx(), 9.dp.toPx()), lens + Offset(18.dp.toPx(), 18.dp.toPx()), strokeWidth = 3.2.dp.toPx(), cap = StrokeCap.Round)
+        }
+
+        drawMorphMascot(
+            center = mascotCenter,
+            radius = 23.dp.toPx(),
+            wobble = sin(phase) * 0.75f,
+            happy = true,
+            eyeLookOffset = Offset(cos(phase) * 3.dp.toPx(), 0f)
+        )
+    }
+}
+
+/**
+ * 18. AES-256 VAULT GUARDIAN MASCOT (Encrypted Note Record)
+ */
+@Composable
+fun DittoVaultGuardianAnimation(
+    isUnlocked: Boolean,
+    size: Dp = 54.dp,
+    modifier: Modifier = Modifier
+) {
+    val inf = rememberInfiniteTransition(label = "vaultGuardianMascot")
+    val pulse by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
+    val accent = if (isUnlocked) PulseEmerald else PulseAmber
+
+    Canvas(modifier = modifier.size(size)) {
+        val cx = this.size.width / 2f
+        val cy = this.size.height * 0.56f
+        drawCircle(accent.copy(alpha = 0.14f + 0.10f * pulse), radius = this.size.minDimension * 0.44f, center = Offset(cx, cy))
+        drawMorphMascot(
+            center = Offset(cx, cy - (if (isUnlocked) pulse * 3.dp.toPx() else 0f)),
+            radius = this.size.minDimension * 0.34f,
+            wobble = (pulse - 0.5f) * 1.1f,
+            happy = isUnlocked,
+            determined = !isUnlocked,
+            wearingGlasses = !isUnlocked
+        )
+    }
+}
+
+/**
+ * 19. UPDATER INTERMEDIATE STATES MASCOT (Checking / Downloading / Error)
+ */
+@Composable
+fun DittoUpdateProgressAnimation(
+    mode: String, // "CHECKING", "DOWNLOADING", "ERROR"
+    progress: Float = 0f,
+    modifier: Modifier = Modifier
+) {
+    val inf = rememberInfiniteTransition(label = "updaterProgressMascot")
+    val spin by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "spin")
+    val bounce by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(750, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bounce")
+    val drop by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "drop")
+
+    val accent = when (mode) {
+        "DOWNLOADING" -> PulseTeal
+        "ERROR" -> PulseCoral
+        else -> PulseSky
+    }
+
+    Canvas(modifier = modifier.size(width = 150.dp, height = 96.dp)) {
+        val cx = size.width / 2f
+        val cy = size.height * 0.58f
+
+        when (mode) {
+            "CHECKING" -> {
+                // Rotating radar sweep arc
+                drawArc(
+                    color = accent.copy(alpha = 0.55f),
+                    startAngle = spin,
+                    sweepAngle = 95f,
+                    useCenter = false,
+                    topLeft = Offset(cx - 38.dp.toPx(), cy - 38.dp.toPx()),
+                    size = Size(76.dp.toPx(), 76.dp.toPx()),
+                    style = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round)
+                )
+                drawMorphMascot(
+                    center = Offset(cx, cy),
+                    radius = 25.dp.toPx(),
+                    wobble = (bounce - 0.5f) * 1.0f,
+                    wearingGlasses = true,
+                    eyeLookOffset = Offset(cos(spin * PI / 180f).toFloat() * 3.dp.toPx(), sin(spin * PI / 180f).toFloat() * 1.5.dp.toPx())
+                )
+            }
+            "DOWNLOADING" -> {
+                // Circular download progress ring around joyfully bouncing Ditto
+                drawCircle(accent.copy(alpha = 0.16f), radius = 38.dp.toPx(), center = Offset(cx, cy), style = Stroke(3.5.dp.toPx()))
+                drawArc(
+                    color = PulseEmerald,
+                    startAngle = -90f,
+                    sweepAngle = 360f * progress.coerceIn(0.05f, 1f),
+                    useCenter = false,
+                    topLeft = Offset(cx - 38.dp.toPx(), cy - 38.dp.toPx()),
+                    size = Size(76.dp.toPx(), 76.dp.toPx()),
+                    style = Stroke(3.5.dp.toPx(), cap = StrokeCap.Round)
+                )
+                // Falling data droplets
+                listOf(-18.dp.toPx(), 0f, 18.dp.toPx()).forEachIndexed { idx, dx ->
+                    val t = (drop + idx * 0.33f) % 1f
+                    drawCircle(PulseSky.copy(alpha = (1f - t) * 0.85f), radius = 2.6.dp.toPx(), center = Offset(cx + dx, cy - 42.dp.toPx() + t * 22.dp.toPx()))
+                }
+                drawMorphMascot(
+                    center = Offset(cx, cy - bounce * 4.dp.toPx()),
+                    radius = 24.dp.toPx(),
+                    wobble = (bounce - 0.5f) * 1.4f,
+                    happy = true
+                )
+            }
+            else -> {
+                // Dizzy error mascot with wobbling alert sparks
+                val shake = sin(spin * PI / 90f).toFloat() * 2.dp.toPx()
+                drawCircle(PulseCoral.copy(alpha = 0.16f), radius = 34.dp.toPx(), center = Offset(cx, cy))
+                drawMorphMascot(
+                    center = Offset(cx + shake, cy),
+                    radius = 25.dp.toPx(),
+                    wobble = (bounce - 0.5f) * 0.9f,
+                    dizzy = true
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 20. DEVELOPER CARD WAVING MASCOT WITH FLOATING HEART
+ */
+@Composable
+fun DittoDeveloperWaveAnimation(
+    size: Dp = 56.dp,
+    modifier: Modifier = Modifier
+) {
+    val inf = rememberInfiniteTransition(label = "devWaveMascot")
+    val bounce by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(950, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bounce")
+    val heartFloat by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "heartFloat")
+
+    Canvas(modifier = modifier.size(size)) {
+        val cx = this.size.width * 0.46f
+        val cy = this.size.height * 0.60f
+
+        drawMorphMascot(
+            center = Offset(cx, cy - bounce * 3.dp.toPx()),
+            radius = this.size.minDimension * 0.34f,
+            wobble = (bounce - 0.5f) * 1.3f,
+            happy = true
+        )
+
+        // Tiny floating heart popping up-right
+        val hAlpha = sin(heartFloat * PI).toFloat().coerceIn(0f, 1f)
+        val hx = this.size.width * 0.78f
+        val hy = this.size.height * (0.42f - 0.28f * heartFloat)
+        val hr = 3.2.dp.toPx()
+        val heartPath = Path().apply {
+            moveTo(hx, hy + hr * 1.2f)
+            cubicTo(hx - hr * 1.9f, hy, hx - hr * 1.6f, hy - hr * 1.6f, hx, hy - hr * 0.4f)
+            cubicTo(hx + hr * 1.6f, hy - hr * 1.6f, hx + hr * 1.9f, hy, hx, hy + hr * 1.2f)
+            close()
+        }
+        drawPath(heartPath, MorphBlobCheek.copy(alpha = hAlpha))
+    }
 }

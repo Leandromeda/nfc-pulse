@@ -94,6 +94,8 @@ import io.github.leandromeda.nfcpulse.data.security.TagVaultCrypto
 import io.github.leandromeda.nfcpulse.domain.model.ParsedNdefRecord
 import io.github.leandromeda.nfcpulse.domain.model.RecordKind
 import io.github.leandromeda.nfcpulse.domain.model.ScannedTagInfo
+import io.github.leandromeda.nfcpulse.ui.components.DittoEmptySearchAnimation
+import io.github.leandromeda.nfcpulse.ui.components.DittoVaultGuardianAnimation
 import io.github.leandromeda.nfcpulse.ui.components.InfoKeyValueRow
 import io.github.leandromeda.nfcpulse.ui.components.NfcScanAnimation
 import io.github.leandromeda.nfcpulse.ui.components.QrCodeDialog
@@ -223,13 +225,19 @@ fun ReadScreen(
                             shape = RoundedCornerShape(16.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow
                         ) {
-                            Text(
-                                text = if (historyItems.isEmpty()) "Nenhuma tag lida ainda. Aproxime uma tag NFC na aba Leitura!"
-                                else "Nenhum resultado encontrado para o filtro atual.",
+                            Column(
                                 modifier = Modifier.fillMaxWidth().padding(18.dp),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                DittoEmptySearchAnimation(isVirginTag = false)
+                                Text(
+                                    text = if (historyItems.isEmpty()) "Nenhuma tag lida ainda. Aproxime uma tag NFC na aba Leitura!"
+                                    else "Nenhum resultado encontrado para o filtro atual.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 } else {
@@ -549,8 +557,8 @@ fun ReadScreen(
                                         .padding(20.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    Icon(Icons.Rounded.Nfc, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(34.dp))
-                                    Spacer(Modifier.height(8.dp))
+                                    DittoEmptySearchAnimation(isVirginTag = true)
+                                    Spacer(Modifier.height(6.dp))
                                     SingleLineText("Sem registros NDEF", style = MaterialTheme.typography.titleMedium)
                                     Text(
                                         text = if (scannedTag.isNdefFormatable)
@@ -886,18 +894,45 @@ private fun NdefRecordCard(
                     color = PulseAmber.copy(alpha = 0.12f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = "Cofre AES-256-GCM bloqueado. Toque em Descriptografar e informe a senha para revelar o conteúdo secreto.",
-                        modifier = Modifier.padding(10.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        DittoVaultGuardianAnimation(isUnlocked = false, size = 48.dp)
+                        Text(
+                            text = "Cofre AES-256-GCM bloqueado. Toque em Descriptografar e informe a senha para revelar o conteúdo secreto.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            } else if (isVault && decryptedText != null) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = PulseEmerald.copy(alpha = 0.10f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        DittoVaultGuardianAnimation(isUnlocked = true, size = 48.dp)
+                        Text(
+                            text = decryptedText!!.ifBlank { "(conteúdo vazio)" },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = PulseEmerald,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             } else {
                 Text(
-                    text = (decryptedText ?: record.content).ifBlank { "(conteúdo vazio)" },
+                    text = record.content.ifBlank { "(conteúdo vazio)" },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (decryptedText != null) PulseEmerald else MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
 

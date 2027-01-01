@@ -52,6 +52,9 @@ import io.github.leandromeda.nfcpulse.domain.model.ReleaseInfo
 import io.github.leandromeda.nfcpulse.domain.model.ThemeMode
 import io.github.leandromeda.nfcpulse.domain.model.UpdateState
 import io.github.leandromeda.nfcpulse.ui.components.CompactButtonPadding
+import io.github.leandromeda.nfcpulse.ui.components.DittoDeveloperWaveAnimation
+import io.github.leandromeda.nfcpulse.ui.components.DittoNxpDetectiveAnimation
+import io.github.leandromeda.nfcpulse.ui.components.DittoUpdateProgressAnimation
 import io.github.leandromeda.nfcpulse.ui.components.DittoUpdateStatusAnimation
 import io.github.leandromeda.nfcpulse.ui.components.SectionHeader
 import io.github.leandromeda.nfcpulse.ui.components.SingleLineText
@@ -145,16 +148,11 @@ fun MoreScreen(
                 Column(modifier = Modifier.fillMaxWidth().padding(18.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                            modifier = Modifier.size(52.dp)
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                            modifier = Modifier.size(58.dp)
                         ) {
-                            Icon(
-                                Icons.Rounded.Verified,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(12.dp)
-                            )
+                            DittoDeveloperWaveAnimation(size = 58.dp)
                         }
                         Spacer(Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -237,6 +235,7 @@ private fun UpdaterCard(
         ) {
             when (updateState) {
                 UpdateState.Idle -> {
+                    DittoUpdateStatusAnimation(isUpToDate = true)
                     Text(
                         "Mantenha o NFCitto sempre atualizado.",
                         style = MaterialTheme.typography.bodyMedium,
@@ -251,13 +250,14 @@ private fun UpdaterCard(
                 }
 
                 UpdateState.Checking -> {
+                    DittoUpdateProgressAnimation(mode = "CHECKING")
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
-                        Spacer(Modifier.width(12.dp))
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.2.dp)
+                        Spacer(Modifier.width(10.dp))
                         Text("Verificando atualizações...", style = MaterialTheme.typography.bodyMedium)
                     }
                 }
@@ -301,6 +301,7 @@ private fun UpdaterCard(
 
                 is UpdateState.Downloading -> {
                     val frac = if (updateState.totalBytes > 0) (updateState.bytesDownloaded.toFloat() / updateState.totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
+                    DittoUpdateProgressAnimation(mode = "DOWNLOADING", progress = frac)
                     SingleLineText("Baixando ${updateState.release.apkName}...", style = MaterialTheme.typography.titleMedium)
                     LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth().height(8.dp))
                     Text(
@@ -311,13 +312,14 @@ private fun UpdaterCard(
                 }
 
                 is UpdateState.Verifying -> {
+                    DittoNxpDetectiveAnimation(isVerifiedOriginal = null)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
-                        Spacer(Modifier.width(12.dp))
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.2.dp)
+                        Spacer(Modifier.width(10.dp))
                         Text("Verificando integridade SHA-256 e assinatura do APK...", style = MaterialTheme.typography.bodyMedium)
                     }
                 }
@@ -338,6 +340,7 @@ private fun UpdaterCard(
                 }
 
                 is UpdateState.Error -> {
+                    DittoUpdateProgressAnimation(mode = "ERROR")
                     SingleLineText("Erro na atualização", style = MaterialTheme.typography.titleMedium, color = PulseCoral)
                     Text(
                         updateState.message,

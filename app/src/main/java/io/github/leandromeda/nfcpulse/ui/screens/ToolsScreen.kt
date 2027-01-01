@@ -78,6 +78,8 @@ import io.github.leandromeda.nfcpulse.domain.model.NxpOriginalityReport
 import io.github.leandromeda.nfcpulse.domain.model.RawMemoryBlock
 import io.github.leandromeda.nfcpulse.domain.model.ScannedTagInfo
 import io.github.leandromeda.nfcpulse.ui.components.CompactButtonPadding
+import io.github.leandromeda.nfcpulse.ui.components.DittoNxpDetectiveAnimation
+import io.github.leandromeda.nfcpulse.ui.components.DittoTagDiffAnimation
 import io.github.leandromeda.nfcpulse.ui.components.NfcApduStreamAnimation
 import io.github.leandromeda.nfcpulse.ui.components.NfcBenchmarkAnimation
 import io.github.leandromeda.nfcpulse.ui.components.NfcCloneAnimation
@@ -336,6 +338,13 @@ fun ToolsScreen(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        DittoNxpDetectiveAnimation(isVerifiedOriginal = nxpOriginalityReport?.isLikelyOriginalNxp)
+                    }
+
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
@@ -444,6 +453,13 @@ fun ToolsScreen(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        DittoTagDiffAnimation(isIdentical = compareDiffReport?.isNdefIdentical)
+                    }
+
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
