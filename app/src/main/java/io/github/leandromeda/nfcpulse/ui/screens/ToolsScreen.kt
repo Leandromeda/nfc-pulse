@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FileCopy
@@ -48,6 +49,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -67,7 +69,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.leandromeda.nfcpulse.data.local.TagHistoryEntity
+import io.github.leandromeda.nfcpulse.data.local.TagComparisonEntity
 import io.github.leandromeda.nfcpulse.data.nfc.TagDiffReport
 import io.github.leandromeda.nfcpulse.data.nfc.TagFieldDiff
 import io.github.leandromeda.nfcpulse.domain.model.ApduExchange
@@ -84,6 +86,9 @@ import io.github.leandromeda.nfcpulse.ui.components.SingleLineText
 import io.github.leandromeda.nfcpulse.ui.theme.PulseAmber
 import io.github.leandromeda.nfcpulse.ui.theme.PulseCoral
 import io.github.leandromeda.nfcpulse.ui.theme.PulseEmerald
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun ToolsScreen(
@@ -93,8 +98,10 @@ fun ToolsScreen(
     compareTagA: ScannedTagInfo? = null,
     compareTagB: ScannedTagInfo? = null,
     compareDiffReport: TagDiffReport? = null,
-    historyItems: List<TagHistoryEntity> = emptyList(),
-    onPickCompareTagAFromHistory: (TagHistoryEntity) -> Unit = {},
+    comparisonHistory: List<TagComparisonEntity> = emptyList(),
+    onLoadComparisonFromHistory: (TagComparisonEntity) -> Unit = {},
+    onDeleteComparisonHistoryItem: (Long) -> Unit = {},
+    onClearComparisonHistory: () -> Unit = {},
     onClearComparison: () -> Unit = {},
     onStartOperation: (NfcOperationMode) -> Unit
 ) {
@@ -504,13 +511,12 @@ fun ToolsScreen(
                     ) {
                         OutlinedButton(
                             onClick = { showHistoryPickerForDiff = true },
-                            enabled = historyItems.isNotEmpty(),
                             contentPadding = CompactButtonPadding,
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Rounded.History, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            SingleLineText("Histórico (A)")
+                            SingleLineText("Histórico")
                         }
                         if (compareTagA != null || compareTagB != null) {
                             OutlinedButton(
@@ -794,47 +800,88 @@ fun ToolsScreen(
         )
     }
 
-    // Pick Tag A from History Dialog
+    // Comparison History Dialog (only completed Tag A vs Tag B comparisons)
     if (showHistoryPickerForDiff) {
+        val dateFormatter = remember { SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()) }
         AlertDialog(
             onDismissRequest = { showHistoryPickerForDiff = false },
-            title = { SingleLineText("Escolher Tag A do Histórico") },
+            title = { SingleLineText("Histórico de Comparações") },
             text = {
-                if (historyItems.isEmpty()) {
-                    Text("Nenhuma tag salva no histórico ainda.", style = MaterialTheme.typography.bodySmall)
+                if (comparisonHistory.isEmpty()) {
+                    Text(
+                        "Nenhuma comparação registrada ainda. Leia a Tag A e a Tag B para comparar — tags lidas isoladamente são ignoradas.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 } else {
                     LazyColumn(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(historyItems.take(25), key = { it.id }) { item ->
+                        items(comparisonHistory, key = { it.id }) { item ->
+                            val accent = if (item.isNdefIdentical) PulseEmerald else PulseAmber
                             Surface(
                                 onClick = {
-                                    onPickCompareTagAFromHistory(item)
+                                    onLoadComparisonFromHistory(item)
                                     showHistoryPickerForDiff = false
                                 },
                                 shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(1.dp, accent.copy(alpha = 0.3f))
                             ) {
-                                Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
-                                    SingleLineText(
-                                        item.chipModel.ifBlank { "Tag NFC" },
-                                        style = MaterialTheme.typography.labelLarge
-                                    )
-                                    Text(
-                                        "UID: ${item.uidHex}",
-                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    if (item.summary.isNotBlank()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            SingleLineText(
+                                                if (item.isNdefIdentical) "NDEF Idêntico" else "NDEF Diferente",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = accent
+                                            )
+                                            SingleLineText(
+                                                dateFormatter.format(Date(item.comparedAtMillis)),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                         Text(
-                                            item.summary,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            "A: ${item.tagAChipModel} • ${item.tagAUid}",
+                                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                            color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            "B: ${item.tagBChipModel} • ${item.tagBUid}",
+                                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        SingleLineText(
+                                            "${item.differenceCount} diferença(s)",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { onDeleteComparisonHistoryItem(item.id) },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Delete,
+                                            contentDescription = "Remover",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }
@@ -843,6 +890,13 @@ fun ToolsScreen(
                     }
                 }
             },
+            dismissButton = if (comparisonHistory.isNotEmpty()) {
+                {
+                    TextButton(onClick = onClearComparisonHistory) {
+                        SingleLineText("Limpar tudo", color = PulseCoral)
+                    }
+                }
+            } else null,
             confirmButton = {
                 TextButton(onClick = { showHistoryPickerForDiff = false }) { SingleLineText("Fechar") }
             }

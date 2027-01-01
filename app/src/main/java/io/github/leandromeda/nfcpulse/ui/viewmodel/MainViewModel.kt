@@ -17,6 +17,7 @@ import io.github.leandromeda.nfcpulse.NfcPulseApp
 import io.github.leandromeda.nfcpulse.data.local.AutomationRuleEntity
 import io.github.leandromeda.nfcpulse.data.local.HceProfileEntity
 import io.github.leandromeda.nfcpulse.data.local.NdefTemplateEntity
+import io.github.leandromeda.nfcpulse.data.local.TagComparisonEntity
 import io.github.leandromeda.nfcpulse.data.local.TagHistoryEntity
 import io.github.leandromeda.nfcpulse.data.nfc.AutomationEngine
 import io.github.leandromeda.nfcpulse.data.nfc.CsvRecordImporter
@@ -147,6 +148,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // Room flows
     val historyItems: StateFlow<List<TagHistoryEntity>> = db.tagHistoryDao().observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val comparisonHistory: StateFlow<List<TagComparisonEntity>> = db.tagComparisonDao().observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val savedTemplates: StateFlow<List<NdefTemplateEntity>> = db.ndefTemplateDao().observeAll()
@@ -487,14 +491,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (isSlotA) {
             _compareTagA.value = info
             val b = _compareTagB.value
-            _compareDiffReport.value = if (b != null) io.github.leandromeda.nfcpulse.data.nfc.TagDiffHelper.computeDiff(info, b) else null
-            postFeedback(true, "Tag A Capturada", "${info.chipModel} (${info.uidColonHex}). Agora capture a Tag B para comparar.")
-        } else {
-            _compareTagB.value = info
-            val a = _compareTagA.value
-            if (a != null) {
-                val diff = io.github.leandromeda.nfcpulse.data.nfc.TagDiffHelper.computeDiff(a, info)
+            if (b != null) {
+                val diff = io.github.leandromeda.nfcpulse.data.nfc.TagDiffHelper.computeDiff(info, b)
                 _compareDiffReport.value = diff
+                saveComparisonHistory(info, b, diff)
                 postFeedback(
                     true,
                     "Comparativo Pronto",
@@ -502,19 +502,76 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     else "${diff.differenceCount} diferença(s) encontrada(s) entre Tag A e Tag B."
                 )
             } else {
+                _compareDiffReport.value = null
+                postFeedback(true, "Tag A Capturada", "${info.chipModel} (${info.uidColonHex}). Agora capture a Tag B para comparar.")
+            }
+        } else {
+            _compareTagB.value = info
+            val a = _compareTagA.value
+            if (a != null) {
+                val diff = io.github.leandromeda.nfcpulse.data.nfc.TagDiffHelper.computeDiff(a, info)
+                _compareDiffReport.value = diff
+                saveComparisonHistory(a, info, diff)
+                postFeedback(
+                    true,
+                    "Comparativo Pronto",
+                    if (diff.isNdefIdentical) "Conteúdo NDEF idêntico • ${diff.differenceCount} diferença(s) total."
+                    else "${diff.differenceCount} diferença(s) encontrada(s) entre Tag A e Tag B."
+                )
+            } else {
+                _compareDiffReport.value = null
                 postFeedback(true, "Tag B Capturada", "${info.chipModel} (${info.uidColonHex}). Capture a Tag A para comparar.")
             }
         }
     }
 
-    fun selectCompareTagAFromHistory(item: TagHistoryEntity) {
-        runCatching { json.decodeFromString<ScannedTagInfo>(item.tagInfoJson) }
-            .onSuccess { info ->
-                _compareTagA.value = info
-                val b = _compareTagB.value
-                _compareDiffReport.value = if (b != null) io.github.leandromeda.nfcpulse.data.nfc.TagDiffHelper.computeDiff(info, b) else null
-                postFeedback(true, "Tag A Selecionada", "${info.chipModel} (${info.uidColonHex}) carregada do histórico.")
+    private fun saveComparisonHistory(
+        tagA: ScannedTagInfo,
+        tagB: ScannedTagInfo,
+        diff: io.github.leandromeda.nfcpulse.data.nfc.TagDiffReport
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                db.tagComparisonDao().insert(
+                    TagComparisonEntity(
+                        tagAUid = tagA.uidColonHex,
+                        tagAChipModel = tagA.chipModel.ifBlank { "Tag NFC" },
+                        tagBUid = tagB.uidColonHex,
+                        tagBChipModel = tagB.chipModel.ifBlank { "Tag NFC" },
+                        isNdefIdentical = diff.isNdefIdentical,
+                        differenceCount = diff.differenceCount,
+                        tagAJson = json.encodeToString(tagA),
+                        tagBJson = json.encodeToString(tagB),
+                        comparedAtMillis = System.currentTimeMillis()
+                    )
+                )
             }
+        }
+    }
+
+    fun loadComparisonFromHistory(item: TagComparisonEntity) {
+        runCatching {
+            val tagA = json.decodeFromString<ScannedTagInfo>(item.tagAJson)
+            val tagB = json.decodeFromString<ScannedTagInfo>(item.tagBJson)
+            tagA to tagB
+        }.onSuccess { (tagA, tagB) ->
+            _compareTagA.value = tagA
+            _compareTagB.value = tagB
+            _compareDiffReport.value = io.github.leandromeda.nfcpulse.data.nfc.TagDiffHelper.computeDiff(tagA, tagB)
+            postFeedback(true, "Comparação Carregada", "${item.tagAChipModel} × ${item.tagBChipModel}")
+        }
+    }
+
+    fun deleteComparisonHistoryItem(id: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            db.tagComparisonDao().deleteById(id)
+        }
+    }
+
+    fun clearComparisonHistory() {
+        viewModelScope.launch(Dispatchers.IO) {
+            db.tagComparisonDao().clearAll()
+        }
     }
 
     fun clearComparison() {

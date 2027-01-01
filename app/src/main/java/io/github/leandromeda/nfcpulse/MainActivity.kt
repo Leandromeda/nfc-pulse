@@ -265,6 +265,7 @@ private fun NfcPulseMainScaffold(
     val compareTagA by viewModel.compareTagA.collectAsState()
     val compareTagB by viewModel.compareTagB.collectAsState()
     val compareDiff by viewModel.compareDiffReport.collectAsState()
+    val comparisonHistory by viewModel.comparisonHistory.collectAsState()
     val hceEnabled by viewModel.hceEnabled.collectAsState()
     val hceProfiles by viewModel.hceProfiles.collectAsState()
     val hceActive by viewModel.hceActiveProfile.collectAsState()
@@ -493,8 +494,10 @@ private fun NfcPulseMainScaffold(
                                     compareTagA = compareTagA,
                                     compareTagB = compareTagB,
                                     compareDiffReport = compareDiff,
-                                    historyItems = history,
-                                    onPickCompareTagAFromHistory = { viewModel.selectCompareTagAFromHistory(it) },
+                                    comparisonHistory = comparisonHistory,
+                                    onLoadComparisonFromHistory = { viewModel.loadComparisonFromHistory(it) },
+                                    onDeleteComparisonHistoryItem = { viewModel.deleteComparisonHistoryItem(it) },
+                                    onClearComparisonHistory = { viewModel.clearComparisonHistory() },
                                     onClearComparison = { viewModel.clearComparison() },
                                     onStartOperation = { viewModel.setOperationMode(it) }
                                 )

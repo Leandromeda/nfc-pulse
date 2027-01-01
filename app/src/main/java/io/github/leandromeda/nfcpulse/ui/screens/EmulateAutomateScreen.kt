@@ -255,30 +255,11 @@ fun EmulateAutomateScreen(
                             )
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    SingleLineText(
-                                        profile.name,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                    if (selected) {
-                                        Surface(
-                                            shape = RoundedCornerShape(50),
-                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-                                        ) {
-                                            SingleLineText(
-                                                "Selecionado",
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                    }
-                                }
+                                SingleLineText(
+                                    profile.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
                                 Text(
                                     text = if (profile.mode == "CUSTOM_AID") "Custom AID • ${profile.customHexPayload.ifBlank { profile.primaryValue }}"
                                     else "${profile.recordKind.titlePt} • ${profile.primaryValue}",

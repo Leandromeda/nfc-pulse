@@ -10,6 +10,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "tag_history")
@@ -62,6 +64,20 @@ data class ChameleonCardEntity(
     val uidHex: String,
     val cardJson: String,
     val createdAtMillis: Long
+)
+
+@Entity(tableName = "tag_comparisons")
+data class TagComparisonEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val tagAUid: String,
+    val tagAChipModel: String,
+    val tagBUid: String,
+    val tagBChipModel: String,
+    val isNdefIdentical: Boolean,
+    val differenceCount: Int,
+    val tagAJson: String,
+    val tagBJson: String,
+    val comparedAtMillis: Long = System.currentTimeMillis()
 )
 
 @Dao
@@ -145,15 +161,31 @@ interface ChameleonCardDao {
     suspend fun deleteById(id: String)
 }
 
+@Dao
+interface TagComparisonDao {
+    @Query("SELECT * FROM tag_comparisons ORDER BY comparedAtMillis DESC LIMIT 100")
+    fun observeAll(): Flow<List<TagComparisonEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entity: TagComparisonEntity): Long
+
+    @Query("DELETE FROM tag_comparisons WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM tag_comparisons")
+    suspend fun clearAll()
+}
+
 @Database(
     entities = [
         TagHistoryEntity::class,
         NdefTemplateEntity::class,
         AutomationRuleEntity::class,
         HceProfileEntity::class,
-        ChameleonCardEntity::class
+        ChameleonCardEntity::class,
+        TagComparisonEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class NfcPulseDatabase : RoomDatabase() {
@@ -162,8 +194,30 @@ abstract class NfcPulseDatabase : RoomDatabase() {
     abstract fun automationRuleDao(): AutomationRuleDao
     abstract fun hceProfileDao(): HceProfileDao
     abstract fun chameleonCardDao(): ChameleonCardDao
+    abstract fun tagComparisonDao(): TagComparisonDao
 
     companion object {
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `tag_comparisons` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `tagAUid` TEXT NOT NULL,
+                        `tagAChipModel` TEXT NOT NULL,
+                        `tagBUid` TEXT NOT NULL,
+                        `tagBChipModel` TEXT NOT NULL,
+                        `isNdefIdentical` INTEGER NOT NULL,
+                        `differenceCount` INTEGER NOT NULL,
+                        `tagAJson` TEXT NOT NULL,
+                        `tagBJson` TEXT NOT NULL,
+                        `comparedAtMillis` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: NfcPulseDatabase? = null
 
@@ -173,7 +227,11 @@ abstract class NfcPulseDatabase : RoomDatabase() {
                     context.applicationContext,
                     NfcPulseDatabase::class.java,
                     "nfc_pulse.db"
-                ).fallbackToDestructiveMigration().build().also { INSTANCE = it }
+                )
+                    .addMigrations(MIGRATION_2_3)
+                    .fallbackToDestructiveMigration()
+                    .build()
+                    .also { INSTANCE = it }
             }
     }
 }
