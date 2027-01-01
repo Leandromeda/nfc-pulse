@@ -1,8 +1,10 @@
 package io.github.leandromeda.nfcpulse.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,21 +15,43 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.AddToHomeScreen
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Contactless
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.DoNotDisturbOn
+import androidx.compose.material.icons.rounded.FilterAlt
+import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.Nfc
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.WorkOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -56,7 +80,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.leandromeda.nfcpulse.domain.model.ApduExchange
 import io.github.leandromeda.nfcpulse.domain.model.AutomationAction
@@ -72,7 +101,10 @@ import io.github.leandromeda.nfcpulse.ui.components.NfcAutomationAnimation
 import io.github.leandromeda.nfcpulse.ui.components.NfcHceBroadcastAnimation
 import io.github.leandromeda.nfcpulse.ui.components.SingleLineText
 import io.github.leandromeda.nfcpulse.ui.theme.PulseAmber
+import io.github.leandromeda.nfcpulse.ui.theme.PulseCobalt
 import io.github.leandromeda.nfcpulse.ui.theme.PulseEmerald
+import io.github.leandromeda.nfcpulse.ui.theme.PulseSky
+import io.github.leandromeda.nfcpulse.ui.theme.PulseTeal
 
 @Composable
 fun EmulateAutomateScreen(
@@ -382,128 +414,15 @@ fun EmulateAutomateScreen(
                 }
 
                 items(automationRules, key = { it.id }) { rule ->
-                    Card(
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (rule.enabled) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow
-                        ),
-                        border = BorderStroke(
-                            1.dp,
-                            if (rule.enabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                        )
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
-                            // Row 1: Title + Switch + Delete
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                SingleLineText(
-                                    rule.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Switch(
-                                    checked = rule.enabled,
-                                    onCheckedChange = { onSaveAutomationRule(rule.copy(enabled = it)) }
-                                )
-                                IconButton(
-                                    onClick = { onDeleteAutomationRule(rule.id) },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(Icons.Rounded.Delete, contentDescription = "Apagar", modifier = Modifier.size(18.dp))
-                                }
-                            }
-                            // Row 2: Status + Strategic "Testar" primary button right under the thumb!
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = if (!rule.enabled) {
-                                        "Pausada (não dispara ao encostar tag)"
-                                    } else if (rule.triggerUid.isNotBlank()) {
-                                        "Ativa • UID ${rule.triggerUid} • ${rule.runCount}x"
-                                    } else {
-                                        "Ativa • Sem UID vinculado"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (rule.enabled) PulseEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Button(
-                                    onClick = { onTestRunAutomation(rule) },
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                    modifier = Modifier.height(34.dp)
-                                ) {
-                                    Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    SingleLineText("Testar", style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
-                            if (rule.conditions.isNotEmpty()) {
-                                Spacer(Modifier.height(6.dp))
-                                Row(
-                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    rule.conditions.forEach { cond ->
-                                        Surface(
-                                            shape = RoundedCornerShape(50),
-                                            color = PulseAmber.copy(alpha = 0.16f)
-                                        ) {
-                                            SingleLineText(
-                                                text = "SE: ${cond.summaryPt()}",
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = PulseAmber
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            rule.actions.forEachIndexed { idx, act ->
-                                Text(
-                                    text = "${idx + 1}. ${act.type.labelPt}" + if (act.param1.isNotBlank()) " → ${act.param1}" else "",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Spacer(Modifier.height(10.dp))
-                            // Single 1-row 3-column grid: all options visible, zero hidden scroll!
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                OutlinedButton(
-                                    onClick = { onBindAutomationUid(rule.id) },
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(Icons.Rounded.Link, null, modifier = Modifier.size(14.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    SingleLineText("Vincular", style = MaterialTheme.typography.labelMedium)
-                                }
-                                OutlinedButton(
-                                    onClick = { onWriteAutomationToTag(rule) },
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(Icons.Rounded.Nfc, null, modifier = Modifier.size(14.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    SingleLineText("Gravar", style = MaterialTheme.typography.labelMedium)
-                                }
-                                OutlinedButton(
-                                    onClick = { pinRuleTarget = rule },
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(Icons.AutoMirrored.Rounded.AddToHomeScreen, null, modifier = Modifier.size(14.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    SingleLineText("Fixar", style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
-                        }
-                    }
+                    AutomationRuleCard(
+                        rule = rule,
+                        onToggleEnabled = { enabled -> onSaveAutomationRule(rule.copy(enabled = enabled)) },
+                        onDelete = { onDeleteAutomationRule(rule.id) },
+                        onTestRun = { onTestRunAutomation(rule) },
+                        onBindUid = { onBindAutomationUid(rule.id) },
+                        onWriteToTag = { onWriteAutomationToTag(rule) },
+                        onPinShortcut = { pinRuleTarget = rule }
+                    )
                 }
             }
         }
@@ -554,6 +473,356 @@ fun EmulateAutomateScreen(
             }
         )
     }
+}
+
+@Composable
+private fun AutomationRuleCard(
+    rule: AutomationRule,
+    onToggleEnabled: (Boolean) -> Unit,
+    onDelete: () -> Unit,
+    onTestRun: () -> Unit,
+    onBindUid: () -> Unit,
+    onWriteToTag: () -> Unit,
+    onPinShortcut: () -> Unit
+) {
+    val (headerIcon, accentColor) = remember(rule.name, rule.actions) {
+        automationVisualSpec(rule)
+    }
+    val activeAccent = if (rule.enabled) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
+
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (rule.enabled) {
+                MaterialTheme.colorScheme.surfaceContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            }
+        ),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (rule.enabled) {
+                accentColor.copy(alpha = 0.34f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)
+            }
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Header: Contextual icon badge + Title/Status + Compact Switch & Delete
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (rule.enabled) {
+                        accentColor.copy(alpha = 0.16f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = headerIcon,
+                            contentDescription = null,
+                            tint = activeAccent,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    SingleLineText(
+                        text = rule.name,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (rule.enabled) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
+                        }
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (rule.enabled) PulseEmerald
+                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                                )
+                        )
+                        val statusLabel = when {
+                            !rule.enabled -> "Pausada"
+                            rule.triggerUid.isNotBlank() -> buildString {
+                                append("Ativa • UID ")
+                                append(rule.triggerUid)
+                                if (rule.runCount > 0) append(" • ${rule.runCount}x")
+                            }
+                            else -> "Ativa • Sem tag vinculada"
+                        }
+                        SingleLineText(
+                            text = statusLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (rule.enabled) PulseEmerald else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Switch(
+                        checked = rule.enabled,
+                        onCheckedChange = onToggleEnabled,
+                        modifier = Modifier.scale(0.84f)
+                    )
+                    IconButton(
+                        onClick = onDelete,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.DeleteOutline,
+                            contentDescription = "Apagar",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+            }
+
+            // Optional IF conditions strip
+            if (rule.conditions.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    rule.conditions.forEach { cond ->
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = PulseAmber.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, PulseAmber.copy(alpha = 0.25f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.FilterAlt,
+                                    contentDescription = null,
+                                    tint = PulseAmber,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                SingleLineText(
+                                    text = "SE: ${cond.summaryPt()}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = PulseAmber
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Recessed Steps Pipeline Container
+            if (rule.actions.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.48f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rule.actions.forEach { act ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (rule.enabled) {
+                                        accentColor.copy(alpha = 0.14f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    },
+                                    modifier = Modifier.size(26.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = automationActionIcon(act.type),
+                                            contentDescription = null,
+                                            tint = activeAccent,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
+
+                                SingleLineText(
+                                    text = act.type.labelPt,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                    color = if (rule.enabled) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+
+                                if (act.param1.isNotBlank()) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+                                    ) {
+                                        SingleLineText(
+                                            text = act.param1,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier
+                                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                                .widthIn(max = 136.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Action Footer: 1-row 3-column utility bar + full-width primary Testar CTA
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AutomationUtilityButton(
+                        icon = Icons.Rounded.Link,
+                        label = "Vincular",
+                        onClick = onBindUid,
+                        modifier = Modifier.weight(1f)
+                    )
+                    AutomationUtilityButton(
+                        icon = Icons.Rounded.Nfc,
+                        label = "Gravar",
+                        onClick = onWriteToTag,
+                        modifier = Modifier.weight(1f)
+                    )
+                    AutomationUtilityButton(
+                        icon = Icons.AutoMirrored.Rounded.AddToHomeScreen,
+                        label = "Fixar",
+                        onClick = onPinShortcut,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Button(
+                    onClick = onTestRun,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = CompactButtonPadding,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(42.dp)
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    SingleLineText("Testar Automação")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AutomationUtilityButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        modifier = modifier.height(38.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(Modifier.width(5.dp))
+            SingleLineText(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
+
+private fun automationVisualSpec(rule: AutomationRule): Pair<ImageVector, Color> {
+    val lower = rule.name.lowercase()
+    val types = rule.actions.map { it.type }
+    return when {
+        "noite" in lower || "dormir" in lower || AutomationActionType.TOGGLE_DND in types || AutomationActionType.SET_ALARM in types ->
+            Icons.Rounded.Bedtime to PulseSky
+        "carro" in lower || "rota" in lower || AutomationActionType.OPEN_NAVIGATION in types ->
+            Icons.Rounded.DirectionsCar to PulseTeal
+        "mesa" in lower || "escritório" in lower || "trabalho" in lower || AutomationActionType.SET_RINGER_MODE in types ->
+            Icons.Rounded.WorkOutline to PulseEmerald
+        AutomationActionType.HTTP_WEBHOOK in types ->
+            Icons.Rounded.Hub to PulseCobalt
+        AutomationActionType.TOGGLE_TORCH in types ->
+            Icons.Rounded.FlashlightOn to PulseAmber
+        else ->
+            Icons.Rounded.Bolt to PulseTeal
+    }
+}
+
+private fun automationActionIcon(type: AutomationActionType): ImageVector = when (type) {
+    AutomationActionType.OPEN_URL -> Icons.Rounded.Public
+    AutomationActionType.LAUNCH_APP -> Icons.Rounded.Apps
+    AutomationActionType.TOGGLE_TORCH -> Icons.Rounded.FlashlightOn
+    AutomationActionType.SET_RINGER_MODE -> Icons.AutoMirrored.Rounded.VolumeUp
+    AutomationActionType.TOGGLE_DND -> Icons.Rounded.DoNotDisturbOn
+    AutomationActionType.SET_MEDIA_VOLUME -> Icons.AutoMirrored.Rounded.VolumeUp
+    AutomationActionType.MEDIA_PLAY_PAUSE -> Icons.Rounded.PlayCircle
+    AutomationActionType.SET_ALARM -> Icons.Rounded.Alarm
+    AutomationActionType.START_TIMER -> Icons.Rounded.Timer
+    AutomationActionType.OPEN_NAVIGATION -> Icons.Rounded.Navigation
+    AutomationActionType.SPEAK_TTS -> Icons.Rounded.RecordVoiceOver
+    AutomationActionType.COPY_CLIPBOARD -> Icons.Rounded.ContentCopy
+    AutomationActionType.SHOW_NOTIFICATION -> Icons.Rounded.Notifications
+    AutomationActionType.HTTP_WEBHOOK -> Icons.Rounded.Hub
+    AutomationActionType.OPEN_SETTINGS_PANEL -> Icons.Rounded.Settings
+    AutomationActionType.VIBRATE -> Icons.Rounded.Vibration
+    AutomationActionType.DELAY -> Icons.Rounded.Schedule
 }
 
 @Composable
