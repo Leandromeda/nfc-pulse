@@ -7,9 +7,16 @@ import android.content.Intent
 import android.net.Uri
 import android.util.Base64
 import android.widget.Toast
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -25,18 +32,23 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FileCopy
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Nfc
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -44,6 +56,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,6 +71,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -66,11 +80,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import io.github.leandromeda.nfcpulse.data.local.TagHistoryEntity
 import io.github.leandromeda.nfcpulse.data.qr.QrCodeHelper
 import io.github.leandromeda.nfcpulse.data.security.TagVaultCrypto
 import io.github.leandromeda.nfcpulse.domain.model.ParsedNdefRecord
@@ -79,15 +96,27 @@ import io.github.leandromeda.nfcpulse.domain.model.ScannedTagInfo
 import io.github.leandromeda.nfcpulse.ui.components.InfoKeyValueRow
 import io.github.leandromeda.nfcpulse.ui.components.NfcScanAnimation
 import io.github.leandromeda.nfcpulse.ui.components.QrCodeDialog
+import io.github.leandromeda.nfcpulse.ui.components.SectionHeader
 import io.github.leandromeda.nfcpulse.ui.components.SingleLineText
 import io.github.leandromeda.nfcpulse.ui.theme.PulseAmber
 import io.github.leandromeda.nfcpulse.ui.theme.PulseCoral
 import io.github.leandromeda.nfcpulse.ui.theme.PulseEmerald
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReadScreen(
     scannedTag: ScannedTagInfo?,
+    isNfcEnabled: Boolean = true,
+    isViewingHistoryTag: Boolean = false,
+    historyItems: List<TagHistoryEntity> = emptyList(),
+    onClearScannedTag: () -> Unit = {},
+    onOpenHistoryTag: (TagHistoryEntity) -> Unit = {},
+    onToggleFavorite: (TagHistoryEntity) -> Unit = {},
+    onDeleteHistory: (Long) -> Unit = {},
+    onClearHistory: () -> Unit = {},
     onOpenHardwareDiagnostics: () -> Unit,
     onCloneFromCurrent: (ByteArray, String) -> Unit,
     onEditInWriter: (ScannedTagInfo) -> Unit,
@@ -95,64 +124,147 @@ fun ReadScreen(
     onShareJson: () -> Unit
 ) {
     val context = LocalContext.current
+    var readSubTab by rememberSaveable { mutableIntStateOf(0) }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var qrDialogData by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+    var onlyFavorites by remember { mutableStateOf(false) }
+    var showClearHistoryConfirm by remember { mutableStateOf(false) }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        if (scannedTag == null) {
-            item {
-                Card(
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+    // Automatically jump back to "Leitura" whenever a fresh physical tag is scanned
+    LaunchedEffect(scannedTag?.scannedAtMillis, isViewingHistoryTag) {
+        if (scannedTag != null && !isViewingHistoryTag) {
+            readSubTab = 0
+        }
+    }
+
+    val filteredHistory = remember(historyItems, searchQuery, onlyFavorites) {
+        historyItems.filter { item ->
+            (!onlyFavorites || item.isFavorite) &&
+                (searchQuery.isBlank() ||
+                    item.uidHex.contains(searchQuery, true) ||
+                    item.chipModel.contains(searchQuery, true) ||
+                    item.summary.contains(searchQuery, true))
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        val subLabels = listOf(
+            "Leitura",
+            if (historyItems.isEmpty()) "Histórico" else "Histórico (${historyItems.size})"
+        )
+        SingleChoiceSegmentedButtonRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+        ) {
+            subLabels.forEachIndexed { idx, label ->
+                SegmentedButton(
+                    selected = readSubTab == idx,
+                    onClick = { readSubTab = idx },
+                    shape = SegmentedButtonDefaults.itemShape(idx, subLabels.size)
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        NfcScanAnimation(size = 180.dp, isSuccess = false)
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = "Pronto para Ler",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "Aproxime qualquer tag NFC, cartão contactless ou chaveiro 13,56 MHz na traseira do aparelho.\nNa prática: como ler um post-it digital só de encostar!",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        OutlinedButton(
-                            onClick = onOpenHardwareDiagnostics,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Rounded.Memory, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            SingleLineText("Analisar Hardware NFC")
+                    SingleLineText(label)
+                }
+            }
+        }
+
+        if (readSubTab == 1) {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item {
+                    SectionHeader(
+                        title = "Histórico (${historyItems.size})",
+                        subtitle = "Toque em qualquer tag salva para abrir na aba Leitura",
+                        icon = Icons.Rounded.History,
+                        action = {
+                            if (historyItems.isNotEmpty()) {
+                                TextButton(onClick = { showClearHistoryConfirm = true }) {
+                                    SingleLineText("Limpar", color = PulseCoral)
+                                }
+                            }
                         }
-                        Spacer(Modifier.height(14.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                    )
+                }
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            label = { SingleLineText("Buscar tag") },
+                            placeholder = { SingleLineText("UID, chip ou conteúdo") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilterChip(
+                            selected = onlyFavorites,
+                            onClick = { onlyFavorites = !onlyFavorites },
+                            label = { SingleLineText("Favoritos") },
+                            leadingIcon = { Icon(Icons.Rounded.Star, null, modifier = Modifier.size(16.dp)) }
+                        )
+                    }
+                }
+
+                if (filteredHistory.isEmpty()) {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow
                         ) {
-                            listOf("NTAG213/215/216", "MIFARE Classic", "DESFire", "ISO-DEP / EMV", "FeliCa", "ISO 15693", "NDEF").forEach { tech ->
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                                ) {
-                                    SingleLineText(
-                                        text = tech,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                        style = MaterialTheme.typography.labelMedium,
+                            Text(
+                                text = if (historyItems.isEmpty()) "Nenhuma tag lida ainda. Aproxime uma tag NFC na aba Leitura!"
+                                else "Nenhum resultado encontrado para o filtro atual.",
+                                modifier = Modifier.fillMaxWidth().padding(18.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                } else {
+                    val fmt = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault())
+                    items(filteredHistory, key = { it.id }) { item ->
+                        Surface(
+                            onClick = {
+                                onOpenHistoryTag(item)
+                                readSubTab = 0
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    SingleLineText(item.chipModel, style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        "${item.uidHex} • ${fmt.format(Date(item.scannedAtMillis))}",
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                                         color = MaterialTheme.colorScheme.primary
                                     )
+                                    Text(
+                                        item.summary,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2
+                                    )
+                                }
+                                IconButton(onClick = { onToggleFavorite(item) }) {
+                                    Icon(
+                                        imageVector = if (item.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                        contentDescription = "Favoritar",
+                                        tint = if (item.isFavorite) PulseAmber else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                IconButton(onClick = { onDeleteHistory(item.id) }) {
+                                    Icon(Icons.Rounded.Delete, contentDescription = "Excluir", modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -160,14 +272,85 @@ fun ReadScreen(
                 }
             }
         } else {
-            // Tag Hero Summary Card
-            item {
-                Card(
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
-                ) {
-                    Column(modifier = Modifier.padding(18.dp)) {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                if (scannedTag == null) {
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(24.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                NfcScanAnimation(size = 180.dp, isSuccess = false)
+                                Spacer(Modifier.height(10.dp))
+                                Text(
+                                    text = "Pronto para Ler",
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = "Aproxime qualquer tag NFC, cartão contactless ou chaveiro 13,56 MHz na traseira do aparelho.\nNa prática: como ler um post-it digital só de encostar!",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(Modifier.height(14.dp))
+                                OutlinedButton(
+                                    onClick = onOpenHardwareDiagnostics,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Rounded.Memory, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    SingleLineText("Analisar Hardware NFC")
+                                }
+                                Spacer(Modifier.height(14.dp))
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    listOf("NTAG213/215/216", "MIFARE Classic", "DESFire", "ISO-DEP / EMV", "FeliCa", "ISO 15693", "NDEF").forEach { tech ->
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                        ) {
+                                            SingleLineText(
+                                                text = tech,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    // Always-clear Live Reader Ready Banner + "Nova Leitura" button
+                    item {
+                        LiveReaderReadyBanner(
+                            isNfcEnabled = isNfcEnabled,
+                            isViewingHistoryTag = isViewingHistoryTag,
+                            onNewScan = onClearScannedTag
+                        )
+                    }
+
+                    // Tag Hero Summary Card
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(22.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                        ) {
+                            Column(modifier = Modifier.padding(18.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             NfcScanAnimation(size = 76.dp, isSuccess = true)
                             Spacer(Modifier.width(12.dp))
@@ -436,6 +619,33 @@ fun ReadScreen(
                 }
             }
         }
+            }
+        }
+    }
+
+    if (showClearHistoryConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearHistoryConfirm = false },
+            title = { SingleLineText("Limpar Histórico?") },
+            text = {
+                Text(
+                    "Todas as tags salvas no histórico de leituras serão removidas permanentemente.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onClearHistory()
+                        showClearHistoryConfirm = false
+                    }
+                ) { SingleLineText("Limpar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearHistoryConfirm = false }) { SingleLineText("Cancelar") }
+            }
+        )
     }
 
     qrDialogData?.let { (title, payload) ->
@@ -444,6 +654,105 @@ fun ReadScreen(
             payload = payload,
             onDismiss = { qrDialogData = null }
         )
+    }
+}
+
+@Composable
+private fun LiveReaderReadyBanner(
+    isNfcEnabled: Boolean,
+    isViewingHistoryTag: Boolean,
+    onNewScan: () -> Unit
+) {
+    val accent = if (isNfcEnabled) PulseEmerald else PulseAmber
+    val pulseTransition = rememberInfiniteTransition(label = "nfc_ready_pulse")
+    val pulseScale by pulseTransition.animateFloat(
+        initialValue = 0.9f,
+        targetValue = 1.35f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1100),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "nfc_pulse_scale"
+    )
+    val pulseAlpha by pulseTransition.animateFloat(
+        initialValue = 0.55f,
+        targetValue = 0.12f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1100),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "nfc_pulse_alpha"
+    )
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = accent.copy(alpha = 0.10f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.30f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier.size(32.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isNfcEnabled) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .scale(pulseScale)
+                            .clip(CircleShape)
+                            .background(accent.copy(alpha = pulseAlpha))
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(accent.copy(alpha = 0.22f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Nfc,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                SingleLineText(
+                    text = when {
+                        !isNfcEnabled -> "NFC desativado"
+                        isViewingHistoryTag -> "Do histórico • NFC ativo"
+                        else -> "Leitor NFC ativo"
+                    },
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = accent
+                )
+                SingleLineText(
+                    text = if (isNfcEnabled) "Aproxime outra tag para ler" else "Ative o NFC para nova leitura",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            FilledTonalButton(
+                onClick = onNewScan,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier.height(34.dp)
+            ) {
+                SingleLineText("Nova Leitura", style = MaterialTheme.typography.labelMedium)
+            }
+        }
     }
 }
 

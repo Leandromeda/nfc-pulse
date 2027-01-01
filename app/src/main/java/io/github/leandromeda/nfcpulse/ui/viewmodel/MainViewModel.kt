@@ -99,6 +99,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _lastScannedTag = MutableStateFlow<ScannedTagInfo?>(null)
     val lastScannedTag = _lastScannedTag.asStateFlow()
 
+    private val _isViewingHistoryTag = MutableStateFlow(false)
+    val isViewingHistoryTag = _isViewingHistoryTag.asStateFlow()
+
     private val _feedback = MutableStateFlow<OperationFeedback?>(null)
     val feedback = _feedback.asStateFlow()
 
@@ -307,6 +310,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun handleReadTag(tag: Tag, prefs: AppPreferences) {
         val info = NfcTagEngine.inspectTag(tag, includeRawMemory = prefs.deepMemoryScanOnRead)
+        _isViewingHistoryTag.value = false
         _lastScannedTag.value = info
         if (info.rawMemory.isNotEmpty()) {
             _rawMemoryBlocks.value = info.rawMemory
@@ -429,6 +433,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val blocks = NfcRawMemoryEngine.readRawMemory(tag, customKeyHex)
         _rawMemoryBlocks.value = blocks
         val info = NfcTagEngine.inspectTag(tag, includeRawMemory = false).copy(rawMemory = blocks)
+        _isViewingHistoryTag.value = false
         _lastScannedTag.value = info
         _operationMode.value = NfcOperationMode.IdleRead
         if (blocks.isEmpty()) {
@@ -843,7 +848,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openHistoryItem(item: TagHistoryEntity) {
         runCatching { json.decodeFromString<ScannedTagInfo>(item.tagInfoJson) }
-            .onSuccess { _lastScannedTag.value = it }
+            .onSuccess {
+                _isViewingHistoryTag.value = true
+                _lastScannedTag.value = it
+            }
+    }
+
+    fun clearScannedTag() {
+        _lastScannedTag.value = null
+        _isViewingHistoryTag.value = false
+        _operationMode.value = NfcOperationMode.IdleRead
     }
 
     fun deleteHistoryItem(id: Long) {

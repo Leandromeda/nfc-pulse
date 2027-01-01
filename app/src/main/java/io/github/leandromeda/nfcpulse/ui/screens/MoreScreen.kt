@@ -15,20 +15,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Button
@@ -37,20 +32,13 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -59,7 +47,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.leandromeda.nfcpulse.BuildConfig
-import io.github.leandromeda.nfcpulse.data.local.TagHistoryEntity
 import io.github.leandromeda.nfcpulse.domain.model.AppPreferences
 import io.github.leandromeda.nfcpulse.domain.model.ReleaseInfo
 import io.github.leandromeda.nfcpulse.domain.model.ThemeMode
@@ -69,22 +56,13 @@ import io.github.leandromeda.nfcpulse.ui.components.DittoUpdateStatusAnimation
 import io.github.leandromeda.nfcpulse.ui.components.SectionHeader
 import io.github.leandromeda.nfcpulse.ui.components.SingleLineText
 import io.github.leandromeda.nfcpulse.ui.components.formatBytes
-import io.github.leandromeda.nfcpulse.ui.theme.PulseAmber
 import io.github.leandromeda.nfcpulse.ui.theme.PulseCoral
 import io.github.leandromeda.nfcpulse.ui.theme.PulseEmerald
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @Composable
 fun MoreScreen(
-    historyItems: List<TagHistoryEntity>,
     preferences: AppPreferences,
     updateState: UpdateState,
-    onOpenHistoryTag: (TagHistoryEntity) -> Unit,
-    onToggleFavorite: (TagHistoryEntity) -> Unit,
-    onDeleteHistory: (Long) -> Unit,
-    onClearHistory: () -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
     onSetVibrate: (Boolean) -> Unit,
     onSetAutoHistory: (Boolean) -> Unit,
@@ -95,18 +73,6 @@ fun MoreScreen(
     onInstallApk: (String) -> Unit
 ) {
     val context = LocalContext.current
-    var searchQuery by remember { mutableStateOf("") }
-    var onlyFavorites by remember { mutableStateOf(false) }
-
-    val filteredHistory = remember(historyItems, searchQuery, onlyFavorites) {
-        historyItems.filter { item ->
-            (!onlyFavorites || item.isFavorite) &&
-                (searchQuery.isBlank() ||
-                    item.uidHex.contains(searchQuery, true) ||
-                    item.chipModel.contains(searchQuery, true) ||
-                    item.summary.contains(searchQuery, true))
-        }
-    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -245,93 +211,6 @@ fun MoreScreen(
                             Icon(Icons.Rounded.Code, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             SingleLineText("Repositório")
-                        }
-                    }
-                }
-            }
-        }
-
-        // 4. HISTORY SECTION
-        item {
-            SectionHeader(
-                title = "Histórico (${historyItems.size})",
-                subtitle = "Toque em qualquer tag salva para reabrir na aba Ler",
-                icon = Icons.Rounded.History,
-                action = {
-                    if (historyItems.isNotEmpty()) {
-                        TextButton(onClick = onClearHistory) { SingleLineText("Limpar") }
-                    }
-                }
-            )
-        }
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    label = { SingleLineText("Buscar tag") },
-                    placeholder = { SingleLineText("UID, chip ou conteúdo") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
-                FilterChip(
-                    selected = onlyFavorites,
-                    onClick = { onlyFavorites = !onlyFavorites },
-                    label = { SingleLineText("Favoritos") },
-                    leadingIcon = { Icon(Icons.Rounded.Star, null, modifier = Modifier.size(16.dp)) }
-                )
-            }
-        }
-
-        if (filteredHistory.isEmpty()) {
-            item {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow
-                ) {
-                    Text(
-                        text = if (historyItems.isEmpty()) "Nenhuma tag lida ainda. Aproxime uma tag NFC na aba Ler!"
-                        else "Nenhum resultado encontrado para o filtro atual.",
-                        modifier = Modifier.fillMaxWidth().padding(18.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        } else {
-            val fmt = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault())
-            items(filteredHistory, key = { it.id }) { item ->
-                Surface(
-                    onClick = { onOpenHistoryTag(item) },
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            SingleLineText(item.chipModel, style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                "${item.uidHex} • ${fmt.format(Date(item.scannedAtMillis))}",
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(item.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
-                        }
-                        IconButton(onClick = { onToggleFavorite(item) }) {
-                            Icon(
-                                imageVector = if (item.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                                contentDescription = "Favoritar",
-                                tint = if (item.isFavorite) PulseAmber else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        IconButton(onClick = { onDeleteHistory(item.id) }) {
-                            Icon(Icons.Rounded.Delete, contentDescription = "Excluir", modifier = Modifier.size(18.dp))
                         }
                     }
                 }

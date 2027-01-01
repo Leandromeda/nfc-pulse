@@ -255,6 +255,7 @@ private fun NfcPulseMainScaffold(
     val isNfcEnabled by viewModel.isNfcEnabled.collectAsState()
     val operationMode by viewModel.operationMode.collectAsState()
     val scannedTag by viewModel.lastScannedTag.collectAsState()
+    val isViewingHistoryTag by viewModel.isViewingHistoryTag.collectAsState()
     val feedback by viewModel.feedback.collectAsState()
     val drafts by viewModel.writeDrafts.collectAsState()
     val multiWrite by viewModel.multiWriteEnabled.collectAsState()
@@ -320,11 +321,11 @@ private fun NfcPulseMainScaffold(
                         Text("NFCitto", fontWeight = FontWeight.Bold)
                         Text(
                             text = when (currentTab) {
-                                0 -> "Leitor & Inspetor NFC"
+                                0 -> "Leitor, Inspetor & Histórico"
                                 1 -> "Gravador NDEF Multi-Registro"
                                 2 -> "Chameleon Ultra & Lite Hub"
                                 3 -> "Ferramentas, HCE & CardPuter"
-                                else -> "Histórico, Updates & Créditos"
+                                else -> "Atualizações, Preferências & Créditos"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -407,6 +408,14 @@ private fun NfcPulseMainScaffold(
                 when (currentTab) {
                     0 -> ReadScreen(
                         scannedTag = scannedTag,
+                        isNfcEnabled = isNfcEnabled,
+                        isViewingHistoryTag = isViewingHistoryTag,
+                        historyItems = history,
+                        onClearScannedTag = { viewModel.clearScannedTag() },
+                        onOpenHistoryTag = { entity -> viewModel.openHistoryItem(entity) },
+                        onToggleFavorite = { viewModel.toggleHistoryFavorite(it) },
+                        onDeleteHistory = { viewModel.deleteHistoryItem(it) },
+                        onClearHistory = { viewModel.clearHistory() },
                         onOpenHardwareDiagnostics = { showHardwareDiagnostics = true },
                         onCloneFromCurrent = { bytes, uid ->
                             viewModel.setOperationMode(
@@ -537,16 +546,8 @@ private fun NfcPulseMainScaffold(
                     }
 
                     4 -> MoreScreen(
-                        historyItems = history,
                         preferences = prefs,
                         updateState = updateState,
-                        onOpenHistoryTag = { entity ->
-                            viewModel.openHistoryItem(entity)
-                            currentTab = 0
-                        },
-                        onToggleFavorite = { viewModel.toggleHistoryFavorite(it) },
-                        onDeleteHistory = { viewModel.deleteHistoryItem(it) },
-                        onClearHistory = { viewModel.clearHistory() },
                         onSetThemeMode = { viewModel.setThemeMode(it) },
                         onSetVibrate = { viewModel.setVibrateOnScan(it) },
                         onSetAutoHistory = { viewModel.setAutoSaveHistory(it) },
