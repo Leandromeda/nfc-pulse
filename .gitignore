@@ -24,3 +24,5 @@ signing.properties
 captures/
 .cxx/
 .externalNativeBuild/
+
+.kotlin/
