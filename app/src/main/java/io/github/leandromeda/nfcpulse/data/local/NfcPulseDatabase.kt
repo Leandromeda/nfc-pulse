@@ -88,6 +88,12 @@ interface TagHistoryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: TagHistoryEntity): Long
 
+    @Query("SELECT * FROM tag_history WHERE uidHex = :uidHex AND summary = :summary ORDER BY scannedAtMillis DESC LIMIT 1")
+    suspend fun findLatestByUidAndSummary(uidHex: String, summary: String): TagHistoryEntity?
+
+    @Query("UPDATE tag_history SET scannedAtMillis = :scannedAtMillis, tagInfoJson = :tagInfoJson WHERE id = :id")
+    suspend fun refreshScan(id: Long, scannedAtMillis: Long, tagInfoJson: String)
+
     @Query("UPDATE tag_history SET isFavorite = :favorite WHERE id = :id")
     suspend fun setFavorite(id: Long, favorite: Boolean)
 

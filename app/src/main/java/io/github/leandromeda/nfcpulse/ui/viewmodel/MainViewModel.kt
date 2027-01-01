@@ -319,16 +319,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ?: "${info.chipModel} (${info.technologies.joinToString(", ")})"
 
         if (prefs.autoSaveHistory) {
-            db.tagHistoryDao().insert(
-                TagHistoryEntity(
-                    uidHex = info.uidColonHex,
-                    chipModel = info.chipModel,
-                    manufacturer = info.manufacturer,
-                    summary = summary,
-                    tagInfoJson = json.encodeToString(info),
-                    scannedAtMillis = info.scannedAtMillis
+            val serialized = json.encodeToString(info)
+            val existing = db.tagHistoryDao().findLatestByUidAndSummary(info.uidColonHex, summary)
+            if (existing != null) {
+                db.tagHistoryDao().refreshScan(
+                    id = existing.id,
+                    scannedAtMillis = info.scannedAtMillis,
+                    tagInfoJson = serialized
                 )
-            )
+            } else {
+                db.tagHistoryDao().insert(
+                    TagHistoryEntity(
+                        uidHex = info.uidColonHex,
+                        chipModel = info.chipModel,
+                        manufacturer = info.manufacturer,
+                        summary = summary,
+                        tagInfoJson = serialized,
+                        scannedAtMillis = info.scannedAtMillis
+                    )
+                )
+            }
         }
 
         // Trigger automations linked to this Tag UID or embedded Automation NDEF record
@@ -858,6 +868,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _lastScannedTag.value = null
         _isViewingHistoryTag.value = false
         _operationMode.value = NfcOperationMode.IdleRead
+    }
+
+    fun updateHistoryNote(id: Long, note: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            db.tagHistoryDao().updateNote(id, note.trim())
+        }
+    }
+
+    fun loadTagIntoCompareA(info: ScannedTagInfo) {
+        _compareTagA.value = info
+        val b = _compareTagB.value
+        if (b != null) {
+            val diff = io.github.leandromeda.nfcpulse.data.nfc.TagDiffHelper.computeDiff(info, b)
+            _compareDiffReport.value = diff
+            saveComparisonHistory(info, b, diff)
+            postFeedback(
+                true,
+                "Comparativo Pronto",
+                if (diff.isNdefIdentical) "Conteúdo NDEF idêntico • ${diff.differenceCount} diferença(s) total."
+                else "${diff.differenceCount} diferença(s) encontrada(s) entre Tag A e Tag B."
+            )
+        } else {
+            _compareDiffReport.value = null
+            postFeedback(true, "Tag A Carregada", "${info.chipModel} (${info.uidColonHex}) pronta para comparar. Agora leia a Tag B.")
+        }
     }
 
     fun deleteHistoryItem(id: Long) {

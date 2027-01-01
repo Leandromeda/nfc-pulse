@@ -30,12 +30,14 @@ import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Contactless
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FilterAlt
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.Hub
@@ -54,6 +56,7 @@ import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.WorkOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -102,6 +105,7 @@ import io.github.leandromeda.nfcpulse.ui.components.NfcHceBroadcastAnimation
 import io.github.leandromeda.nfcpulse.ui.components.SingleLineText
 import io.github.leandromeda.nfcpulse.ui.theme.PulseAmber
 import io.github.leandromeda.nfcpulse.ui.theme.PulseCobalt
+import io.github.leandromeda.nfcpulse.ui.theme.PulseCoral
 import io.github.leandromeda.nfcpulse.ui.theme.PulseEmerald
 import io.github.leandromeda.nfcpulse.ui.theme.PulseSky
 import io.github.leandromeda.nfcpulse.ui.theme.PulseTeal
@@ -132,7 +136,11 @@ fun EmulateAutomateScreen(
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showNewHceDialog by remember { mutableStateOf(false) }
+    var editingHceProfile by remember { mutableStateOf<HceProfile?>(null) }
     var showNewRuleDialog by remember { mutableStateOf(false) }
+    var editingRule by remember { mutableStateOf<AutomationRule?>(null) }
+    var confirmDeleteHce by remember { mutableStateOf<HceProfile?>(null) }
+    var confirmDeleteRule by remember { mutableStateOf<AutomationRule?>(null) }
     var pinHceTarget by remember { mutableStateOf<HceProfile?>(null) }
     var pinRuleTarget by remember { mutableStateOf<AutomationRule?>(null) }
 
@@ -299,16 +307,33 @@ fun EmulateAutomateScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            IconButton(onClick = { pinHceTarget = profile }) {
+                            IconButton(
+                                onClick = { editingHceProfile = profile },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Edit,
+                                    contentDescription = "Editar",
+                                    tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { pinHceTarget = profile },
+                                modifier = Modifier.size(34.dp)
+                            ) {
                                 Icon(
                                     Icons.AutoMirrored.Rounded.AddToHomeScreen,
                                     contentDescription = "Fixar na Tela Inicial",
                                     tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
-                            IconButton(onClick = { onDeleteHceProfile(profile.id) }) {
-                                Icon(Icons.Rounded.Delete, contentDescription = "Remover", modifier = Modifier.size(18.dp))
+                            IconButton(
+                                onClick = { confirmDeleteHce = profile },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remover", modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -417,7 +442,8 @@ fun EmulateAutomateScreen(
                     AutomationRuleCard(
                         rule = rule,
                         onToggleEnabled = { enabled -> onSaveAutomationRule(rule.copy(enabled = enabled)) },
-                        onDelete = { onDeleteAutomationRule(rule.id) },
+                        onEdit = { editingRule = rule },
+                        onDelete = { confirmDeleteRule = rule },
                         onTestRun = { onTestRunAutomation(rule) },
                         onBindUid = { onBindAutomationUid(rule.id) },
                         onWriteToTag = { onWriteAutomationToTag(rule) },
@@ -438,12 +464,86 @@ fun EmulateAutomateScreen(
         )
     }
 
+    editingHceProfile?.let { existing ->
+        NewHceProfileDialog(
+            initialProfile = existing,
+            onDismiss = { editingHceProfile = null },
+            onSave = {
+                onSaveHceProfile(it)
+                editingHceProfile = null
+            }
+        )
+    }
+
     if (showNewRuleDialog) {
         NewAutomationRuleDialog(
             onDismiss = { showNewRuleDialog = false },
             onSave = {
                 onSaveAutomationRule(it)
                 showNewRuleDialog = false
+            }
+        )
+    }
+
+    editingRule?.let { existing ->
+        NewAutomationRuleDialog(
+            initialRule = existing,
+            onDismiss = { editingRule = null },
+            onSave = {
+                onSaveAutomationRule(it)
+                editingRule = null
+            }
+        )
+    }
+
+    confirmDeleteHce?.let { target ->
+        AlertDialog(
+            onDismissRequest = { confirmDeleteHce = null },
+            title = { SingleLineText("Excluir Cartão Virtual?") },
+            text = {
+                Text(
+                    "O cartão \"${target.name}\" será removido da sua lista de cartões HCE.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = PulseCoral),
+                    onClick = {
+                        onDeleteHceProfile(target.id)
+                        confirmDeleteHce = null
+                    }
+                ) { SingleLineText("Excluir") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteHce = null }) { SingleLineText("Cancelar") }
+            }
+        )
+    }
+
+    confirmDeleteRule?.let { target ->
+        AlertDialog(
+            onDismissRequest = { confirmDeleteRule = null },
+            title = { SingleLineText("Excluir Automação?") },
+            text = {
+                Text(
+                    "A automação \"${target.name}\" (${target.actions.size} ação(ões)) será apagada permanentemente.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = PulseCoral),
+                    onClick = {
+                        onDeleteAutomationRule(target.id)
+                        confirmDeleteRule = null
+                    }
+                ) { SingleLineText("Excluir") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteRule = null }) { SingleLineText("Cancelar") }
             }
         )
     }
@@ -479,6 +579,7 @@ fun EmulateAutomateScreen(
 private fun AutomationRuleCard(
     rule: AutomationRule,
     onToggleEnabled: (Boolean) -> Unit,
+    onEdit: () -> Unit,
     onDelete: () -> Unit,
     onTestRun: () -> Unit,
     onBindUid: () -> Unit,
@@ -589,8 +690,19 @@ private fun AutomationRuleCard(
                         modifier = Modifier.scale(0.84f)
                     )
                     IconButton(
+                        onClick = onEdit,
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.Edit,
+                            contentDescription = "Editar",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(
                         onClick = onDelete,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(30.dp)
                     ) {
                         Icon(
                             Icons.Rounded.DeleteOutline,
@@ -874,18 +986,27 @@ private fun PinShortcutNameDialog(
 
 @Composable
 private fun NewHceProfileDialog(
+    initialProfile: HceProfile? = null,
     onDismiss: () -> Unit,
     onSave: (HceProfile) -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
-    var mode by remember { mutableStateOf("TYPE4_NDEF") }
-    var kind by remember { mutableStateOf(RecordKind.URL) }
-    var primary by remember { mutableStateOf("") }
-    var secondary by remember { mutableStateOf("") }
+    var name by remember(initialProfile?.id) { mutableStateOf(initialProfile?.name ?: "") }
+    var mode by remember(initialProfile?.id) { mutableStateOf(initialProfile?.mode ?: "TYPE4_NDEF") }
+    var kind by remember(initialProfile?.id) { mutableStateOf(initialProfile?.recordKind ?: RecordKind.URL) }
+    var primary by remember(initialProfile?.id) {
+        mutableStateOf(
+            if (initialProfile?.mode == "CUSTOM_AID") {
+                initialProfile.customHexPayload.ifBlank { initialProfile.primaryValue }
+            } else {
+                initialProfile?.primaryValue ?: ""
+            }
+        )
+    }
+    var secondary by remember(initialProfile?.id) { mutableStateOf(initialProfile?.secondaryValue ?: "") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { SingleLineText("Novo Cartão HCE") },
+        title = { SingleLineText(if (initialProfile == null) "Novo Cartão HCE" else "Editar Cartão HCE") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -940,7 +1061,16 @@ private fun NewHceProfileDialog(
         },
         confirmButton = {
             Button(onClick = {
-                onSave(
+                val updated = if (initialProfile != null) {
+                    initialProfile.copy(
+                        name = name.ifBlank { "Cartão HCE" },
+                        mode = mode,
+                        recordKind = kind,
+                        primaryValue = primary,
+                        secondaryValue = secondary,
+                        customHexPayload = if (mode == "CUSTOM_AID") primary else ""
+                    )
+                } else {
                     HceProfile(
                         name = name.ifBlank { "Cartão HCE" },
                         mode = mode,
@@ -950,7 +1080,8 @@ private fun NewHceProfileDialog(
                         customHexPayload = if (mode == "CUSTOM_AID") primary else "",
                         isActive = true
                     )
-                )
+                }
+                onSave(updated)
             }) { SingleLineText("Salvar") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { SingleLineText("Cancelar") } }
@@ -959,15 +1090,16 @@ private fun NewHceProfileDialog(
 
 @Composable
 private fun NewAutomationRuleDialog(
+    initialRule: AutomationRule? = null,
     onDismiss: () -> Unit,
     onSave: (AutomationRule) -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
-    var conditions by remember { mutableStateOf(listOf<AutomationCondition>()) }
+    var name by remember(initialRule?.id) { mutableStateOf(initialRule?.name ?: "") }
+    var conditions by remember(initialRule?.id) { mutableStateOf(initialRule?.conditions ?: emptyList()) }
     var selectedCondType by remember { mutableStateOf(AutomationConditionType.TIME_WINDOW) }
     var condValue by remember { mutableStateOf("") }
 
-    var actions by remember { mutableStateOf(listOf<AutomationAction>()) }
+    var actions by remember(initialRule?.id) { mutableStateOf(initialRule?.actions ?: emptyList()) }
     var selectedType by remember { mutableStateOf(AutomationActionType.TOGGLE_TORCH) }
     var p1 by remember { mutableStateOf("") }
     var p2 by remember { mutableStateOf("") }
@@ -975,7 +1107,7 @@ private fun NewAutomationRuleDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { SingleLineText("Criar Automação NFC") },
+        title = { SingleLineText(if (initialRule == null) "Criar Automação NFC" else "Editar Automação") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -1025,7 +1157,23 @@ private fun NewAutomationRuleDialog(
                     SingleLineText("Adicionar Condição (${conditions.size})")
                 }
                 conditions.forEachIndexed { idx, c ->
-                    Text("• SE ${c.summaryPt()}", style = MaterialTheme.typography.bodySmall, color = PulseAmber)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "• SE ${c.summaryPt()}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = PulseAmber,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = { conditions = conditions.filterIndexed { i, _ -> i != idx } },
+                            modifier = Modifier.size(26.dp)
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Remover condição", modifier = Modifier.size(15.dp))
+                        }
+                    }
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -1143,7 +1291,22 @@ private fun NewAutomationRuleDialog(
                 }
 
                 actions.forEachIndexed { idx, a ->
-                    Text("${idx + 1}. ${a.type.labelPt} ${a.param1}", style = MaterialTheme.typography.bodySmall)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "${idx + 1}. ${a.type.labelPt}" + if (a.param1.isNotBlank()) " • ${a.param1}" else "",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = { actions = actions.filterIndexed { i, _ -> i != idx } },
+                            modifier = Modifier.size(26.dp)
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Remover ação", modifier = Modifier.size(15.dp))
+                        }
+                    }
                 }
             }
         },
@@ -1151,13 +1314,20 @@ private fun NewAutomationRuleDialog(
             Button(
                 enabled = actions.isNotEmpty(),
                 onClick = {
-                    onSave(
+                    val saved = if (initialRule != null) {
+                        initialRule.copy(
+                            name = name.ifBlank { initialRule.name },
+                            conditions = conditions,
+                            actions = actions
+                        )
+                    } else {
                         AutomationRule(
                             name = name.ifBlank { "Automação #${System.currentTimeMillis() % 100}" },
                             conditions = conditions,
                             actions = actions
                         )
-                    )
+                    }
+                    onSave(saved)
                 }
             ) { SingleLineText("Salvar") }
         },

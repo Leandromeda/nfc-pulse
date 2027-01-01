@@ -414,8 +414,14 @@ private fun NfcPulseMainScaffold(
                         onClearScannedTag = { viewModel.clearScannedTag() },
                         onOpenHistoryTag = { entity -> viewModel.openHistoryItem(entity) },
                         onToggleFavorite = { viewModel.toggleHistoryFavorite(it) },
+                        onUpdateHistoryNote = { id, note -> viewModel.updateHistoryNote(id, note) },
                         onDeleteHistory = { viewModel.deleteHistoryItem(it) },
                         onClearHistory = { viewModel.clearHistory() },
+                        onCompareTag = { tag ->
+                            viewModel.loadTagIntoCompareA(tag)
+                            currentTab = 3
+                            toolsSubMode = 0
+                        },
                         onOpenHardwareDiagnostics = { showHardwareDiagnostics = true },
                         onCloneFromCurrent = { bytes, uid ->
                             viewModel.setOperationMode(

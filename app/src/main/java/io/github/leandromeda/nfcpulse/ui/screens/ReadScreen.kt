@@ -35,6 +35,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
@@ -115,8 +116,10 @@ fun ReadScreen(
     onClearScannedTag: () -> Unit = {},
     onOpenHistoryTag: (TagHistoryEntity) -> Unit = {},
     onToggleFavorite: (TagHistoryEntity) -> Unit = {},
+    onUpdateHistoryNote: (Long, String) -> Unit = { _, _ -> },
     onDeleteHistory: (Long) -> Unit = {},
     onClearHistory: () -> Unit = {},
+    onCompareTag: (ScannedTagInfo) -> Unit = {},
     onOpenHardwareDiagnostics: () -> Unit,
     onCloneFromCurrent: (ByteArray, String) -> Unit,
     onEditInWriter: (ScannedTagInfo) -> Unit,
@@ -130,6 +133,7 @@ fun ReadScreen(
     var searchQuery by remember { mutableStateOf("") }
     var onlyFavorites by remember { mutableStateOf(false) }
     var showClearHistoryConfirm by remember { mutableStateOf(false) }
+    var editingNoteItem by remember { mutableStateOf<TagHistoryEntity?>(null) }
 
     // Automatically jump back to "Leitura" whenever a fresh physical tag is scanned
     LaunchedEffect(scannedTag?.scannedAtMillis, isViewingHistoryTag) {
@@ -142,6 +146,7 @@ fun ReadScreen(
         historyItems.filter { item ->
             (!onlyFavorites || item.isFavorite) &&
                 (searchQuery.isBlank() ||
+                    item.note.contains(searchQuery, true) ||
                     item.uidHex.contains(searchQuery, true) ||
                     item.chipModel.contains(searchQuery, true) ||
                     item.summary.contains(searchQuery, true))
@@ -199,7 +204,7 @@ fun ReadScreen(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
                             label = { SingleLineText("Buscar tag") },
-                            placeholder = { SingleLineText("UID, chip ou conteúdo") },
+                            placeholder = { SingleLineText("Apelido, UID ou chip") },
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
@@ -243,7 +248,17 @@ fun ReadScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    SingleLineText(item.chipModel, style = MaterialTheme.typography.titleMedium)
+                                    SingleLineText(
+                                        text = item.note.ifBlank { item.chipModel },
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+                                    if (item.note.isNotBlank()) {
+                                        SingleLineText(
+                                            text = item.chipModel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                     Text(
                                         "${item.uidHex} • ${fmt.format(Date(item.scannedAtMillis))}",
                                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
@@ -256,14 +271,32 @@ fun ReadScreen(
                                         maxLines = 2
                                     )
                                 }
-                                IconButton(onClick = { onToggleFavorite(item) }) {
+                                IconButton(
+                                    onClick = { editingNoteItem = item },
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Edit,
+                                        contentDescription = "Apelidar",
+                                        tint = if (item.note.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onToggleFavorite(item) },
+                                    modifier = Modifier.size(34.dp)
+                                ) {
                                     Icon(
                                         imageVector = if (item.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                                         contentDescription = "Favoritar",
-                                        tint = if (item.isFavorite) PulseAmber else MaterialTheme.colorScheme.onSurfaceVariant
+                                        tint = if (item.isFavorite) PulseAmber else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(19.dp)
                                     )
                                 }
-                                IconButton(onClick = { onDeleteHistory(item.id) }) {
+                                IconButton(
+                                    onClick = { onDeleteHistory(item.id) },
+                                    modifier = Modifier.size(34.dp)
+                                ) {
                                     Icon(Icons.Rounded.Delete, contentDescription = "Excluir", modifier = Modifier.size(18.dp))
                                 }
                             }
@@ -442,6 +475,14 @@ fun ReadScreen(
                                     Spacer(Modifier.width(6.dp))
                                     SingleLineText("Editar")
                                 }
+                            }
+                            OutlinedButton(
+                                onClick = { onCompareTag(scannedTag) },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.CompareArrows, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                SingleLineText("Comparar")
                             }
                             OutlinedButton(
                                 onClick = {
@@ -644,6 +685,42 @@ fun ReadScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showClearHistoryConfirm = false }) { SingleLineText("Cancelar") }
+            }
+        )
+    }
+
+    editingNoteItem?.let { target ->
+        var noteDraft by remember(target.id) { mutableStateOf(target.note) }
+        AlertDialog(
+            onDismissRequest = { editingNoteItem = null },
+            title = { SingleLineText("Apelido / Nota da Tag") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "${target.chipModel} • ${target.uidHex}",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    OutlinedTextField(
+                        value = noteDraft,
+                        onValueChange = { noteDraft = it.take(40) },
+                        label = { SingleLineText("Apelido (ex: Portão, Escritório)") },
+                        placeholder = { SingleLineText("Deixe vazio para usar o modelo") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onUpdateHistoryNote(target.id, noteDraft)
+                        editingNoteItem = null
+                    }
+                ) { SingleLineText("Salvar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingNoteItem = null }) { SingleLineText("Cancelar") }
             }
         )
     }

@@ -32,6 +32,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +49,7 @@ import io.github.leandromeda.nfcpulse.domain.model.OperationFeedback
 import io.github.leandromeda.nfcpulse.ui.theme.PulseAmber
 import io.github.leandromeda.nfcpulse.ui.theme.PulseCoral
 import io.github.leandromeda.nfcpulse.ui.theme.PulseEmerald
+import kotlinx.coroutines.delay
 
 val CompactButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
 
@@ -125,6 +127,12 @@ fun FeedbackBanner(
     modifier: Modifier = Modifier
 ) {
     if (feedback == null) return
+    LaunchedEffect(feedback) {
+        if (feedback.isSuccess) {
+            delay(4000L)
+            onDismiss()
+        }
+    }
     val accent = if (feedback.isSuccess) PulseEmerald else PulseCoral
     Surface(
         modifier = modifier.fillMaxWidth(),

@@ -204,11 +204,12 @@ fun WriteScreen(
         }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
         // Live Writer HCE Emulation Banner
         if (isEmulatingWriterDrafts) {
             item {
@@ -487,43 +488,35 @@ fun WriteScreen(
                         Spacer(Modifier.height(10.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Button(
-                                onClick = onStartWrite,
+                            OutlinedButton(
+                                onClick = onEmulateDrafts,
                                 contentPadding = CompactButtonPadding,
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Rounded.Nfc, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.Contactless, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                SingleLineText("Gravar ($estimatedBytes B)")
-                            }
-                            OutlinedButton(
-                                onClick = onEmulateDrafts,
-                                contentPadding = CompactButtonPadding
-                            ) {
-                                Icon(Icons.Rounded.Contactless, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(4.dp))
-                                SingleLineText("Emular")
+                                SingleLineText("Emular (HCE)")
                             }
                             IconButton(
                                 onClick = {
                                     qrPayloadDialog = "QR Code dos Registros" to QrCodeHelper.buildPayloadFromDrafts(drafts)
                                 },
-                                modifier = Modifier.size(36.dp)
+                                modifier = Modifier.size(38.dp)
                             ) {
                                 Icon(Icons.Rounded.QrCode2, contentDescription = "Gerar QR Code")
                             }
                             IconButton(
                                 onClick = { showSaveTemplateDialog = true },
-                                modifier = Modifier.size(36.dp)
+                                modifier = Modifier.size(38.dp)
                             ) {
                                 Icon(Icons.Rounded.BookmarkAdd, contentDescription = "Salvar Perfil")
                             }
                             IconButton(
                                 onClick = onClearDrafts,
-                                modifier = Modifier.size(36.dp)
+                                modifier = Modifier.size(38.dp)
                             ) {
                                 Icon(Icons.Rounded.Delete, contentDescription = "Limpar Tudo")
                             }
@@ -573,6 +566,55 @@ fun WriteScreen(
                     }
                     IconButton(onClick = { onRemoveDraft(draft.id) }, modifier = Modifier.size(32.dp)) {
                         Icon(Icons.Rounded.Delete, contentDescription = "Remover", modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+        }
+
+        if (drafts.isNotEmpty()) {
+            val (fitLabel, fitColor) = when {
+                estimatedBytes <= 144 -> "Cabe em NTAG213+" to PulseEmerald
+                estimatedBytes <= 504 -> "Requer NTAG215+" to PulseSky
+                estimatedBytes <= 888 -> "Requer NTAG216" to PulseAmber
+                else -> "Acima de 888 B (DESFire / Type 4)" to PulseCoral
+            }
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 4.dp
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    androidx.compose.material3.HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            SingleLineText(
+                                text = "${drafts.size} registro(s) • $estimatedBytes B",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            SingleLineText(
+                                text = fitLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = fitColor
+                            )
+                        }
+                        Button(
+                            onClick = onStartWrite,
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                        ) {
+                            Icon(Icons.Rounded.Nfc, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            SingleLineText(if (multiWriteEnabled) "Gravar Lote" else "Gravar na Tag")
+                        }
                     }
                 }
             }
