@@ -4,9 +4,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -304,7 +306,11 @@ fun ToolsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(10.dp))
-                    Button(onClick = { onStartOperation(NfcOperationMode.SignalBenchmark) }) {
+                    Button(
+                        onClick = { onStartOperation(NfcOperationMode.SignalBenchmark) },
+                        contentPadding = CompactButtonPadding,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Icon(Icons.Rounded.Speed, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         SingleLineText("Iniciar Benchmark RF")
@@ -451,18 +457,24 @@ fun ToolsScreen(
                     }
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         DiffSlotPill(
                             label = "Tag A",
                             tag = compareTagA,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
                         )
                         DiffSlotPill(
                             label = "Tag B",
                             tag = compareTagB,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
                         )
                     }
 
@@ -477,15 +489,12 @@ fun ToolsScreen(
                         ) {
                             SingleLineText("Ler Tag A")
                         }
-                        OutlinedButton(
-                            onClick = { showHistoryPickerForDiff = true },
-                            enabled = historyItems.isNotEmpty(),
+                        Button(
+                            onClick = { onStartOperation(NfcOperationMode.CompareCaptureB) },
                             contentPadding = CompactButtonPadding,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Icon(Icons.Rounded.History, null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            SingleLineText("Histórico")
+                            SingleLineText("Ler Tag B")
                         }
                     }
 
@@ -493,12 +502,15 @@ fun ToolsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Button(
-                            onClick = { onStartOperation(NfcOperationMode.CompareCaptureB) },
+                        OutlinedButton(
+                            onClick = { showHistoryPickerForDiff = true },
+                            enabled = historyItems.isNotEmpty(),
                             contentPadding = CompactButtonPadding,
                             modifier = Modifier.weight(1f)
                         ) {
-                            SingleLineText("Ler Tag B")
+                            Icon(Icons.Rounded.History, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            SingleLineText("Histórico (A)")
                         }
                         if (compareTagA != null || compareTagB != null) {
                             OutlinedButton(
@@ -507,7 +519,7 @@ fun ToolsScreen(
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Rounded.Close, null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
+                                Spacer(Modifier.width(6.dp))
                                 SingleLineText("Limpar")
                             }
                         }
