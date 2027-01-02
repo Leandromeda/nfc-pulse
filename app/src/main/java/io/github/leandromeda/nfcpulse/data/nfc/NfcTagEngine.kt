@@ -201,29 +201,17 @@ object NfcTagEngine {
 
     fun eraseTag(tag: Tag): Result<String> {
         val emptyMsg = NdefMessage(arrayOf(NdefRecord(NdefRecord.TNF_EMPTY, ByteArray(0), ByteArray(0), ByteArray(0))))
-        return writeMessage(tag, emptyMsg).map { "Tag apagada com sucesso (registro NDEF vazio gravado)." }
-    }
-
-    fun formatTag(tag: Tag): Result<String> {
-        val emptyMsg = NdefMessage(arrayOf(NdefRecord(NdefRecord.TNF_EMPTY, ByteArray(0), ByteArray(0), ByteArray(0))))
-        val formatable = NdefFormatable.get(tag)
-        if (formatable != null) {
-            return try {
-                formatable.connect()
-                formatable.format(emptyMsg)
-                Result.success("Tag formatada para o padrão NDEF com sucesso!")
-            } catch (e: Exception) {
-                Result.failure(IOException("Falha ao formatar tag: ${e.message}", e))
-            } finally {
-                runCatching { formatable.close() }
+        val isAlreadyNdef = Ndef.get(tag) != null
+        return writeMessage(tag, emptyMsg).map {
+            if (isAlreadyNdef) {
+                "Tag apagada com sucesso (registro NDEF vazio gravado)."
+            } else {
+                "Tag virgem formatada para o padrão NDEF com sucesso!"
             }
         }
-        val ndef = Ndef.get(tag)
-        if (ndef != null) {
-            return eraseTag(tag).map { "Tag já estava em NDEF — memória reinicializada com sucesso!" }
-        }
-        return Result.failure(IOException("Esta tag não suporta formatação NDEF."))
     }
+
+    fun formatTag(tag: Tag): Result<String> = eraseTag(tag)
 
     fun lockTagReadOnly(tag: Tag): Result<String> {
         val ndef = Ndef.get(tag)

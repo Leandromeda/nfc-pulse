@@ -255,9 +255,8 @@ fun ActiveNfcOperationDialog(
             val extra = if (mode.multiTarget) " (${mode.clonedCount})" else ""
             "Passo 2/2: Gravar Destino$extra" to "Tag ${mode.sourceUid} capturada! Encoste a nova tag virgem ou regravável."
         }
-        NfcOperationMode.Erase -> "Apagar Tag NFC" to "Os registros NDEF atuais serão substituídos por um bloco vazio."
-        NfcOperationMode.FormatNdef -> "Formatar Tag NDEF" to "A tag será inicializada para o padrão NFC Forum NDEF."
-        NfcOperationMode.WipeRawMemory -> "Limpar Memória Bruta" to "Todas as páginas de usuário da tag NTAG/Ultralight serão zeradas."
+        NfcOperationMode.Erase -> "Apagar / Formatar NDEF" to "Os registros NDEF atuais serão apagados (ou a tag virgem será formatada para NDEF)."
+        NfcOperationMode.WipeRawMemory -> "Limpar Memória Bruta" to "Todas as páginas de usuário do chip NTAG/Ultralight serão zeradas fisicamente (00 00 00 00)."
         NfcOperationMode.LockReadOnly -> "Bloqueio Permanente" to "ATENÇÃO: Esta ação é irreversível! Encoste a tag apenas se tiver certeza."
         is NfcOperationMode.SetNtagPassword -> "Definir Senha NTAG" to "Encoste uma tag NXP NTAG213/215/216 para gravar PWD e PACK."
         is NfcOperationMode.RemoveNtagPassword -> "Remover Senha NTAG" to "Encoste a tag protegida para autenticar e desativar a proteção."
@@ -288,7 +287,8 @@ fun ActiveNfcOperationDialog(
                     NfcOperationMode.ImportDraftsFromTag -> NfcScanAnimation(size = 150.dp, isSuccess = false)
                     is NfcOperationMode.CloneCapture -> NfcCloneAnimation(isWritingTargetPhase = false, size = 145.dp)
                     is NfcOperationMode.CloneWrite -> NfcCloneAnimation(isWritingTargetPhase = true, size = 145.dp)
-                    NfcOperationMode.Erase, NfcOperationMode.FormatNdef, NfcOperationMode.WipeRawMemory -> NfcEraseAnimation(size = 145.dp)
+                    NfcOperationMode.Erase -> NfcEraseAnimation(size = 145.dp)
+                    NfcOperationMode.WipeRawMemory -> NfcRawMemoryWipeAnimation(size = 145.dp)
                     NfcOperationMode.LockReadOnly -> NfcLockAnimation(isDangerPermanent = true, size = 145.dp)
                     is NfcOperationMode.SetNtagPassword, is NfcOperationMode.RemoveNtagPassword -> NfcLockAnimation(isDangerPermanent = false, size = 145.dp)
                     is NfcOperationMode.ApduTransceive, is NfcOperationMode.RawMemoryRead -> NfcApduStreamAnimation()

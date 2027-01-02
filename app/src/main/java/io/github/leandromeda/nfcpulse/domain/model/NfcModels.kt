@@ -250,7 +250,6 @@ sealed interface NfcOperationMode {
     data class CloneCapture(val multiTarget: Boolean) : NfcOperationMode
     data class CloneWrite(val rawNdefBytes: ByteArray, val sourceUid: String, val multiTarget: Boolean, val clonedCount: Int = 0) : NfcOperationMode
     data object Erase : NfcOperationMode
-    data object FormatNdef : NfcOperationMode
     data object WipeRawMemory : NfcOperationMode
     data object LockReadOnly : NfcOperationMode
     data class SetNtagPassword(val passwordHex: String, val packHex: String, val protectRead: Boolean) : NfcOperationMode

@@ -60,6 +60,7 @@ import io.github.leandromeda.nfcpulse.ui.components.NfcAutomationAnimation
 import io.github.leandromeda.nfcpulse.ui.components.NfcBenchmarkAnimation
 import io.github.leandromeda.nfcpulse.ui.components.NfcCloneAnimation
 import io.github.leandromeda.nfcpulse.ui.components.NfcEraseAnimation
+import io.github.leandromeda.nfcpulse.ui.components.NfcRawMemoryWipeAnimation
 import io.github.leandromeda.nfcpulse.ui.components.NfcHceBroadcastAnimation
 import io.github.leandromeda.nfcpulse.ui.components.NfcLockAnimation
 import io.github.leandromeda.nfcpulse.ui.components.NfcScanAnimation
@@ -156,11 +157,18 @@ fun MascotGalleryFullScreen(
             ) { NfcCloneAnimation(isWritingTargetPhase = true, size = 132.dp) },
             MascotGalleryItem(
                 id = "erase_format",
-                title = "Higienizar / Formatar Tag",
-                whereUsed = "Funções → NFC • Apagar, Formatar e Limpar Memória",
+                title = "Apagar / Formatar Tag (NDEF)",
+                whereUsed = "Funções → NFC • Limpeza NDEF e inicialização de tags virgens",
+                category = MascotCategory.TOOLS_RF,
+                accent = PulseTeal
+            ) { NfcEraseAnimation(size = 132.dp) },
+            MascotGalleryItem(
+                id = "raw_memory_wipe",
+                title = "Zerador de Chip (Memória Bruta)",
+                whereUsed = "Funções → NFC • Limpar Memória Bruta (NTAG21x / Ultralight)",
                 category = MascotCategory.TOOLS_RF,
                 accent = PulseAmber
-            ) { NfcEraseAnimation(size = 132.dp) },
+            ) { NfcRawMemoryWipeAnimation(size = 132.dp) },
             MascotGalleryItem(
                 id = "apdu_hacker",
                 title = "NFCitto Hacker (APDU & Hex)",

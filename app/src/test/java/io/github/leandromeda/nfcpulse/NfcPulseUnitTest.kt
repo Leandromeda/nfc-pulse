@@ -469,4 +469,22 @@ class NfcPulseUnitTest {
         assertTrue(!helper.shouldSkipIntroSplash("android.intent.action.MAIN"))
         assertTrue(!helper.shouldSkipIntroSplash(null))
     }
+
+    @Test
+    fun rawMemoryEngine_resolvesSafeUserMemoryBoundsForNtagAndUltralight() {
+        val engine = io.github.leandromeda.nfcpulse.data.nfc.NfcRawMemoryEngine
+
+        // NTAG213 (0x0F -> pages 4..39), NTAG215 (0x11 -> 4..129), NTAG216 (0x13 -> 4..225)
+        assertEquals(39 to "NTAG213", engine.resolveUltralightUserMemoryRange(byteArrayOf(0x00, 0x04, 0x04, 0x02, 0x01, 0x00, 0x0F, 0x03), 1))
+        assertEquals(129 to "NTAG215", engine.resolveUltralightUserMemoryRange(byteArrayOf(0x00, 0x04, 0x04, 0x02, 0x01, 0x00, 0x11, 0x03), 1))
+        assertEquals(225 to "NTAG216", engine.resolveUltralightUserMemoryRange(byteArrayOf(0x00, 0x04, 0x04, 0x02, 0x01, 0x00, 0x13, 0x03), 1))
+
+        // Ultralight EV1 MF0UL11 (48B -> 4..15) and MF0UL21 (128B -> 4..35)
+        assertEquals(15 to "Ultralight EV1 (48B)", engine.resolveUltralightUserMemoryRange(byteArrayOf(0x00, 0x04, 0x03, 0x01, 0x01, 0x00, 0x0B, 0x03), 1))
+        assertEquals(35 to "Ultralight EV1 (128B)", engine.resolveUltralightUserMemoryRange(byteArrayOf(0x00, 0x04, 0x03, 0x01, 0x01, 0x00, 0x0E, 0x03), 1))
+
+        // Fallback without GET_VERSION: TYPE_ULTRALIGHT=1 -> 15, TYPE_ULTRALIGHT_C=2 -> 39
+        assertEquals(15 to "MIFARE Ultralight", engine.resolveUltralightUserMemoryRange(null, 1))
+        assertEquals(39 to "Ultralight C", engine.resolveUltralightUserMemoryRange(null, 2))
+    }
 }

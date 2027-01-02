@@ -194,22 +194,70 @@ object NfcRawMemoryEngine {
         return result
     }
 
+    /**
+     * Resolves the safe inclusive last user-memory page (starting from page 0x04) and chip label
+     * for NXP NTAG21x and MIFARE Ultralight families without touching lock/configuration pages.
+     */
+    fun resolveUltralightUserMemoryRange(
+        versionBytes: ByteArray?,
+        ultralightType: Int
+    ): Pair<Int, String> {
+        if (versionBytes != null && versionBytes.size >= 7) {
+            val productType = versionBytes[2].toInt() and 0xFF
+            val storageSize = versionBytes[6].toInt() and 0xFF
+            when (productType) {
+                0x04 -> return when (storageSize) { // NTAG family
+                    0x0F -> 39 to "NTAG213"
+                    0x11 -> 129 to "NTAG215"
+                    0x13 -> 225 to "NTAG216"
+                    else -> 39 to "NTAG"
+                }
+                0x03 -> return when (storageSize) { // MIFARE Ultralight EV1
+                    0x0B -> 15 to "Ultralight EV1 (48B)"
+                    0x0E -> 35 to "Ultralight EV1 (128B)"
+                    else -> 15 to "Ultralight EV1"
+                }
+                else -> when (storageSize) {
+                    0x13 -> return 225 to "NTAG216"
+                    0x11 -> return 129 to "NTAG215"
+                    0x0F -> return 39 to "NTAG213"
+                    0x0E -> return 35 to "Ultralight EV1 (128B)"
+                    0x0B -> return 15 to "Ultralight EV1 (48B)"
+                }
+            }
+        }
+        return when (ultralightType) {
+            MifareUltralight.TYPE_ULTRALIGHT_C -> 39 to "Ultralight C"
+            MifareUltralight.TYPE_ULTRALIGHT -> 15 to "MIFARE Ultralight"
+            else -> 39 to "NTAG/Ultralight"
+        }
+    }
+
     fun wipeUltralightUserMemory(tag: Tag): Result<String> {
         val ul = MifareUltralight.get(tag)
             ?: return Result.failure(IOException("Limpeza de memória bruta requer tag NTAG21x ou MIFARE Ultralight."))
         return try {
             ul.connect()
+            val version = runCatching { ul.transceive(byteArrayOf(0x60)) }.getOrNull()
+            val (lastUserPage, chipLabel) = resolveUltralightUserMemoryRange(version, ul.type)
+
             var wipedPages = 0
+            var lastWipedPage = 4
             val zeroPage = byteArrayOf(0x00, 0x00, 0x00, 0x00)
-            // Start at page 4 (user memory start); stop before config pages (page 40 on NTAG213)
-            for (page in 4..39) {
+            for (page in 4..lastUserPage) {
                 val ok = runCatching { ul.writePage(page, zeroPage) }.isSuccess
                 if (!ok) break
                 wipedPages++
+                lastWipedPage = page
+            }
+            if (wipedPages == 0) {
+                return Result.failure(IOException("Nenhuma página pôde ser zerada (tag protegida por senha ou bloqueada)."))
             }
             // Write empty NDEF TLV (0x03 0x00 0xFE 0x00) at page 4 so the tag stays clean & readable
             runCatching { ul.writePage(4, byteArrayOf(0x03, 0x00, 0xFE.toByte(), 0x00)) }
-            Result.success("$wipedPages páginas de memória de usuário foram zeradas com segurança!")
+            Result.success(
+                "$chipLabel: $wipedPages páginas de memória de usuário (0x04–0x%02X) zeradas fisicamente!".format(lastWipedPage)
+            )
         } catch (e: Exception) {
             Result.failure(IOException("Erro ao limpar memória bruta: ${e.message}", e))
         } finally {

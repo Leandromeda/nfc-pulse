@@ -285,8 +285,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 NfcOperationMode.ImportDraftsFromTag -> handleImportDraftsFromTag(tag)
                 is NfcOperationMode.CloneCapture -> handleCloneCapture(tag, mode)
                 is NfcOperationMode.CloneWrite -> handleCloneWrite(tag, mode)
-                NfcOperationMode.Erase -> handleSimpleOp(NfcTagEngine.eraseTag(tag), "Tag Apagada")
-                NfcOperationMode.FormatNdef -> handleSimpleOp(NfcTagEngine.formatTag(tag), "Tag Formatada")
+                NfcOperationMode.Erase -> handleSimpleOp(NfcTagEngine.eraseTag(tag), "Tag Apagada / Formatada")
                 NfcOperationMode.WipeRawMemory -> handleSimpleOp(NfcRawMemoryEngine.wipeUltralightUserMemory(tag), "Memória Zerada")
                 NfcOperationMode.LockReadOnly -> handleSimpleOp(NfcTagEngine.lockTagReadOnly(tag), "Bloqueio Permanente")
                 is NfcOperationMode.SetNtagPassword -> handleSimpleOp(

@@ -24,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
@@ -178,26 +177,17 @@ fun ToolsScreen(
         item {
             ToolActionCard(
                 icon = Icons.Rounded.DeleteSweep,
-                title = "Apagar Tag (NDEF)",
-                description = "Como passar a borracha num quadro branco: apaga os registros atuais para reutilizar a tag.",
+                title = "Apagar / Formatar Tag (NDEF)",
+                description = "Como passar a borracha num quadro branco: apaga registros NDEF atuais ou inicializa chips virgens automaticamente.",
                 accent = MaterialTheme.colorScheme.primary,
                 onClick = { onStartOperation(NfcOperationMode.Erase) }
             )
         }
         item {
             ToolActionCard(
-                icon = Icons.Rounded.CleaningServices,
-                title = "Formatar Tag NDEF",
-                description = "Como preparar um caderno em branco novo: inicializa chips virgens para aceitar links, Wi-Fi e contatos.",
-                accent = MaterialTheme.colorScheme.secondary,
-                onClick = { onStartOperation(NfcOperationMode.FormatNdef) }
-            )
-        }
-        item {
-            ToolActionCard(
                 icon = Icons.Rounded.Memory,
                 title = "Limpar Memória Bruta",
-                description = "NTAG/Ultralight — como esvaziar todas as gavetas da tag: zera página por página (0x04+) sem deixar sobras.",
+                description = "NTAG213 / 215 / 216 e Ultralight — apagamento físico real: zera todas as páginas de usuário (00 00 00 00) sem deixar vestígios em Hex.",
                 accent = PulseAmber,
                 onClick = { onStartOperation(NfcOperationMode.WipeRawMemory) }
             )

@@ -514,6 +514,193 @@ fun NfcEraseAnimation(
 }
 
 /**
+ * 4B. RAW MEMORY WIPE ANIMATION (Physical NTAG/Ultralight chip zeroizer)
+ * NFCitto zapping a pinned IC microchip row-by-row from top to bottom, turning amber data
+ * pages into clean emerald 0x00 zeroed cells with spark bursts.
+ */
+@Composable
+fun NfcRawMemoryWipeAnimation(
+    modifier: Modifier = Modifier,
+    size: Dp = 155.dp
+) {
+    val accent = PulseAmber
+    val cleanColor = PulseEmerald
+    val surfaceVariant = MaterialTheme.colorScheme.surfaceContainerHigh
+    val outlineColor = MaterialTheme.colorScheme.outlineVariant
+
+    val inf = rememberInfiniteTransition(label = "rawWipeMorph")
+    val rowSweep by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2100, easing = LinearEasing)),
+        label = "rowSweep"
+    )
+    val wobble by inf.animateFloat(
+        initialValue = -1f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(650, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "wobble"
+    )
+    val sparkPhase by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(420, easing = LinearEasing)),
+        label = "spark"
+    )
+
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+
+        // Microchip package positioned on the right side
+        val chipSize = w * 0.50f
+        val chipLeft = w * 0.42f
+        val chipTop = (h - chipSize) * 0.52f
+        val pinLen = 6.dp.toPx()
+        val pinCount = 4
+
+        // Metallic IC pins on all 4 sides
+        for (i in 0 until pinCount) {
+            val frac = (i + 0.5f) / pinCount
+            val px = chipLeft + chipSize * frac
+            val py = chipTop + chipSize * frac
+            // Top & bottom pins
+            drawLine(outlineColor, Offset(px, chipTop - pinLen), Offset(px, chipTop), 2.4.dp.toPx(), StrokeCap.Round)
+            drawLine(outlineColor, Offset(px, chipTop + chipSize), Offset(px, chipTop + chipSize + pinLen), 2.4.dp.toPx(), StrokeCap.Round)
+            // Left & right pins
+            drawLine(outlineColor, Offset(chipLeft - pinLen, py), Offset(chipLeft, py), 2.4.dp.toPx(), StrokeCap.Round)
+            drawLine(outlineColor, Offset(chipLeft + chipSize, py), Offset(chipLeft + chipSize + pinLen, py), 2.4.dp.toPx(), StrokeCap.Round)
+        }
+
+        // Silicon chip body
+        drawRoundRect(
+            color = surfaceVariant,
+            topLeft = Offset(chipLeft, chipTop),
+            size = Size(chipSize, chipSize),
+            cornerRadius = CornerRadius(10.dp.toPx())
+        )
+        drawRoundRect(
+            color = accent.copy(alpha = 0.85f),
+            topLeft = Offset(chipLeft, chipTop),
+            size = Size(chipSize, chipSize),
+            cornerRadius = CornerRadius(10.dp.toPx()),
+            style = Stroke(2.dp.toPx())
+        )
+
+        // 4x4 memory page matrix inside the chip (swept vertically top -> bottom)
+        val rows = 4
+        val cols = 4
+        val innerPad = 8.dp.toPx()
+        val gridSize = chipSize - innerPad * 2
+        val cellStep = gridSize / cols
+        val cellGap = 3.dp.toPx()
+        val beamY = chipTop + innerPad + gridSize * rowSweep
+
+        for (r in 0 until rows) {
+            val rowTop = chipTop + innerPad + r * cellStep + cellGap / 2f
+            val rowCenterY = rowTop + (cellStep - cellGap) / 2f
+            val isZeroed = rowCenterY < beamY - 2.dp.toPx()
+            val isActiveRow = kotlin.math.abs(rowCenterY - beamY) <= cellStep * 0.55f
+
+            for (c in 0 until cols) {
+                val cellLeft = chipLeft + innerPad + c * cellStep + cellGap / 2f
+                val cellSide = cellStep - cellGap
+                val cellColor = when {
+                    isActiveRow -> PulseCoral.copy(alpha = 0.85f)
+                    isZeroed -> cleanColor.copy(alpha = 0.22f)
+                    else -> accent.copy(alpha = 0.60f)
+                }
+                drawRoundRect(
+                    color = cellColor,
+                    topLeft = Offset(cellLeft, rowTop),
+                    size = Size(cellSide, cellSide),
+                    cornerRadius = CornerRadius(3.dp.toPx())
+                )
+                if (isZeroed) {
+                    // Hollow ring representing 0x00 zeroed byte
+                    drawCircle(
+                        color = cleanColor.copy(alpha = 0.85f),
+                        radius = cellSide * 0.24f,
+                        center = Offset(cellLeft + cellSide / 2f, rowTop + cellSide / 2f),
+                        style = Stroke(1.3.dp.toPx())
+                    )
+                } else if (!isActiveRow) {
+                    // Solid tiny data dot representing non-zero hex byte
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.72f),
+                        radius = cellSide * 0.16f,
+                        center = Offset(cellLeft + cellSide / 2f, rowTop + cellSide / 2f)
+                    )
+                }
+            }
+        }
+
+        // Focused mascot on the left firing the zeroizer laser beam into the active page row
+        val mascotCenter = Offset(w * 0.20f, (chipTop + chipSize * 0.5f) + wobble * 3.dp.toPx())
+        val beamOrigin = Offset(mascotCenter.x + h * 0.13f, mascotCenter.y - 2.dp.toPx())
+        val beamTarget = Offset(chipLeft + 3.dp.toPx(), beamY)
+
+        // Laser ray from NFCitto to the chip's active page row
+        drawLine(
+            color = accent.copy(alpha = 0.30f),
+            start = beamOrigin,
+            end = beamTarget,
+            strokeWidth = 6.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = accent,
+            start = beamOrigin,
+            end = beamTarget,
+            strokeWidth = 2.2.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+
+        // Horizontal zeroing scan beam across the microchip row
+        drawLine(
+            color = accent.copy(alpha = 0.32f),
+            start = Offset(chipLeft - 2.dp.toPx(), beamY),
+            end = Offset(chipLeft + chipSize + 2.dp.toPx(), beamY),
+            strokeWidth = 6.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = Color.White.copy(alpha = 0.92f),
+            start = Offset(chipLeft + 2.dp.toPx(), beamY),
+            end = Offset(chipLeft + chipSize - 2.dp.toPx(), beamY),
+            strokeWidth = 2.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+
+        // Tiny spark particles bursting off the right side of the active row
+        val sparkBaseX = chipLeft + chipSize + 3.dp.toPx()
+        for (s in 0..2) {
+            val angle = (-35f + s * 35f) * (PI / 180.0)
+            val dist = (4.dp.toPx() + 9.dp.toPx() * ((sparkPhase + s * 0.33f) % 1f))
+            val alpha = 1f - ((sparkPhase + s * 0.33f) % 1f)
+            drawCircle(
+                color = accent.copy(alpha = alpha * 0.9f),
+                radius = 1.9.dp.toPx(),
+                center = Offset(
+                    sparkBaseX + (cos(angle) * dist).toFloat(),
+                    beamY + (sin(angle) * dist).toFloat()
+                )
+            )
+        }
+
+        drawMorphMascot(
+            center = mascotCenter,
+            radius = h * 0.16f,
+            wobble = wobble * 0.8f,
+            happy = false,
+            bodyColor = MorphBlobPink,
+            outlineColor = MorphBlobLilac,
+            eyeLookOffset = Offset(2.5.dp.toPx(), ((beamY - mascotCenter.y) / h) * 3.dp.toPx())
+        )
+    }
+}
+
+/**
  * 5. LOCK / PASSWORD SECURITY ANIMATION (Flipper-style Ditto guardian!)
  * Determined Ditto mascot guarding a pulsing padlock shield.
  */
