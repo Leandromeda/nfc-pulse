@@ -500,6 +500,52 @@ class ChameleonViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun scanLfAuto() {
+        val protocols = listOf(
+            ChameleonTagType.EM410X,
+            ChameleonTagType.HID_PROX,
+            ChameleonTagType.VIKING,
+            ChameleonTagType.PAC,
+            ChameleonTagType.IO_PROX,
+            ChameleonTagType.JABLOTRON
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            _isBusy.value = true
+            var found: ChameleonScanResult? = null
+            var lastError: Throwable? = null
+            for (proto in protocols) {
+                val res = runCatching { client.scanLfTag(proto) }
+                res.onSuccess { scan ->
+                    if (scan != null && found == null) {
+                        found = scan
+                    }
+                }.onFailure { err ->
+                    lastError = err
+                }
+                if (found != null) break
+            }
+            _deviceInfo.value = _deviceInfo.value.copy(isReaderMode = true)
+            val hit = found
+            if (hit != null) {
+                _lastScanResult.value = hit
+                notifyUser(true, "Tag LF Detectada (${hit.tagType.label})", "ID: ${hit.uidHex}")
+            } else if (lastError != null) {
+                notifyUser(false, "Erro na Varredura LF", lastError?.message ?: "Falha na comunicação LF.")
+            } else {
+                notifyUser(
+                    false,
+                    "Nenhuma Tag LF 125 kHz Detectada",
+                    "Testamos EM410X, HID Prox, Viking, PAC, ioProx e Jablotron. Encoste o chaveiro na antena LF e tente novamente."
+                )
+            }
+            _isBusy.value = false
+        }
+    }
+
+    fun clearSniffLog() {
+        _sniffLog.value = emptyList()
+    }
+
     fun checkSector0MifareKeys() {
         viewModelScope.launch(Dispatchers.IO) {
             _isBusy.value = true

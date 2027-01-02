@@ -196,4 +196,45 @@ object CardPuterAdvBridge {
             }
         }
     }
+
+    /**
+     * Extracts a ChameleonSavedCard from CardPuter Adv USB-C serial or Wi-Fi HTTP responses
+     * (supports both JSON `{"uid":"DE:AD:BE:EF","type":"ISO14443-A"}` and Bruce CLI `UID: DE AD BE EF`).
+     */
+    fun extractCardFromBridgeOutput(raw: String): ChameleonSavedCard? {
+        if (raw.isBlank()) return null
+
+        // Try standard Flipper/Bruce `.nfc` format first
+        parseBruceFlipperNfcFile(raw, "CardPuter Scan").getOrNull()?.let { return it }
+
+        // Try JSON `"uid": "..."` or key-value `UID: ...` / `uid=...`
+        val jsonUid = Regex("\"uid\"\\s*:\\s*\"([^\"]+)\"", RegexOption.IGNORE_CASE).find(raw)?.groupValues?.getOrNull(1)
+        val kvUid = Regex("\\bUID\\s*[:=]\\s*([0-9A-Fa-f:\\s-]{8,30})", RegexOption.IGNORE_CASE).find(raw)?.groupValues?.getOrNull(1)
+        val rawUid = (jsonUid ?: kvUid)?.trim() ?: return null
+
+        val cleanHex = rawUid.replace(Regex("[^0-9A-Fa-f]"), "").uppercase()
+        if (cleanHex.length < 8 || cleanHex.length % 2 != 0) return null
+        val uidColon = cleanHex.chunked(2).joinToString(":")
+
+        val jsonType = Regex("\"type\"\\s*:\\s*\"([^\"]+)\"", RegexOption.IGNORE_CASE).find(raw)?.groupValues?.getOrNull(1).orEmpty()
+        val combined = "$jsonType $raw"
+        val tagType = when {
+            combined.contains("EM410", true) || combined.contains("125", true) -> ChameleonTagType.EM410X
+            combined.contains("HID", true) -> ChameleonTagType.HID_PROX
+            combined.contains("VIKING", true) -> ChameleonTagType.VIKING
+            combined.contains("NTAG213", true) -> ChameleonTagType.NTAG_213
+            combined.contains("NTAG215", true) -> ChameleonTagType.NTAG_215
+            combined.contains("NTAG216", true) -> ChameleonTagType.NTAG_216
+            combined.contains("ULTRALIGHT", true) -> ChameleonTagType.ULTRALIGHT
+            combined.contains("4K", true) -> ChameleonTagType.MIFARE_4K
+            else -> ChameleonTagType.MIFARE_1K
+        }
+
+        return ChameleonSavedCard(
+            name = "CardPuter (${uidColon.take(11)})",
+            tagType = tagType,
+            uidHex = uidColon,
+            extraNotes = "Capturado via CardPuter Adv Bridge (${jsonType.ifBlank { tagType.label }})"
+        )
+    }
 }

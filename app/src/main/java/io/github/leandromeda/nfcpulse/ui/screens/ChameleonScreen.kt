@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.BluetoothSearching
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Bolt
@@ -45,6 +46,7 @@ import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material.icons.rounded.Terminal
@@ -100,12 +102,14 @@ import io.github.leandromeda.nfcpulse.ui.components.ChameleonSlotPalette
 import io.github.leandromeda.nfcpulse.ui.components.ChameleonSniffEyeAnimation
 import io.github.leandromeda.nfcpulse.ui.components.ChameleonTongueScanAnimation
 import io.github.leandromeda.nfcpulse.ui.components.CompactButtonPadding
+import io.github.leandromeda.nfcpulse.ui.components.DittoEmptySearchAnimation
 import io.github.leandromeda.nfcpulse.ui.components.FeedbackBanner
 import io.github.leandromeda.nfcpulse.ui.components.SectionHeader
 import io.github.leandromeda.nfcpulse.ui.components.SingleLineText
 import io.github.leandromeda.nfcpulse.ui.theme.PulseAmber
 import io.github.leandromeda.nfcpulse.ui.theme.PulseCoral
 import io.github.leandromeda.nfcpulse.ui.theme.PulseEmerald
+import io.github.leandromeda.nfcpulse.ui.theme.PulseSky
 import io.github.leandromeda.nfcpulse.ui.theme.PulseTeal
 import io.github.leandromeda.nfcpulse.ui.viewmodel.ChameleonViewModel
 
@@ -138,10 +142,17 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
     var subTab by rememberSaveable { mutableIntStateOf(0) }
     var selectedLfProtocol by rememberSaveable { mutableStateOf(ChameleonTagType.EM410X) }
 
-    // Dialog states
+    // Dialog & UX states
     var renameDialogFreq by remember { mutableStateOf<ChameleonFrequency?>(null) }
     var pickTagTypeFreq by remember { mutableStateOf<ChameleonFrequency?>(null) }
     var showNewCardDialog by remember { mutableStateOf(false) }
+    var editingCard by remember { mutableStateOf<ChameleonSavedCard?>(null) }
+    var confirmDeleteCard by remember { mutableStateOf<ChameleonSavedCard?>(null) }
+    var confirmClearSlotFreq by remember { mutableStateOf<ChameleonFrequency?>(null) }
+    var slotPickerCard by remember { mutableStateOf<ChameleonSavedCard?>(null) }
+    var vaultSearch by rememberSaveable { mutableStateOf("") }
+    var vaultFilter by rememberSaveable { mutableIntStateOf(0) } // 0=Todos, 1=HF, 2=LF
+    var expandSniffLog by remember { mutableStateOf(false) }
     var showSaveScanDialog by remember { mutableStateOf(false) }
     var t5577WriteCard by remember { mutableStateOf<Pair<ChameleonTagType, String>?>(null) }
     var showFactoryResetDialog by remember { mutableStateOf(false) }
@@ -579,7 +590,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                             onToggle = { viewModel.toggleSlotFrequency(info.activeSlot, ChameleonFrequency.HF, it) },
                             onChangeType = { pickTagTypeFreq = ChameleonFrequency.HF },
                             onRename = { renameDialogFreq = ChameleonFrequency.HF },
-                            onClear = { viewModel.clearSlotFrequency(info.activeSlot, ChameleonFrequency.HF) }
+                            onClear = { confirmClearSlotFreq = ChameleonFrequency.HF }
                         )
                     }
 
@@ -595,7 +606,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                             onToggle = { viewModel.toggleSlotFrequency(info.activeSlot, ChameleonFrequency.LF, it) },
                             onChangeType = { pickTagTypeFreq = ChameleonFrequency.LF },
                             onRename = { renameDialogFreq = ChameleonFrequency.LF },
-                            onClear = { viewModel.clearSlotFrequency(info.activeSlot, ChameleonFrequency.LF) }
+                            onClear = { confirmClearSlotFreq = ChameleonFrequency.LF }
                         )
                     }
 
@@ -714,14 +725,29 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                     }
                                 }
                                 Spacer(Modifier.height(8.dp))
-                                Button(
-                                    onClick = { viewModel.scanLf(selectedLfProtocol) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = PulseAmber, contentColor = MaterialTheme.colorScheme.onTertiary),
-                                    modifier = Modifier.fillMaxWidth()
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Icon(Icons.Rounded.Radar, null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    SingleLineText("Ler LF 125 kHz (${selectedLfProtocol.label.substringBefore(" ")})")
+                                    Button(
+                                        onClick = { viewModel.scanLfAuto() },
+                                        colors = ButtonDefaults.buttonColors(containerColor = PulseAmber, contentColor = MaterialTheme.colorScheme.onTertiary),
+                                        contentPadding = CompactButtonPadding,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(17.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        SingleLineText("Auto LF 125k")
+                                    }
+                                    OutlinedButton(
+                                        onClick = { viewModel.scanLf(selectedLfProtocol) },
+                                        contentPadding = CompactButtonPadding,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Rounded.Radar, null, modifier = Modifier.size(17.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        SingleLineText("Ler ${selectedLfProtocol.label.substringBefore(" ")}")
+                                    }
                                 }
                             }
                         }
@@ -736,10 +762,19 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                             ) {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     SingleLineText("Tag Capturada • ${scan.tagType.label}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                                    Text(
-                                        text = scan.uidHex,
-                                        style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Monospace)
-                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = scan.uidHex,
+                                            style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Monospace),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        IconButton(
+                                            onClick = { copyToClipboard(context, "UID Chameleon", scan.uidHex) },
+                                            modifier = Modifier.size(34.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copiar UID", modifier = Modifier.size(18.dp))
+                                        }
+                                    }
                                     Text(scan.extraSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Row(
                                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -752,21 +787,18 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                         }
                                         OutlinedButton(
                                             onClick = {
-                                                viewModel.loadCardToSlot(
-                                                    info.activeSlot,
-                                                    ChameleonSavedCard(
-                                                        name = "${scan.tagType.label} Clone",
-                                                        tagType = scan.tagType,
-                                                        uidHex = scan.uidHex,
-                                                        atqaHex = scan.atqaHex,
-                                                        sakHex = scan.sakHex,
-                                                        atsHex = scan.atsHex
-                                                    )
+                                                slotPickerCard = ChameleonSavedCard(
+                                                    name = "${scan.tagType.label} Clone",
+                                                    tagType = scan.tagType,
+                                                    uidHex = scan.uidHex,
+                                                    atqaHex = scan.atqaHex,
+                                                    sakHex = scan.sakHex,
+                                                    atsHex = scan.atsHex
                                                 )
                                             },
                                             contentPadding = CompactButtonPadding
                                         ) {
-                                            SingleLineText("Enviar p/ Slot ${info.activeSlot + 1}")
+                                            SingleLineText("Enviar p/ Slot…")
                                         }
                                         if (scan.frequency == ChameleonFrequency.LF) {
                                             OutlinedButton(
@@ -784,65 +816,167 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                 }
 
                 // ==================== 2. SAVED CARDS VAULT ====================
-                2 -> LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    item {
-                        SectionHeader(
-                            title = "Carteira HF & LF",
-                            subtitle = "Carregue qualquer cartão salvo no Slot ${info.activeSlot + 1} em 1 toque",
-                            icon = Icons.Rounded.CreditCard,
-                            action = {
-                                Button(onClick = { showNewCardDialog = true }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
-                                    Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    SingleLineText("Novo")
-                                }
+                2 -> {
+                    val filteredCards = remember(savedCards, vaultSearch, vaultFilter) {
+                        val q = vaultSearch.trim()
+                        savedCards.filter { c ->
+                            val freqOk = when (vaultFilter) {
+                                1 -> c.tagType.frequency == ChameleonFrequency.HF
+                                2 -> c.tagType.frequency == ChameleonFrequency.LF
+                                else -> true
                             }
-                        )
+                            val queryOk = q.isEmpty() ||
+                                c.name.contains(q, ignoreCase = true) ||
+                                c.uidHex.contains(q, ignoreCase = true) ||
+                                c.tagType.label.contains(q, ignoreCase = true)
+                            freqOk && queryOk
+                        }
                     }
 
-                    items(savedCards, key = { it.id }) { card ->
-                        val isLf = card.tagType.frequency == ChameleonFrequency.LF
-                        val accent = if (isLf) PulseAmber else PulseTeal
-                        Card(
-                            shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                            border = BorderStroke(1.dp, accent.copy(alpha = 0.28f))
-                        ) {
-                            Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        SingleLineText(card.name, style = MaterialTheme.typography.titleMedium)
-                                        Text(
-                                            "${card.tagType.label} • ${card.uidHex}",
-                                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                            color = accent
-                                        )
-                                    }
-                                    IconButton(onClick = { viewModel.deleteSavedCard(card.id) }) {
-                                        Icon(Icons.Rounded.Delete, contentDescription = "Excluir", modifier = Modifier.size(18.dp))
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        item {
+                            SectionHeader(
+                                title = "Carteira HF & LF",
+                                subtitle = "Carregue qualquer cartão salvo em qualquer Slot (1–8)",
+                                icon = Icons.Rounded.CreditCard,
+                                action = {
+                                    Button(onClick = { showNewCardDialog = true }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                                        Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        SingleLineText("Novo")
                                     }
                                 }
-                                Spacer(Modifier.height(8.dp))
-                                Row(
-                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Button(
-                                        onClick = { viewModel.loadCardToSlot(info.activeSlot, card) },
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                                    ) {
-                                        SingleLineText("Emular no Slot ${info.activeSlot + 1}")
+                            )
+                        }
+
+                        if (savedCards.isNotEmpty()) {
+                            item {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(
+                                        value = vaultSearch,
+                                        onValueChange = { vaultSearch = it },
+                                        label = { SingleLineText("Buscar cartão") },
+                                        placeholder = { SingleLineText("Nome, UID ou protocolo") },
+                                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                        trailingIcon = {
+                                            if (vaultSearch.isNotEmpty()) {
+                                                IconButton(onClick = { vaultSearch = "" }) {
+                                                    Icon(Icons.Rounded.Close, contentDescription = "Limpar", modifier = Modifier.size(18.dp))
+                                                }
+                                            }
+                                        },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        val hfCount = savedCards.count { it.tagType.frequency == ChameleonFrequency.HF }
+                                        val lfCount = savedCards.count { it.tagType.frequency == ChameleonFrequency.LF }
+                                        FilterChip(
+                                            selected = vaultFilter == 0,
+                                            onClick = { vaultFilter = 0 },
+                                            label = { SingleLineText("Todos (${savedCards.size})") }
+                                        )
+                                        FilterChip(
+                                            selected = vaultFilter == 1,
+                                            onClick = { vaultFilter = 1 },
+                                            label = { SingleLineText("HF ($hfCount)") }
+                                        )
+                                        FilterChip(
+                                            selected = vaultFilter == 2,
+                                            onClick = { vaultFilter = 2 },
+                                            label = { SingleLineText("LF ($lfCount)") }
+                                        )
                                     }
-                                    if (isLf) {
-                                        OutlinedButton(
-                                            onClick = { t5577WriteCard = card.tagType to card.uidHex },
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                }
+                            }
+                        }
+
+                        if (filteredCards.isEmpty()) {
+                            item {
+                                Card(
+                                    shape = RoundedCornerShape(18.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().padding(20.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        DittoEmptySearchAnimation(isVirginTag = false)
+                                        SingleLineText(
+                                            text = if (savedCards.isEmpty()) "Carteira vazia" else "Nenhum cartão encontrado",
+                                            style = MaterialTheme.typography.titleMedium
+                                        )
+                                        Text(
+                                            text = if (savedCards.isEmpty())
+                                                "Leia uma tag HF/LF em Ler & Clonar, importe um arquivo .nfc do CardPuter ou crie um cartão virtual."
+                                            else
+                                                "Tente ajustar o termo de busca ou o filtro HF/LF.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        if (savedCards.isEmpty()) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Button(onClick = { subTab = 1 }, contentPadding = CompactButtonPadding) {
+                                                    SingleLineText("Ler Tag")
+                                                }
+                                                OutlinedButton(onClick = { showNewCardDialog = true }, contentPadding = CompactButtonPadding) {
+                                                    SingleLineText("Criar Virtual")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            items(filteredCards, key = { it.id }) { card ->
+                                val isLf = card.tagType.frequency == ChameleonFrequency.LF
+                                val accent = if (isLf) PulseAmber else PulseTeal
+                                Card(
+                                    shape = RoundedCornerShape(18.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                                    border = BorderStroke(1.dp, accent.copy(alpha = 0.28f))
+                                ) {
+                                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                SingleLineText(card.name, style = MaterialTheme.typography.titleMedium)
+                                                Text(
+                                                    "${card.tagType.label} • ${card.uidHex}",
+                                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                                    color = accent
+                                                )
+                                            }
+                                            IconButton(onClick = { editingCard = card }, modifier = Modifier.size(34.dp)) {
+                                                Icon(Icons.Rounded.Edit, contentDescription = "Editar", modifier = Modifier.size(18.dp))
+                                            }
+                                            IconButton(onClick = { confirmDeleteCard = card }, modifier = Modifier.size(34.dp)) {
+                                                Icon(Icons.Rounded.Delete, contentDescription = "Excluir", modifier = Modifier.size(18.dp))
+                                            }
+                                        }
+                                        Spacer(Modifier.height(8.dp))
+                                        Row(
+                                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            SingleLineText("Gravar T5577")
+                                            Button(
+                                                onClick = { slotPickerCard = card },
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                            ) {
+                                                SingleLineText("Emular no Slot…")
+                                            }
+                                            if (isLf) {
+                                                OutlinedButton(
+                                                    onClick = { t5577WriteCard = card.tagType to card.uidHex },
+                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                                ) {
+                                                    SingleLineText("Gravar T5577")
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -927,7 +1061,26 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
 
                         if (mfkeyEntries.isNotEmpty()) {
                             item {
-                                SingleLineText("Nonces MFKey32 (${mfkeyEntries.size})", style = MaterialTheme.typography.titleMedium)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    SingleLineText("Nonces MFKey32 (${mfkeyEntries.size})", style = MaterialTheme.typography.titleMedium)
+                                    OutlinedButton(
+                                        onClick = {
+                                            val allLines = mfkeyEntries.joinToString("\n") { e ->
+                                                "mfkey32v2 ${e.uidHex} ${e.ntHex} ${e.nrHex} ${e.arHex}"
+                                            }
+                                            copyToClipboard(context, "Todos Nonces MFKey32", allLines)
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(15.dp))
+                                        Spacer(Modifier.width(5.dp))
+                                        SingleLineText("Copiar Todos")
+                                    }
+                                }
                             }
                             items(mfkeyEntries) { e ->
                                 val line = "mfkey32v2 ${e.uidHex} ${e.ntHex} ${e.nrHex} ${e.arHex}"
@@ -950,11 +1103,40 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
 
                         if (sniffLog.isNotEmpty()) {
                             item {
-                                SingleLineText("Log do Sniffer", style = MaterialTheme.typography.titleMedium)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    SingleLineText("Log do Sniffer (${sniffLog.size})", style = MaterialTheme.typography.titleMedium)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        TextButton(
+                                            onClick = { copyToClipboard(context, "Log do Sniffer", sniffLog.joinToString("\n")) },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                        ) { SingleLineText("Copiar") }
+                                        TextButton(
+                                            onClick = { viewModel.clearSniffLog() },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                        ) { SingleLineText("Limpar", color = PulseCoral) }
+                                    }
+                                }
                             }
-                            items(sniffLog.take(6)) { logLine ->
+                            val visibleLogs = if (expandSniffLog) sniffLog else sniffLog.take(6)
+                            items(visibleLogs) { logLine ->
                                 Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                                     Text(logLine, modifier = Modifier.fillMaxWidth().padding(10.dp), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                                }
+                            }
+                            if (sniffLog.size > 6) {
+                                item {
+                                    TextButton(
+                                        onClick = { expandSniffLog = !expandSniffLog },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        SingleLineText(
+                                            if (expandSniffLog) "Recolher log" else "Ver todos (${sniffLog.size} linhas)"
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1375,13 +1557,27 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
         )
     }
 
-    if (showNewCardDialog) {
-        var name by remember { mutableStateOf("") }
-        var uid by remember { mutableStateOf("04:A1:B2:C3") }
-        var type by remember { mutableStateOf(ChameleonTagType.MIFARE_1K) }
+    if (showNewCardDialog || editingCard != null) {
+        val initial = editingCard
+        var name by remember(initial?.id) { mutableStateOf(initial?.name ?: "") }
+        var uid by remember(initial?.id) { mutableStateOf(initial?.uidHex ?: "04:A1:B2:C3") }
+        var type by remember(initial?.id) { mutableStateOf(initial?.tagType ?: ChameleonTagType.MIFARE_1K) }
+        val cardTypes = remember {
+            listOf(
+                ChameleonTagType.MIFARE_1K,
+                ChameleonTagType.MIFARE_4K,
+                ChameleonTagType.NTAG_215,
+                ChameleonTagType.EM410X,
+                ChameleonTagType.HID_PROX,
+                ChameleonTagType.VIKING
+            )
+        }
         AlertDialog(
-            onDismissRequest = { showNewCardDialog = false },
-            title = { SingleLineText("Criar Cartão Virtual") },
+            onDismissRequest = {
+                showNewCardDialog = false
+                editingCard = null
+            },
+            title = { SingleLineText(if (initial != null) "Editar Cartão" else "Criar Cartão Virtual") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
@@ -1393,7 +1589,7 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(ChameleonTagType.MIFARE_1K, ChameleonTagType.NTAG_215, ChameleonTagType.EM410X, ChameleonTagType.HID_PROX, ChameleonTagType.VIKING).forEach { t ->
+                        cardTypes.forEach { t ->
                             FilterChip(selected = type == t, onClick = { type = t }, label = { SingleLineText(t.label.substringBefore(" ")) })
                         }
                     }
@@ -1409,11 +1605,161 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
             },
             confirmButton = {
                 Button(onClick = {
-                    viewModel.saveCard(ChameleonSavedCard(name = name.ifBlank { type.label }, tagType = type, uidHex = uid))
+                    val saved = if (initial != null) {
+                        initial.copy(
+                            name = name.ifBlank { type.label },
+                            tagType = type,
+                            uidHex = uid
+                        )
+                    } else {
+                        ChameleonSavedCard(
+                            name = name.ifBlank { type.label },
+                            tagType = type,
+                            uidHex = uid
+                        )
+                    }
+                    viewModel.saveCard(saved)
                     showNewCardDialog = false
-                }) { SingleLineText("Criar") }
+                    editingCard = null
+                }) { SingleLineText(if (initial != null) "Salvar" else "Criar") }
             },
-            dismissButton = { TextButton(onClick = { showNewCardDialog = false }) { SingleLineText("Cancelar") } }
+            dismissButton = {
+                TextButton(onClick = {
+                    showNewCardDialog = false
+                    editingCard = null
+                }) { SingleLineText("Cancelar") }
+            }
+        )
+    }
+
+    confirmDeleteCard?.let { target ->
+        AlertDialog(
+            onDismissRequest = { confirmDeleteCard = null },
+            title = { SingleLineText("Excluir Cartão?") },
+            text = {
+                Text(
+                    "Remover \"${target.name}\" (${target.tagType.label} • ${target.uidHex}) da Carteira?",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = PulseCoral),
+                    onClick = {
+                        viewModel.deleteSavedCard(target.id)
+                        confirmDeleteCard = null
+                    }
+                ) { SingleLineText("Excluir") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteCard = null }) { SingleLineText("Cancelar") }
+            }
+        )
+    }
+
+    confirmClearSlotFreq?.let { freq ->
+        AlertDialog(
+            onDismissRequest = { confirmClearSlotFreq = null },
+            title = { SingleLineText("Limpar Slot ${info.activeSlot + 1} (${freq.labelPt})?") },
+            text = {
+                Text(
+                    "Os dados emulados em ${freq.labelPt} no Slot ${info.activeSlot + 1} serão apagados do Chameleon. Cartões salvos na Carteira não são afetados.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = PulseCoral),
+                    onClick = {
+                        viewModel.clearSlotFrequency(info.activeSlot, freq)
+                        confirmClearSlotFreq = null
+                    }
+                ) { SingleLineText("Limpar Slot") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearSlotFreq = null }) { SingleLineText("Cancelar") }
+            }
+        )
+    }
+
+    slotPickerCard?.let { card ->
+        val isLf = card.tagType.frequency == ChameleonFrequency.LF
+        val freqLabel = if (isLf) "LF 125 kHz" else "HF 13.56 MHz"
+        AlertDialog(
+            onDismissRequest = { slotPickerCard = null },
+            title = { SingleLineText("Escolher Slot Destino") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        "${card.name} (${card.tagType.label} • $freqLabel)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    (0..7).forEach { idx ->
+                        val st = slots.getOrNull(idx) ?: ChameleonSlotState(idx)
+                        val occupied = if (isLf) (st.lfEnabled || st.lfType != ChameleonTagType.UNKNOWN) else (st.hfEnabled || st.hfType != ChameleonTagType.UNKNOWN)
+                        val slotLabel = if (isLf) {
+                            st.lfNick.ifBlank { if (st.lfType == ChameleonTagType.UNKNOWN) "Vazio ($freqLabel)" else st.lfType.label }
+                        } else {
+                            st.hfNick.ifBlank { if (st.hfType == ChameleonTagType.UNKNOWN) "Vazio ($freqLabel)" else st.hfType.label }
+                        }
+                        val isActiveSlot = idx == info.activeSlot
+                        Surface(
+                            onClick = {
+                                viewModel.loadCardToSlot(idx, card)
+                                slotPickerCard = null
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isActiveSlot) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                            else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(
+                                1.dp,
+                                if (isActiveSlot) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                                else if (!occupied) PulseEmerald.copy(alpha = 0.35f)
+                                else MaterialTheme.colorScheme.outlineVariant
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    SingleLineText(
+                                        text = if (isActiveSlot) "Slot ${idx + 1} (Atual)" else "Slot ${idx + 1}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (isActiveSlot) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    SingleLineText(
+                                        text = slotLabel,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = if (!occupied) PulseEmerald.copy(alpha = 0.16f) else PulseSky.copy(alpha = 0.14f)
+                                ) {
+                                    SingleLineText(
+                                        text = if (!occupied) "Livre" else "Ocupado",
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (!occupied) PulseEmerald else PulseSky
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { slotPickerCard = null }) { SingleLineText("Cancelar") }
+            }
         )
     }
 

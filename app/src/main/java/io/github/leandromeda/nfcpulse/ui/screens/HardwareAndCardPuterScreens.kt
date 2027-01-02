@@ -1,7 +1,12 @@
 package io.github.leandromeda.nfcpulse.ui.screens
 
+import android.content.Context
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -17,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -25,21 +31,27 @@ import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeveloperBoard
 import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -80,6 +92,9 @@ import io.github.leandromeda.nfcpulse.ui.theme.PulseEmerald
 import io.github.leandromeda.nfcpulse.ui.theme.PulseSky
 import io.github.leandromeda.nfcpulse.ui.theme.PulseTeal
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Full-screen Hardware Diagnostics view (NOT a modal!) inspecting both internal NFC hardware
@@ -327,16 +342,74 @@ fun CardPuterAdvScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val prefs = remember(context) { context.getSharedPreferences("cardputer_prefs", Context.MODE_PRIVATE) }
+    val timeFmt = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
 
-    var wifiIp by remember { mutableStateOf("192.168.4.1") }
+    var wifiIp by remember { mutableStateOf(prefs.getString("last_ip", "192.168.4.1") ?: "192.168.4.1") }
     var serialCmd by remember { mutableStateOf("rfid read") }
-    var consoleOutput by remember { mutableStateOf("Pronto para conectar ao M5Stack CardPuter Adv (Cap CC1101 & NFC ST25R3916, Unit NFC U216, Unit RFID2 ou PN532).") }
+    var isBusy by remember { mutableStateOf(false) }
+    var busyLabel by remember { mutableStateOf("") }
+    var consoleLogs by remember {
+        mutableStateOf(
+            listOf("[Pronto] Conecte o M5Stack CardPuter Adv (ST25R3916, Unit NFC, RFID2 ou PN532) via USB-C ou Wi-Fi.")
+        )
+    }
+    var detectedBridgeCard by remember { mutableStateOf<ChameleonSavedCard?>(null) }
     var nfcFileInput by remember {
         mutableStateOf(
             "Filetype: Flipper NFC device\nVersion: 4\nDevice type: Mifare Classic\nUID: DE AD BE EF\nATQA: 00 04\nSAK: 08"
         )
     }
     var importName by remember { mutableStateOf("Cartão CardPuter") }
+    var showAllExportCards by remember { mutableStateOf(false) }
+    var pendingSaveNfcContent by remember { mutableStateOf<String?>(null) }
+
+    fun appendLog(tag: String, message: String) {
+        val stamp = timeFmt.format(Date())
+        consoleLogs = (listOf("[$stamp] $tag\n$message") + consoleLogs).take(30)
+    }
+
+    // SAF Launcher: Open `.nfc` file from Android storage / microSD
+    val openNfcLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+            }.onSuccess { text ->
+                if (text.isNotBlank()) {
+                    nfcFileInput = text
+                    val guessedName = uri.lastPathSegment
+                        ?.substringAfterLast('/')
+                        ?.substringBeforeLast('.')
+                        ?.takeIf { it.isNotBlank() }
+                    if (guessedName != null) importName = guessedName
+                    appendLog("Arquivo .nfc carregado", "${text.lines().size} linhas prontas para importar.")
+                    Toast.makeText(context, "Arquivo .nfc carregado!", Toast.LENGTH_SHORT).show()
+                }
+            }.onFailure { err ->
+                appendLog("Erro ao abrir .nfc", err.message ?: "Falha na leitura do arquivo.")
+            }
+        }
+    }
+
+    // SAF Launcher: Save `.nfc` file directly to storage / microSD
+    val createNfcLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        val content = pendingSaveNfcContent
+        pendingSaveNfcContent = null
+        if (uri != null && content != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(content.toByteArray()) }
+            }.onSuccess {
+                appendLog("Arquivo .nfc salvo", "Salvo com sucesso no armazenamento do dispositivo.")
+                Toast.makeText(context, "Arquivo .nfc salvo!", Toast.LENGTH_SHORT).show()
+            }.onFailure { err ->
+                appendLog("Erro ao salvar .nfc", err.message ?: "Falha ao gravar arquivo.")
+            }
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -349,6 +422,21 @@ fun CardPuterAdvScreen(
                 subtitle = "Integre seu CardPuter Adv com Cap ST25R3916, Unit NFC, RFID2 ou PN532 via USB-C, Wi-Fi (Bruce) ou arquivos .nfc",
                 icon = Icons.Rounded.DeveloperBoard
             )
+        }
+
+        if (isBusy) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    if (busyLabel.isNotBlank()) {
+                        SingleLineText(
+                            text = busyLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
         }
 
         item {
@@ -395,6 +483,18 @@ fun CardPuterAdvScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    // Quick Serial Command Chips
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("rfid read", "scan", "info", "help").forEach { preset ->
+                            AssistChip(
+                                onClick = { serialCmd = preset },
+                                label = { SingleLineText(preset) }
+                            )
+                        }
+                    }
                     OutlinedTextField(
                         value = serialCmd,
                         onValueChange = { serialCmd = it },
@@ -405,29 +505,48 @@ fun CardPuterAdvScreen(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
+                            enabled = !isBusy && serialCmd.isNotBlank(),
                             onClick = {
                                 scope.launch {
-                                    consoleOutput = "Enviando via USB-C..."
+                                    isBusy = true
+                                    busyLabel = "Enviando \"$serialCmd\" via USB-C..."
                                     CardPuterAdvBridge.sendUsbSerialCommand(context, serialCmd).fold(
-                                        onSuccess = { consoleOutput = "[USB-C OK]\n$it" },
-                                        onFailure = { consoleOutput = "[USB-C]\n${it.message}" }
+                                        onSuccess = { resp ->
+                                            appendLog("USB-C OK ($serialCmd)", resp)
+                                            CardPuterAdvBridge.extractCardFromBridgeOutput(resp)?.let {
+                                                detectedBridgeCard = it
+                                            }
+                                        },
+                                        onFailure = { err ->
+                                            appendLog("USB-C Erro", err.message ?: "Falha USB-C")
+                                        }
                                     )
+                                    isBusy = false
+                                    busyLabel = ""
                                 }
                             },
                             contentPadding = CompactButtonPadding,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Icon(Icons.AutoMirrored.Rounded.Send, null, modifier = Modifier.size(16.dp))
+                            if (isBusy && busyLabel.contains("USB-C")) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                            } else {
+                                Icon(Icons.AutoMirrored.Rounded.Send, null, modifier = Modifier.size(16.dp))
+                            }
                             Spacer(Modifier.width(6.dp))
                             SingleLineText("Enviar USB-C")
                         }
                         OutlinedButton(
+                            enabled = !isBusy,
                             onClick = {
                                 val dev = CardPuterAdvBridge.findConnectedUsbCardPuter(context)
-                                consoleOutput = if (dev != null) {
-                                    "CardPuter detectado! ${dev.productName ?: "ESP32-S3"} (VID=0x%04X PID=0x%04X)".format(dev.vendorId, dev.productId)
+                                if (dev != null) {
+                                    appendLog(
+                                        "USB Detectado",
+                                        "${dev.productName ?: "ESP32-S3"} (VID=0x%04X PID=0x%04X)".format(dev.vendorId, dev.productId)
+                                    )
                                 } else {
-                                    "Nenhum ESP32-S3 conectado na porta USB-C no momento."
+                                    appendLog("USB", "Nenhum ESP32-S3 conectado na porta USB-C no momento.")
                                 }
                             },
                             contentPadding = CompactButtonPadding,
@@ -460,35 +579,66 @@ fun CardPuterAdvScreen(
                     )
                     OutlinedTextField(
                         value = wifiIp,
-                        onValueChange = { wifiIp = it },
-                        label = { SingleLineText("IP do CardPuter Adv") },
+                        onValueChange = { next ->
+                            wifiIp = next
+                            prefs.edit().putString("last_ip", next.trim()).apply()
+                        },
+                        label = { SingleLineText("IP do CardPuter Adv (salvo)") },
                         placeholder = { SingleLineText("192.168.4.1") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
+                            enabled = !isBusy && wifiIp.isNotBlank(),
                             onClick = {
                                 scope.launch {
-                                    consoleOutput = "Consultando CardPuter em $wifiIp..."
-                                    CardPuterAdvBridge.sendHttpBridgeCommand(wifiIp, "/api/nfc/scan").fold(
-                                        onSuccess = { consoleOutput = "[Wi-Fi OK]\n$it" },
-                                        onFailure = { consoleOutput = "[Wi-Fi]\n${it.message}" }
+                                    val targetIp = wifiIp.trim()
+                                    prefs.edit().putString("last_ip", targetIp).apply()
+                                    isBusy = true
+                                    busyLabel = "Consultando CardPuter em $targetIp..."
+                                    CardPuterAdvBridge.sendHttpBridgeCommand(targetIp, "/api/nfc/scan").fold(
+                                        onSuccess = { resp ->
+                                            appendLog("Wi-Fi Scan OK", resp)
+                                            CardPuterAdvBridge.extractCardFromBridgeOutput(resp)?.let {
+                                                detectedBridgeCard = it
+                                            }
+                                        },
+                                        onFailure = { err ->
+                                            appendLog("Wi-Fi Erro", err.message ?: "Falha na consulta HTTP")
+                                        }
                                     )
+                                    isBusy = false
+                                    busyLabel = ""
                                 }
                             },
                             contentPadding = CompactButtonPadding,
                             modifier = Modifier.weight(1f)
                         ) {
+                            if (isBusy && busyLabel.contains("Consultando")) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                                Spacer(Modifier.width(6.dp))
+                            }
                             SingleLineText("Ler via Wi-Fi")
                         }
                         OutlinedButton(
+                            enabled = !isBusy && wifiIp.isNotBlank(),
                             onClick = {
                                 scope.launch {
-                                    CardPuterAdvBridge.sendHttpBridgeCommand(wifiIp, "/").fold(
-                                        onSuccess = { consoleOutput = "[Ping OK] CardPuter acessível em $wifiIp (${it.length} bytes)" },
-                                        onFailure = { consoleOutput = "[Ping]\n${it.message}" }
+                                    val targetIp = wifiIp.trim()
+                                    prefs.edit().putString("last_ip", targetIp).apply()
+                                    isBusy = true
+                                    busyLabel = "Testando Ping em $targetIp..."
+                                    CardPuterAdvBridge.sendHttpBridgeCommand(targetIp, "/").fold(
+                                        onSuccess = { resp ->
+                                            appendLog("Ping OK", "CardPuter acessível em $targetIp (${resp.length} B)")
+                                        },
+                                        onFailure = { err ->
+                                            appendLog("Ping Erro", err.message ?: "Sem resposta de $targetIp")
+                                        }
                                     )
+                                    isBusy = false
+                                    busyLabel = ""
                                 }
                             },
                             contentPadding = CompactButtonPadding,
@@ -501,22 +651,122 @@ fun CardPuterAdvScreen(
             }
         }
 
-        // Live Console Output
-        item {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow
-            ) {
-                Text(
-                    text = consoleOutput,
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                    color = MaterialTheme.colorScheme.primary
-                )
+        // Detected Card 1-Tap Save Banner (from USB-C or Wi-Fi response)
+        detectedBridgeCard?.let { detected ->
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = PulseEmerald.copy(alpha = 0.12f)),
+                    border = BorderStroke(1.dp, PulseEmerald.copy(alpha = 0.50f))
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.CheckCircle, null, tint = PulseEmerald, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                SingleLineText("Tag detectada pelo CardPuter!", style = MaterialTheme.typography.titleSmall, color = PulseEmerald)
+                                Text(
+                                    "${detected.tagType.label} • UID ${detected.uidHex}",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            IconButton(onClick = { detectedBridgeCard = null }, modifier = Modifier.size(28.dp)) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Fechar", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    onImportCardToVault(detected)
+                                    appendLog("Salvo na Carteira", "${detected.name} (${detected.uidHex}) enviado para a Carteira do Chameleon.")
+                                    Toast.makeText(context, "Tag salva na Carteira!", Toast.LENGTH_SHORT).show()
+                                    detectedBridgeCard = null
+                                },
+                                contentPadding = CompactButtonPadding,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Rounded.Save, null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                SingleLineText("Salvar na Carteira")
+                            }
+                            OutlinedButton(
+                                onClick = { copyToClipboard(context, "UID CardPuter", detected.uidHex) },
+                                contentPadding = CompactButtonPadding
+                            ) {
+                                Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(5.dp))
+                                SingleLineText("UID")
+                            }
+                        }
+                    }
+                }
             }
         }
 
-        // 3. Flipper / Bruce `.nfc` Importer & Exporter
+        // Live Console History Output with Copy & Clear
+        item {
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SingleLineText(
+                            text = "Console (${consoleLogs.size})",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(
+                                onClick = { copyToClipboard(context, "Console CardPuter", consoleLogs.joinToString("\n\n")) },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                SingleLineText("Copiar")
+                            }
+                            TextButton(
+                                onClick = { consoleLogs = emptyList() },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Icon(Icons.Rounded.Delete, null, tint = PulseCoral, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                SingleLineText("Limpar", color = PulseCoral)
+                            }
+                        }
+                    }
+                    if (consoleLogs.isEmpty()) {
+                        Text(
+                            "Console limpo. Envie um comando USB-C ou Wi-Fi acima.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        consoleLogs.take(8).forEachIndexed { idx, entry ->
+                            if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                            Text(
+                                text = entry,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                color = if (idx == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Flipper / Bruce `.nfc` Importer & Exporter (with SAF Open / Save!)
         item {
             Card(
                 shape = RoundedCornerShape(20.dp),
@@ -533,6 +783,14 @@ fun CardPuterAdvScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    OutlinedButton(
+                        onClick = { runCatching { openNfcLauncher.launch(arrayOf("*/*")) } },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.FolderOpen, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        SingleLineText("Abrir arquivo .nfc do aparelho")
+                    }
                     OutlinedTextField(
                         value = importName,
                         onValueChange = { importName = it },
@@ -553,10 +811,11 @@ fun CardPuterAdvScreen(
                             CardPuterAdvBridge.parseBruceFlipperNfcFile(nfcFileInput, importName).fold(
                                 onSuccess = { card ->
                                     onImportCardToVault(card)
-                                    consoleOutput = "Importado com sucesso para a Carteira!\n${card.name} • ${card.tagType.label} • UID ${card.uidHex}"
+                                    appendLog("Importado .nfc", "${card.name} • ${card.tagType.label} • UID ${card.uidHex}")
+                                    Toast.makeText(context, "Cartão importado para a Carteira!", Toast.LENGTH_SHORT).show()
                                 },
                                 onFailure = { err ->
-                                    consoleOutput = "Erro ao interpretar .nfc: ${err.message}"
+                                    appendLog("Erro .nfc", err.message ?: "Formato inválido")
                                 }
                             )
                         },
@@ -567,28 +826,65 @@ fun CardPuterAdvScreen(
 
                     if (savedChameleonCards.isNotEmpty()) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Text("Exportar cartões salvos para o microSD do CardPuter (.nfc):", style = MaterialTheme.typography.labelMedium)
-                        savedChameleonCards.take(4).forEach { card ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Exportar cartões (${savedChameleonCards.size}) para .nfc:",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                            if (savedChameleonCards.size > 4) {
+                                TextButton(
+                                    onClick = { showAllExportCards = !showAllExportCards },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                ) {
+                                    SingleLineText(if (showAllExportCards) "Mostrar menos" else "Ver todos (${savedChameleonCards.size})")
+                                }
+                            }
+                        }
+                        val visibleCards = if (showAllExportCards) savedChameleonCards else savedChameleonCards.take(4)
+                        visibleCards.forEach { card ->
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(card.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                        Text("${card.tagType.label} • ${card.uidHex}", style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
-                                    }
-                                    TextButton(onClick = {
-                                        val exported = CardPuterAdvBridge.exportToBruceFlipperNfc(card)
-                                        copyToClipboard(context, "Arquivo .nfc", exported)
-                                        consoleOutput = "Conteúdo .nfc copiado! Salve como ${card.name.replace(" ", "_")}.nfc no microSD /BruceRFID/."
-                                    }) {
-                                        Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        SingleLineText("Copiar .nfc")
+                                    SingleLineText(card.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                    Text("${card.tagType.label} • ${card.uidHex}", style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                val exported = CardPuterAdvBridge.exportToBruceFlipperNfc(card)
+                                                pendingSaveNfcContent = exported
+                                                val safeFile = card.name.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "cartao" } + ".nfc"
+                                                runCatching { createNfcLauncher.launch(safeFile) }.onFailure {
+                                                    copyToClipboard(context, "Arquivo .nfc", exported)
+                                                }
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(Icons.Rounded.Save, null, modifier = Modifier.size(15.dp))
+                                            Spacer(Modifier.width(5.dp))
+                                            SingleLineText("Salvar .nfc")
+                                        }
+                                        TextButton(
+                                            onClick = {
+                                                val exported = CardPuterAdvBridge.exportToBruceFlipperNfc(card)
+                                                copyToClipboard(context, "Arquivo .nfc", exported)
+                                                appendLog("Copiado .nfc", "${card.name}.nfc pronto para /BruceRFID/.")
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(15.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            SingleLineText("Copiar")
+                                        }
                                     }
                                 }
                             }
