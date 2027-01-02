@@ -483,3 +483,78 @@ private fun DrawScope.drawRefinedChameleon(
         drawPath(smile, Color(0xFF0B1620).copy(alpha = 0.65f), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
     }
 }
+
+/**
+ * Live 8-LED hardware preview strip simulating Chameleon Ultra's LED animation modes
+ * (FULL, MINIMAL, SYMMETRIC, NONE) in real time inside the Config tab!
+ */
+@Composable
+fun ChameleonLedModePreviewAnimation(
+    mode: io.github.leandromeda.nfcpulse.data.chameleon.ChameleonAnimationMode,
+    modifier: Modifier = Modifier
+) {
+    val inf = rememberInfiniteTransition(label = "chameleonLedPreview")
+    val wave by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "wave")
+    val breathe by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breathe")
+
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(34.dp)
+    ) {
+        // Sleek dark Chameleon LED strip housing
+        drawRoundRect(
+            color = Color(0xFF141B24),
+            topLeft = Offset.Zero,
+            size = size,
+            cornerRadius = CornerRadius(12.dp.toPx())
+        )
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.12f),
+            topLeft = Offset.Zero,
+            size = size,
+            cornerRadius = CornerRadius(12.dp.toPx()),
+            style = Stroke(1.dp.toPx())
+        )
+
+        val padX = 20.dp.toPx()
+        val span = (size.width - padX * 2f).coerceAtLeast(1f)
+        val cy = size.height / 2f
+
+        for (i in 0 until 8) {
+            val x = padX + (span * i / 7f)
+            val ledColor = ChameleonSlotPalette[i]
+            val intensity = when (mode) {
+                io.github.leandromeda.nfcpulse.data.chameleon.ChameleonAnimationMode.FULL -> {
+                    val pos = wave * 14f
+                    val sweepIdx = if (pos <= 7f) pos else 14f - pos
+                    val dist = kotlin.math.abs(i - sweepIdx)
+                    (1f - dist / 2.6f).coerceIn(0.18f, 1f)
+                }
+                io.github.leandromeda.nfcpulse.data.chameleon.ChameleonAnimationMode.SYMMETRIC -> {
+                    val distFromCenter = kotlin.math.abs(i - 3.5f)
+                    val targetRadius = wave * 4.2f
+                    val diff = kotlin.math.abs(distFromCenter - targetRadius)
+                    (1f - diff / 1.5f).coerceIn(0.15f, 1f)
+                }
+                io.github.leandromeda.nfcpulse.data.chameleon.ChameleonAnimationMode.MINIMAL -> {
+                    if (i == 0) 0.35f + 0.65f * breathe else 0.10f
+                }
+                io.github.leandromeda.nfcpulse.data.chameleon.ChameleonAnimationMode.NONE -> 0.08f
+            }
+
+            if (intensity > 0.25f) {
+                drawCircle(
+                    color = ledColor.copy(alpha = intensity * 0.36f),
+                    radius = (6f + 4.5f * intensity).dp.toPx(),
+                    center = Offset(x, cy)
+                )
+            }
+            drawCircle(
+                color = if (intensity <= 0.12f) Color.Gray.copy(alpha = 0.28f) else ledColor.copy(alpha = intensity),
+                radius = 4.5.dp.toPx(),
+                center = Offset(x, cy)
+            )
+        }
+    }
+}

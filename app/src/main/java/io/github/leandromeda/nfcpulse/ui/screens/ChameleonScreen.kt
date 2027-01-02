@@ -197,6 +197,11 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                     border = BorderStroke(1.dp, PulseTeal.copy(alpha = 0.65f))
                 ) {
                     Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        io.github.leandromeda.nfcpulse.ui.components.DittoChameleonDfuAnimation(
+                            mode = "FLASHING",
+                            progress = fw.progressPercent / 100f,
+                            modifier = Modifier.align(Alignment.CenterHorizontally)
+                        )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.SystemUpdateAlt, null, tint = PulseTeal, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
@@ -225,6 +230,10 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                     border = BorderStroke(1.dp, PulseEmerald.copy(alpha = 0.65f))
                 ) {
                     Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        io.github.leandromeda.nfcpulse.ui.components.DittoChameleonDfuAnimation(
+                            mode = "SUCCESS",
+                            modifier = Modifier.align(Alignment.CenterHorizontally)
+                        )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.CheckCircle, null, tint = PulseEmerald, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
@@ -257,19 +266,25 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                     border = BorderStroke(1.dp, PulseCoral.copy(alpha = 0.65f))
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(14.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Icon(Icons.Rounded.Warning, null, tint = PulseCoral, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            SingleLineText("Erro no Firmware / DFU", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = PulseCoral)
-                            Spacer(Modifier.height(2.dp))
-                            Text(fw.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        IconButton(onClick = { viewModel.dismissFirmwareState() }, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Fechar", modifier = Modifier.size(16.dp))
+                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        io.github.leandromeda.nfcpulse.ui.components.DittoChameleonDfuAnimation(
+                            mode = "ERROR",
+                            modifier = Modifier.align(Alignment.CenterHorizontally)
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Icon(Icons.Rounded.Warning, null, tint = PulseCoral, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                SingleLineText("Erro no Firmware / DFU", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = PulseCoral)
+                                Spacer(Modifier.height(2.dp))
+                                Text(fw.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            IconButton(onClick = { viewModel.dismissFirmwareState() }, modifier = Modifier.size(28.dp)) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Fechar", modifier = Modifier.size(16.dp))
+                            }
                         }
                     }
                 }
@@ -1149,6 +1164,9 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                             ) {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     SingleLineText("Editor & Senha T5577", style = MaterialTheme.typography.titleMedium)
+                                    io.github.leandromeda.nfcpulse.ui.components.DittoT5577FobAnimation(
+                                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                                    )
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         OutlinedTextField(
                                             value = t55Block,
@@ -1311,6 +1329,9 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                             Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     SingleLineText("Animação dos LEDs", style = MaterialTheme.typography.titleMedium)
+                                    io.github.leandromeda.nfcpulse.ui.components.ChameleonLedModePreviewAnimation(
+                                        mode = hwSettings.animationMode
+                                    )
                                     Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         ChameleonAnimationMode.entries.forEach { m ->
                                             FilterChip(
@@ -1770,6 +1791,9 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
             title = { SingleLineText("Clonar Tag T5577") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    io.github.leandromeda.nfcpulse.ui.components.DittoT5577FobAnimation(
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    )
                     Text("Encoste uma tag virgem T5577 na antena LF do Chameleon Ultra para gravar:\n${lfType.label} • $uidHex", style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(
                         value = newKey,

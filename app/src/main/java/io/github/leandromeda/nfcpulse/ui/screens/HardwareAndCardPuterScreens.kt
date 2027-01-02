@@ -440,21 +440,32 @@ fun CardPuterAdvScreen(
         }
 
         item {
+            val bridgeMode = when {
+                isBusy && busyLabel.contains("USB-C") -> "USB_TX"
+                isBusy -> "WIFI_TX"
+                detectedBridgeCard != null -> "TAG_FOUND"
+                else -> "IDLE"
+            }
             Card(
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                border = BorderStroke(1.dp, PulseSky.copy(alpha = 0.28f))
+                border = BorderStroke(1.dp, (if (bridgeMode == "TAG_FOUND") PulseEmerald else PulseSky).copy(alpha = 0.35f))
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    DittoCardPuterBridgeAnimation()
+                    DittoCardPuterBridgeAnimation(mode = bridgeMode)
                     SingleLineText(
-                        "Ponte RF & Serial NFCitto ↔ CardPuter",
+                        text = when (bridgeMode) {
+                            "USB_TX" -> "Transmitindo via Cabo USB-C…"
+                            "WIFI_TX" -> "Comunicando via Wi-Fi / HTTP…"
+                            "TAG_FOUND" -> "Tag capturada pelo CardPuter!"
+                            else -> "Ponte RF & Serial NFCitto ↔ CardPuter"
+                        },
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = if (bridgeMode == "TAG_FOUND") PulseEmerald else MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         "Comunicação direta por cabo USB-C OTG ou Wi-Fi local (Bruce WebUI).",
@@ -778,6 +789,10 @@ fun CardPuterAdvScreen(
                         Spacer(Modifier.width(8.dp))
                         SingleLineText("Importar / Exportar .nfc", style = MaterialTheme.typography.titleMedium)
                     }
+                    io.github.leandromeda.nfcpulse.ui.components.DittoNfcFileTransferAnimation(
+                        isSuccess = consoleLogs.firstOrNull()?.contains(".nfc") == true,
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    )
                     Text(
                         "Na prática: como trocar arquivos de cartão entre o microSD do CardPuter Adv, o NFCitto e os 8 slots do Chameleon Ultra.",
                         style = MaterialTheme.typography.bodySmall,

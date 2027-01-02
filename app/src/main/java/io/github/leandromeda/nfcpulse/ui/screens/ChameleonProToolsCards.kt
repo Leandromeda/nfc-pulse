@@ -272,6 +272,9 @@ fun KeyDictionariesCard(
                 Spacer(Modifier.width(8.dp))
                 SingleLineText("Dicionários de Chaves (.dic)", style = MaterialTheme.typography.titleMedium)
             }
+            io.github.leandromeda.nfcpulse.ui.components.DittoKeyDictionaryAnimation(
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            )
             Text(
                 "Baixe listas oficiais ou importe arquivos .dic para usar na verificação de chaves MIFARE Classic.",
                 style = MaterialTheme.typography.bodySmall,
@@ -644,6 +647,9 @@ fun MifareGen4ConfigCard(
                 Spacer(Modifier.width(8.dp))
                 SingleLineText("MIFARE Classic Gen4 (Magic)", style = MaterialTheme.typography.titleMedium)
             }
+            io.github.leandromeda.nfcpulse.ui.components.DittoMagicGen4Animation(
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            )
             Text(
                 "Configure cartões mágicos Gen4 GTU / Ultimate Magic Card (perfil, tamanho de UID e modo Shadow via comando 0xCF).",
                 style = MaterialTheme.typography.bodySmall,

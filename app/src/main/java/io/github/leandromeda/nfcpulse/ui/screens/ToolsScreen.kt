@@ -638,6 +638,11 @@ fun ToolsScreen(
             title = { SingleLineText("Bloqueio Permanente!", color = PulseCoral) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    io.github.leandromeda.nfcpulse.ui.components.NfcLockAnimation(
+                        isDangerPermanent = true,
+                        size = 110.dp,
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    )
                     Text("Bloquear uma tag em modo Somente Leitura altera bits físicos no chip e NÃO PODE SER DESFEITO. A tag nunca mais poderá ser apagada ou regravada.")
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = lockConfirmedCheck, onCheckedChange = { lockConfirmedCheck = it })

@@ -71,6 +71,7 @@ fun QrCodeDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (bitmap != null) {
+                    DittoQrPeekAnimation(size = 54.dp)
                     Box(
                         modifier = Modifier
                             .size(220.dp)

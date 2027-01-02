@@ -710,6 +710,8 @@ fun ReadScreen(
                                         .padding(20.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
+                                    io.github.leandromeda.nfcpulse.ui.components.DittoHexMatrixAnimation()
+                                    Spacer(Modifier.height(6.dp))
                                     SingleLineText("Memória Hex não lida", style = MaterialTheme.typography.titleMedium)
                                     Spacer(Modifier.height(6.dp))
                                     Text(

@@ -227,8 +227,11 @@ fun WriteScreen(
                         modifier = Modifier.fillMaxWidth().padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.Contactless, null, tint = PulseEmerald, modifier = Modifier.size(22.dp))
-                        Spacer(Modifier.width(10.dp))
+                        io.github.leandromeda.nfcpulse.ui.components.NfcHceBroadcastAnimation(
+                            isActive = true,
+                            size = 46.dp
+                        )
+                        Spacer(Modifier.width(8.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             SingleLineText("Emulando Tag NFC (HCE)", style = MaterialTheme.typography.titleSmall, color = PulseEmerald)
                             Text(

@@ -355,15 +355,21 @@ fun EmulateAutomateScreen(
                 if (hceLogs.isEmpty()) {
                     item {
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(16.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow
                         ) {
-                            Text(
-                                text = "Aguardando leitor externo... Ative a emulação e aproxime outro smartphone NFC ou leitor PC/SC para ver os pacotes APDU ao vivo.",
-                                modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                io.github.leandromeda.nfcpulse.ui.components.DittoApduRadarAnimation()
+                                Text(
+                                    text = "Aguardando leitor externo... Ative a emulação e aproxime outro smartphone NFC ou leitor PC/SC para ver os pacotes APDU ao vivo.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 } else {
@@ -433,6 +439,29 @@ fun EmulateAutomateScreen(
                                         SingleLineText("Criar Exemplos")
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+
+                if (automationRules.isEmpty()) {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(18.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                io.github.leandromeda.nfcpulse.ui.components.DittoAutomationGearsAnimation()
+                                SingleLineText("Nenhuma regra criada ainda", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "Crie sua primeira regra ou toque em Criar Exemplos para testar o motor de automações.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }

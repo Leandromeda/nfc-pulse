@@ -218,12 +218,114 @@ fun MascotGalleryFullScreen(
                 accent = MorphBlobPink
             ) { NfcAutomationAnimation(activeStep = 1) },
             MascotGalleryItem(
+                id = "automation_gears",
+                title = "Construtor de Engrenagens",
+                whereUsed = "Funções → HCE & Auto • Quando não há regras criadas",
+                category = MascotCategory.TOOLS_RF,
+                accent = PulseTeal
+            ) { io.github.leandromeda.nfcpulse.ui.components.DittoAutomationGearsAnimation() },
+            MascotGalleryItem(
+                id = "apdu_radar",
+                title = "Radar APDU (HCE em Escuta)",
+                whereUsed = "Funções → HCE & Auto • Monitor APDU aguardando leitor",
+                category = MascotCategory.TOOLS_RF,
+                accent = PulseEmerald
+            ) { io.github.leandromeda.nfcpulse.ui.components.DittoApduRadarAnimation() },
+            MascotGalleryItem(
+                id = "hex_matrix",
+                title = "Inspetor de Matriz Hex",
+                whereUsed = "Aba Ler → Hex • Convite para leitura de memória bruta",
+                category = MascotCategory.READ_WRITE,
+                accent = PulseSky
+            ) { io.github.leandromeda.nfcpulse.ui.components.DittoHexMatrixAnimation() },
+            MascotGalleryItem(
+                id = "qr_peek",
+                title = "NFCitto Espiando o QR Code",
+                whereUsed = "Diálogo de QR Code de backup (Ler e Gravar)",
+                category = MascotCategory.READ_WRITE,
+                accent = PulseTeal
+            ) { io.github.leandromeda.nfcpulse.ui.components.DittoQrPeekAnimation(size = 76.dp) },
+            MascotGalleryItem(
                 id = "cardputer_bridge",
-                title = "Ponte CardPuter Adv",
-                whereUsed = "Funções → CardPuter • Comunicação USB-C / Wi-Fi",
+                title = "Ponte CardPuter Adv (Em Espera)",
+                whereUsed = "Funções → CardPuter • Pronto para USB-C / Wi-Fi",
                 category = MascotCategory.TOOLS_RF,
                 accent = PulseSky
-            ) { DittoCardPuterBridgeAnimation() },
+            ) { DittoCardPuterBridgeAnimation(mode = "IDLE") },
+            MascotGalleryItem(
+                id = "cardputer_usb",
+                title = "CardPuter Adv (Transmitindo USB-C)",
+                whereUsed = "Funções → CardPuter • Envio de comandos Serial USB-C",
+                category = MascotCategory.TOOLS_RF,
+                accent = PulseTeal
+            ) { DittoCardPuterBridgeAnimation(mode = "USB_TX") },
+            MascotGalleryItem(
+                id = "cardputer_wifi",
+                title = "CardPuter Adv (Ondas Wi-Fi / HTTP)",
+                whereUsed = "Funções → CardPuter • Consulta remota Bruce WebUI",
+                category = MascotCategory.TOOLS_RF,
+                accent = PulseSky
+            ) { DittoCardPuterBridgeAnimation(mode = "WIFI_TX") },
+            MascotGalleryItem(
+                id = "cardputer_found",
+                title = "CardPuter Adv (Tag Capturada!)",
+                whereUsed = "Funções → CardPuter • Comemoração ao detectar UID",
+                category = MascotCategory.TOOLS_RF,
+                accent = PulseEmerald
+            ) { DittoCardPuterBridgeAnimation(mode = "TAG_FOUND") },
+            MascotGalleryItem(
+                id = "cardputer_nfc_sd",
+                title = "Transferência `.nfc` / microSD",
+                whereUsed = "Funções → CardPuter • Importar e exportar arquivos .nfc",
+                category = MascotCategory.TOOLS_RF,
+                accent = PulseAmber
+            ) { io.github.leandromeda.nfcpulse.ui.components.DittoNfcFileTransferAnimation(isSuccess = false) },
+            MascotGalleryItem(
+                id = "chameleon_t5577",
+                title = "Gravador T5577 (125 kHz LF)",
+                whereUsed = "Chameleon → Pro & Clonagem T5577 • Chaveiro 125 kHz",
+                category = MascotCategory.TOOLS_RF,
+                accent = PulseAmber
+            ) { io.github.leandromeda.nfcpulse.ui.components.DittoT5577FobAnimation() },
+            MascotGalleryItem(
+                id = "chameleon_magic_gen4",
+                title = "Mágico Gen4 (Cartão Mágico)",
+                whereUsed = "Chameleon → Pro • Configurador MIFARE Classic Gen4",
+                category = MascotCategory.TOOLS_RF,
+                accent = MorphBlobPink
+            ) { io.github.leandromeda.nfcpulse.ui.components.DittoMagicGen4Animation() },
+            MascotGalleryItem(
+                id = "chameleon_key_dict",
+                title = "Chaveiro MIFARE (.dic)",
+                whereUsed = "Chameleon → Pro • Dicionários de chaves MIFARE Classic",
+                category = MascotCategory.SECURITY,
+                accent = PulseAmber
+            ) { io.github.leandromeda.nfcpulse.ui.components.DittoKeyDictionaryAnimation() },
+            MascotGalleryItem(
+                id = "chameleon_dfu_flash",
+                title = "Chameleon DFU (Gravando Firmware)",
+                whereUsed = "Chameleon → Banner DFU • Transferência de firmware",
+                category = MascotCategory.SYSTEM,
+                accent = PulseTeal
+            ) { io.github.leandromeda.nfcpulse.ui.components.DittoChameleonDfuAnimation(mode = "FLASHING", progress = 0.65f) },
+            MascotGalleryItem(
+                id = "chameleon_dfu_ok",
+                title = "Chameleon DFU (Atualizado!)",
+                whereUsed = "Chameleon → Banner DFU • Conclusão com sucesso",
+                category = MascotCategory.SYSTEM,
+                accent = PulseEmerald
+            ) { io.github.leandromeda.nfcpulse.ui.components.DittoChameleonDfuAnimation(mode = "SUCCESS") },
+            MascotGalleryItem(
+                id = "chameleon_led_preview",
+                title = "Prévia dos 8 LEDs Chameleon",
+                whereUsed = "Chameleon → Config • Simulação ao vivo dos LEDs",
+                category = MascotCategory.SYSTEM,
+                accent = PulseSky
+            ) {
+                io.github.leandromeda.nfcpulse.ui.components.ChameleonLedModePreviewAnimation(
+                    mode = io.github.leandromeda.nfcpulse.data.chameleon.ChameleonAnimationMode.FULL
+                )
+            },
             MascotGalleryItem(
                 id = "lock_pwd",
                 title = "Guardião de Senha (NTAG21x)",
