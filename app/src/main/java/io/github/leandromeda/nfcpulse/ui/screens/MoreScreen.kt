@@ -2,8 +2,14 @@ package io.github.leandromeda.nfcpulse.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -39,8 +45,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -61,6 +75,7 @@ import io.github.leandromeda.nfcpulse.ui.components.SingleLineText
 import io.github.leandromeda.nfcpulse.ui.components.formatBytes
 import io.github.leandromeda.nfcpulse.ui.theme.PulseCoral
 import io.github.leandromeda.nfcpulse.ui.theme.PulseEmerald
+import kotlinx.coroutines.delay
 
 @Composable
 fun MoreScreen(
@@ -73,7 +88,8 @@ fun MoreScreen(
     onSetDeepRead: (Boolean) -> Unit,
     onCheckUpdates: () -> Unit,
     onDownloadUpdate: (ReleaseInfo) -> Unit,
-    onInstallApk: (String) -> Unit
+    onInstallApk: (String) -> Unit,
+    onOpenMascotGallery: () -> Unit = {}
 ) {
     val context = LocalContext.current
 
@@ -95,7 +111,8 @@ fun MoreScreen(
                 updateState = updateState,
                 onCheck = onCheckUpdates,
                 onDownload = onDownloadUpdate,
-                onInstall = onInstallApk
+                onInstall = onInstallApk,
+                onOpenMascotGallery = onOpenMascotGallery
             )
         }
 
@@ -222,8 +239,11 @@ private fun UpdaterCard(
     updateState: UpdateState,
     onCheck: () -> Unit,
     onDownload: (ReleaseInfo) -> Unit,
-    onInstall: (String) -> Unit
+    onInstall: (String) -> Unit,
+    onOpenMascotGallery: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
@@ -263,7 +283,57 @@ private fun UpdaterCard(
                 }
 
                 is UpdateState.UpToDate -> {
-                    DittoUpdateStatusAnimation(isUpToDate = true)
+                    var tapCount by remember { mutableIntStateOf(0) }
+                    var lastTapMs by remember { mutableLongStateOf(0L) }
+                    var tapPulse by remember { mutableStateOf(false) }
+                    var activeToast by remember { mutableStateOf<Toast?>(null) }
+
+                    val mascotScale by animateFloatAsState(
+                        targetValue = if (tapPulse) 1.15f else 1f,
+                        animationSpec = spring(dampingRatio = 0.45f, stiffness = 700f),
+                        label = "mascot_easter_egg_scale"
+                    )
+
+                    LaunchedEffect(lastTapMs) {
+                        if (lastTapMs > 0L) {
+                            tapPulse = true
+                            delay(110L)
+                            tapPulse = false
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .scale(mascotScale)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                val now = System.currentTimeMillis()
+                                val nextCount = if (now - lastTapMs <= 1600L) tapCount + 1 else 1
+                                lastTapMs = now
+                                tapCount = nextCount
+
+                                if (nextCount >= 7) {
+                                    activeToast?.cancel()
+                                    activeToast = null
+                                    tapCount = 0
+                                    onOpenMascotGallery()
+                                } else if (nextCount >= 4) {
+                                    val remaining = 7 - nextCount
+                                    val msg = if (remaining == 1) {
+                                        "Falta 1 toque para o segredo do NFCitto..."
+                                    } else {
+                                        "Faltam $remaining toques para o segredo do NFCitto..."
+                                    }
+                                    activeToast?.cancel()
+                                    activeToast = Toast.makeText(context, msg, Toast.LENGTH_SHORT).also { it.show() }
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        DittoUpdateStatusAnimation(isUpToDate = true)
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center

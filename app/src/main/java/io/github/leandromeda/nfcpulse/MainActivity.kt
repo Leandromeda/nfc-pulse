@@ -69,6 +69,7 @@ import io.github.leandromeda.nfcpulse.ui.screens.ChameleonScreen
 import io.github.leandromeda.nfcpulse.ui.screens.EmulateAutomateScreen
 import io.github.leandromeda.nfcpulse.ui.screens.HardwareDiagnosticsFullScreen
 import io.github.leandromeda.nfcpulse.ui.screens.HceWalletFullScreen
+import io.github.leandromeda.nfcpulse.ui.screens.MascotGalleryFullScreen
 import io.github.leandromeda.nfcpulse.ui.screens.MoreScreen
 import io.github.leandromeda.nfcpulse.ui.screens.ReadScreen
 import io.github.leandromeda.nfcpulse.ui.screens.ToolsScreen
@@ -250,6 +251,7 @@ private fun NfcPulseMainScaffold(
     var currentTab by rememberSaveable { mutableIntStateOf(0) }
     var toolsSubMode by rememberSaveable { mutableIntStateOf(0) }
     var showHardwareDiagnostics by rememberSaveable { mutableStateOf(false) }
+    var showMascotGallery by rememberSaveable { mutableStateOf(false) }
 
     val hasHardware by viewModel.hasNfcHardware.collectAsState()
     val isNfcEnabled by viewModel.isNfcEnabled.collectAsState()
@@ -282,6 +284,7 @@ private fun NfcPulseMainScaffold(
     LaunchedEffect(openHceEvent) {
         if (openHceEvent > 0) {
             showHardwareDiagnostics = false
+            showMascotGallery = false
             currentTab = 3
             toolsSubMode = 1
         }
@@ -309,6 +312,13 @@ private fun NfcPulseMainScaffold(
             chameleonConnected = chameleonConnected,
             chameleonInfo = chameleonInfo,
             onClose = { showHardwareDiagnostics = false }
+        )
+        return
+    }
+
+    if (showMascotGallery) {
+        MascotGalleryFullScreen(
+            onClose = { showMascotGallery = false }
         )
         return
     }
@@ -561,7 +571,8 @@ private fun NfcPulseMainScaffold(
                         onSetDeepRead = { viewModel.setDeepMemoryScanOnRead(it) },
                         onCheckUpdates = { viewModel.checkForUpdates(silent = false) },
                         onDownloadUpdate = { viewModel.downloadUpdate(it) },
-                        onInstallApk = onInstallApk
+                        onInstallApk = onInstallApk,
+                        onOpenMascotGallery = { showMascotGallery = true }
                     )
                 }
             }
