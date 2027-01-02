@@ -3,7 +3,7 @@
 **Suite Android moderna, completa e open-source de NFC & RFID (HF 13,56 MHz no celular + LF 125 kHz via Chameleon Ultra)** — construída em Kotlin + Jetpack Compose + Material 3 para ir muito além do NFC Tools, sem anúncios e sem plugins pagos.
 
 - **Site Oficial (GitHub Pages):** https://leandromeda.github.io/nfc-pulse/
-- **Download Direto do APK Assinado:** https://github.com/Leandromeda/nfc-pulse/releases/latest/download/NFC-Pulse-latest.apk
+- **Download Direto do APK Assinado:** https://github.com/Leandromeda/nfc-pulse/releases/latest/download/NFCitto-latest.apk
 - **Desenvolvido por:** [Leandro G. Rosa (`@Leandromeda`)](https://github.com/Leandromeda) — *Projeto open-source feito por um entusiasta. ❤️*
 
 ## Escopo NFC vs. RFID

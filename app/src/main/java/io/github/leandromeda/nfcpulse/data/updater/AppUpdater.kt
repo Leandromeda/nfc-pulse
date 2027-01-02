@@ -76,7 +76,7 @@ class AppUpdater(private val context: Context) {
         val req = Request.Builder()
             .url(url)
             .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "NFC-Pulse-Android/${BuildConfig.VERSION_NAME}")
+            .header("User-Agent", "NFCitto-Android/${BuildConfig.VERSION_NAME}")
             .build()
 
         runCatching {
@@ -135,7 +135,7 @@ class AppUpdater(private val context: Context) {
                 .url(release.apkDownloadUrl)
                 .header("Accept", "application/octet-stream")
                 .header("Accept-Encoding", "identity") // Prevent transparent gzip mismatch on binary APK
-                .header("User-Agent", "NFC-Pulse-Android/${BuildConfig.VERSION_NAME}")
+                .header("User-Agent", "NFCitto-Android/${BuildConfig.VERSION_NAME}")
                 .build()
 
             val digest = MessageDigest.getInstance("SHA-256")

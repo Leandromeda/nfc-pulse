@@ -1,6 +1,6 @@
 (() => {
   const REPO = 'Leandromeda/nfc-pulse';
-  const LATEST_FALLBACK_APK = `https://github.com/${REPO}/releases/latest/download/NFC-Pulse-latest.apk`;
+  const LATEST_FALLBACK_APK = `https://github.com/${REPO}/releases/latest/download/NFCitto-latest.apk`;
 
   const MODES = {
     chameleon: {

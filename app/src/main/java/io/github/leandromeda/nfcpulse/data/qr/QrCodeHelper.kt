@@ -143,7 +143,7 @@ object QrCodeHelper {
     fun shareQrBitmap(context: Context, bitmap: Bitmap, title: String): Boolean {
         return runCatching {
             val dir = File(context.cacheDir, "qr_shares").apply { mkdirs() }
-            val file = File(dir, "nfc_pulse_qr_${System.currentTimeMillis()}.png")
+            val file = File(dir, "nfcitto_qr_${System.currentTimeMillis()}.png")
             FileOutputStream(file).use { out ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
             }

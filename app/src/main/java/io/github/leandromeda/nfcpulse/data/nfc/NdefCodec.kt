@@ -822,7 +822,7 @@ object NdefCodec {
         }
 
         RecordKind.EXTERNAL_TYPE -> {
-            val domain = draft.primaryValue.trim().ifBlank { "nfcpulse.app" }
+            val domain = draft.primaryValue.trim().ifBlank { "nfcitto.app" }
             val type = draft.secondaryValue.trim().ifBlank { "data" }
             NdefRecord.createExternal(domain, type, draft.tertiaryValue.toByteArray(StandardCharsets.UTF_8))
         }

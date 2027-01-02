@@ -21,5 +21,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "NFC-Pulse"
+rootProject.name = "NFCitto"
 include(":app")

@@ -160,7 +160,7 @@ class ChameleonFirmwareUpdater(private val context: Context) {
                 val req = Request.Builder()
                     .url("https://api.github.com/repos/$FIRMWARE_REPO/releases?per_page=8")
                     .header("Accept", "application/vnd.github+json")
-                    .header("User-Agent", "NFC-Pulse-Android")
+                    .header("User-Agent", "NFCitto-Android")
                     .build()
 
                 http.newCall(req).execute().use { resp ->
@@ -196,7 +196,7 @@ class ChameleonFirmwareUpdater(private val context: Context) {
                 val req = Request.Builder()
                     .url(downloadUrl)
                     .header("Accept-Encoding", "identity")
-                    .header("User-Agent", "NFC-Pulse-Android")
+                    .header("User-Agent", "NFCitto-Android")
                     .build()
                 val zipBytes = http.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) throw IOException("Falha ao baixar firmware (HTTP ${resp.code})")

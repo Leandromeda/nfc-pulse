@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -560,7 +561,11 @@ fun NfcLockAnimation(
 }
 
 /**
- * 6. HCE CARD EMULATION BROADCAST ANIMATION (Ditto literally morphs into a contactless card!)
+ * 6. HCE CARD EMULATION BROADCAST ANIMATION
+ * - Standby (isActive = false): Curious NFCitto eyeing a floating holographic smart-card blueprint
+ *   with marching dashed outline, morph sparkles, EMV chip preview, and a standby pause badge.
+ * - Active (isActive = true): NFCitto literally morphs into a glowing contactless smart card
+ *   radiating animated RF waves!
  */
 @Composable
 fun NfcHceBroadcastAnimation(
@@ -568,39 +573,230 @@ fun NfcHceBroadcastAnimation(
     modifier: Modifier = Modifier,
     size: Dp = 165.dp
 ) {
-    val activeColor = if (isActive) PulseTeal else MaterialTheme.colorScheme.outline
+    val activeColor = if (isActive) PulseTeal else PulseSky
+    val surfaceLow = MaterialTheme.colorScheme.surfaceContainerHigh
+    val outlineColor = MaterialTheme.colorScheme.outline
     val inf = rememberInfiniteTransition(label = "hceMorph")
     val wave by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1500, easing = LinearEasing)), label = "wave")
     val wobble by inf.animateFloat(-1f, 1f, infiniteRepeatable(tween(1200, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "wobble")
+    val hover by inf.animateFloat(-1f, 1f, infiniteRepeatable(tween(1700, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "hover")
 
-    Canvas(modifier = modifier.size(width = size * 1.3f, height = size * 0.85f)) {
-        val cx = this.size.width * 0.42f
-        val cy = this.size.height * 0.50f
+    Canvas(modifier = modifier.size(width = size * 1.35f, height = size * 0.85f)) {
+        val w = this.size.width
+        val h = this.size.height
+        val cy = h * 0.50f
 
         if (isActive) {
+            val cx = w * 0.36f
+            val floatY = hover * 3.dp.toPx()
+
+            // Soft ground shadow under morphed floating card
+            drawOval(
+                color = PulseTeal.copy(alpha = 0.18f),
+                topLeft = Offset(cx - h * 0.34f, cy + h * 0.31f),
+                size = Size(h * 0.68f, h * 0.12f)
+            )
+
+            // Radiating RF arcs to the right
             for (i in 0..2) {
                 val p = (wave + i * 0.33f) % 1f
                 drawArc(
-                    color = activeColor.copy(alpha = (1f - p) * 0.72f),
+                    color = activeColor.copy(alpha = (1f - p) * 0.78f),
                     startAngle = -52f,
                     sweepAngle = 104f,
                     useCenter = false,
-                    topLeft = Offset(cx + 8.dp.toPx() - this.size.height * (0.20f + 0.38f * p), cy - this.size.height * (0.20f + 0.38f * p)),
-                    size = Size(this.size.height * (0.40f + 0.76f * p), this.size.height * (0.40f + 0.76f * p)),
+                    topLeft = Offset(cx + 12.dp.toPx() - h * (0.20f + 0.38f * p), cy + floatY - h * (0.20f + 0.38f * p)),
+                    size = Size(h * (0.40f + 0.76f * p), h * (0.40f + 0.76f * p)),
                     style = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
                 )
             }
-        }
 
-        // Ditto morphs into a glowing virtual smart card when HCE is active!
-        drawMorphMascot(
-            center = Offset(cx - 10.dp.toPx(), cy),
-            radius = this.size.height * 0.30f,
-            wobble = wobble,
-            bodyColor = if (isActive) PulseTeal else MorphBlobPink.copy(alpha = 0.65f),
-            outlineColor = if (isActive) PulseSky else MorphBlobLilac.copy(alpha = 0.65f),
-            morphIntoCardFraction = if (isActive) 1f else 0f
-        )
+            // Sparkle particles riding the active RF signal
+            for (s in 0..1) {
+                val sp = (wave + s * 0.5f) % 1f
+                val sx = cx + h * (0.38f + 0.42f * sp)
+                val sy = cy + floatY + (if (s == 0) -1f else 1f) * h * 0.16f * sin(sp * PI.toFloat())
+                drawCircle(
+                    color = (if (s == 0) PulseEmerald else PulseSky).copy(alpha = (1f - sp) * 0.85f),
+                    radius = (3.2f - 1.4f * sp).dp.toPx(),
+                    center = Offset(sx, sy)
+                )
+            }
+
+            // NFCitto morphed into a glowing virtual smart card!
+            drawMorphMascot(
+                center = Offset(cx, cy + floatY),
+                radius = h * 0.30f,
+                wobble = wobble,
+                bodyColor = PulseTeal,
+                outlineColor = PulseSky,
+                morphIntoCardFraction = 1f
+            )
+        } else {
+            // Standby scene: vibrant NFCitto on left eyeing a floating holographic card blueprint on right
+            val mascotX = w * 0.25f
+            val mascotY = cy + hover * 2.5.dp.toPx()
+            val mascotR = h * 0.27f
+
+            // Ground shadow under NFCitto
+            drawOval(
+                color = MorphBlobLilac.copy(alpha = 0.20f),
+                topLeft = Offset(mascotX - mascotR * 0.85f, cy + mascotR * 0.92f),
+                size = Size(mascotR * 1.7f, mascotR * 0.34f)
+            )
+
+            // NFCitto looking curiously toward the smart-card mold on the right
+            val lookX = (2.6f + 0.8f * wobble).dp.toPx()
+            drawMorphMascot(
+                center = Offset(mascotX, mascotY),
+                radius = mascotR,
+                wobble = wobble * 0.75f,
+                bodyColor = MorphBlobPink,
+                outlineColor = MorphBlobLilac,
+                happy = true,
+                eyeLookOffset = Offset(lookX, -0.8.dp.toPx()),
+                morphIntoCardFraction = 0f
+            )
+
+            // Animated morph dots / chevrons hinting "ready to morph into card"
+            val dotsStartX = w * 0.43f
+            val dotsEndX = w * 0.54f
+            for (d in 0..2) {
+                val frac = d / 2f
+                val pulse = ((wave * 3f - d + 3f) % 3f)
+                val alpha = (1f - (pulse / 2.2f).coerceIn(0f, 1f)) * 0.85f + 0.15f
+                val dotX = dotsStartX + (dotsEndX - dotsStartX) * frac
+                val dotY = cy - sin((wave + frac) * 2f * PI.toFloat()) * 2.5.dp.toPx()
+                drawCircle(
+                    color = if (d == 1) MorphBlobPink.copy(alpha = alpha) else PulseSky.copy(alpha = alpha),
+                    radius = (2.1f + 1.1f * alpha).dp.toPx(),
+                    center = Offset(dotX, dotY)
+                )
+            }
+
+            // Floating holographic smart-card blueprint on the right
+            val cardW = h * 0.64f
+            val cardH = h * 0.44f
+            val cardCx = w * 0.75f
+            val cardCy = cy - hover * 3.dp.toPx()
+            val cardLeft = cardCx - cardW / 2f
+            val cardTop = cardCy - cardH / 2f
+            val cornerR = CornerRadius(10.dp.toPx())
+
+            // Shadow under card blueprint
+            drawOval(
+                color = PulseSky.copy(alpha = 0.14f),
+                topLeft = Offset(cardCx - cardW * 0.42f, cy + cardH * 0.62f),
+                size = Size(cardW * 0.84f, h * 0.10f)
+            )
+
+            // Translucent holographic fill
+            drawRoundRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        PulseSky.copy(alpha = 0.14f),
+                        MorphBlobPink.copy(alpha = 0.12f)
+                    ),
+                    start = Offset(cardLeft, cardTop),
+                    end = Offset(cardLeft + cardW, cardTop + cardH)
+                ),
+                topLeft = Offset(cardLeft, cardTop),
+                size = Size(cardW, cardH),
+                cornerRadius = cornerR
+            )
+
+            // Marching-ants dashed blueprint border
+            drawRoundRect(
+                color = PulseSky.copy(alpha = 0.78f),
+                topLeft = Offset(cardLeft, cardTop),
+                size = Size(cardW, cardH),
+                cornerRadius = cornerR,
+                style = Stroke(
+                    width = 2.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(
+                        intervals = floatArrayOf(8.dp.toPx(), 5.dp.toPx()),
+                        phase = -wave * 13.dp.toPx()
+                    )
+                )
+            )
+
+            // Golden EMV chip preview (top-left of blueprint card)
+            val chipW = cardW * 0.20f
+            val chipH = cardH * 0.26f
+            val chipX = cardLeft + cardW * 0.12f
+            val chipY = cardTop + cardH * 0.22f
+            drawRoundRect(
+                color = PulseAmber.copy(alpha = 0.30f + 0.18f * (0.5f + 0.5f * hover)),
+                topLeft = Offset(chipX, chipY),
+                size = Size(chipW, chipH),
+                cornerRadius = CornerRadius(3.dp.toPx())
+            )
+            drawRoundRect(
+                color = PulseAmber.copy(alpha = 0.85f),
+                topLeft = Offset(chipX, chipY),
+                size = Size(chipW, chipH),
+                cornerRadius = CornerRadius(3.dp.toPx()),
+                style = Stroke(1.4.dp.toPx())
+            )
+
+            // Two subtle placeholder data lines along bottom-left of blueprint card
+            val lineY1 = cardTop + cardH * 0.68f
+            val lineY2 = cardTop + cardH * 0.81f
+            drawLine(
+                color = outlineColor.copy(alpha = 0.42f),
+                start = Offset(chipX, lineY1),
+                end = Offset(cardLeft + cardW * 0.62f, lineY1),
+                strokeWidth = 2.2.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = outlineColor.copy(alpha = 0.28f),
+                start = Offset(chipX, lineY2),
+                end = Offset(cardLeft + cardW * 0.44f, lineY2),
+                strokeWidth = 2.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+
+            // Subtle breathing standby contactless icon on right side of blueprint card
+            val rfCx = cardLeft + cardW * 0.72f
+            val rfCy = cardTop + cardH * 0.56f
+            val rfAlpha = 0.32f + 0.25f * (0.5f + 0.5f * sin(wave * 2f * PI.toFloat()))
+            for (arcIdx in 0..1) {
+                val r = (5.5f + arcIdx * 4.5f).dp.toPx()
+                drawArc(
+                    color = PulseSky.copy(alpha = rfAlpha),
+                    startAngle = -42f,
+                    sweepAngle = 84f,
+                    useCenter = false,
+                    topLeft = Offset(rfCx - r, rfCy - r),
+                    size = Size(r * 2f, r * 2f),
+                    style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round)
+                )
+            }
+
+            // Crisp Pause / Standby badge on top-right corner of the card blueprint
+            val badgeR = 8.5.dp.toPx()
+            val badgeCenter = Offset(cardLeft + cardW - 4.dp.toPx(), cardTop + 4.dp.toPx())
+            drawCircle(color = surfaceLow, radius = badgeR + 1.5.dp.toPx(), center = badgeCenter)
+            drawCircle(color = PulseAmber.copy(alpha = 0.22f), radius = badgeR, center = badgeCenter)
+            drawCircle(color = PulseAmber, radius = badgeR, center = badgeCenter, style = Stroke(1.6.dp.toPx()))
+            val barHalfH = 3.2.dp.toPx()
+            val barOffsetX = 2.1.dp.toPx()
+            drawLine(
+                color = PulseAmber,
+                start = Offset(badgeCenter.x - barOffsetX, badgeCenter.y - barHalfH),
+                end = Offset(badgeCenter.x - barOffsetX, badgeCenter.y + barHalfH),
+                strokeWidth = 2.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = PulseAmber,
+                start = Offset(badgeCenter.x + barOffsetX, badgeCenter.y - barHalfH),
+                end = Offset(badgeCenter.x + barOffsetX, badgeCenter.y + barHalfH),
+                strokeWidth = 2.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+        }
     }
 }
 

@@ -139,7 +139,7 @@ class NfcPulseUnitTest {
     fun csvRecordImporter_parsesMultipleRecordTypes() {
         val csv = """
             TIPO,valor1,valor2,valor3,valor4,valor5
-            TEXT,"Olá, NFC Pulse!",pt
+            TEXT,"Olá, NFCitto!",pt
             URL,github.com/Leandromeda
             WIFI;Casa5G;MinhaSenha;WPA2
             ADDRESS,"Av. Paulista, 1578"
@@ -149,7 +149,7 @@ class NfcPulseUnitTest {
         val drafts = io.github.leandromeda.nfcpulse.data.nfc.CsvRecordImporter.parseCsv(csv)
         assertEquals(6, drafts.size)
         assertEquals(RecordKind.TEXT, drafts[0].kind)
-        assertEquals("Olá, NFC Pulse!", drafts[0].primaryValue)
+        assertEquals("Olá, NFCitto!", drafts[0].primaryValue)
         assertEquals(RecordKind.URL, drafts[1].kind)
         assertEquals(RecordKind.WIFI, drafts[2].kind)
         assertEquals("Casa5G", drafts[2].primaryValue)

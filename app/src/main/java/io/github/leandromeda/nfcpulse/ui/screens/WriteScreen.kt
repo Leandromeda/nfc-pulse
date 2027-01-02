@@ -700,7 +700,7 @@ fun WriteScreen(
                     val exported = onExportAllTemplatesJson()
                     if (exported != null) {
                         pendingExportJson = exported
-                        runCatching { createJsonLauncher.launch("nfc-pulse-perfis.json") }
+                        runCatching { createJsonLauncher.launch("nfcitto-perfis.json") }
                             .onFailure { onShareText("NFCitto — Perfis Exportados", exported) }
                     }
                 }
@@ -1836,7 +1836,7 @@ private fun RecordFormDialog(
                         OutlinedTextField(f2, { f2 = it }, label = { SingleLineText("Conteúdo / Payload") }, minLines = 3, modifier = Modifier.fillMaxWidth())
                     }
                     RecordKind.EXTERNAL_TYPE -> {
-                        OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Domínio") }, placeholder = { SingleLineText("nfcpulse.app") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(f1, { f1 = it }, label = { SingleLineText("Domínio") }, placeholder = { SingleLineText("nfcitto.app") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(f2, { f2 = it }, label = { SingleLineText("Tipo") }, placeholder = { SingleLineText("badge") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(f3, { f3 = it }, label = { SingleLineText("Payload") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                     }

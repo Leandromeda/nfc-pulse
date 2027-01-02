@@ -32,11 +32,11 @@ jobs:
 
       - name: Decode permanent signing keystore from Secrets
         run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > "${{ runner.temp }}/nfc-pulse-release.jks"
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > "${{ runner.temp }}/nfcitto-release.jks"
 
       - name: Run unit tests and assemble signed Release APK
         env:
-          KEYSTORE_FILE: ${{ runner.temp }}/nfc-pulse-release.jks
+          KEYSTORE_FILE: ${{ runner.temp }}/nfcitto-release.jks
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
@@ -49,8 +49,8 @@ jobs:
         run: |
           TAG="${{ github.event.inputs.tag || github.ref_name }}"
           RAW_APK="app/build/outputs/apk/release/app-release.apk"
-          VERSIONED_APK="NFC-Pulse-${TAG}.apk"
-          LATEST_APK="NFC-Pulse-latest.apk"
+          VERSIONED_APK="NFCitto-${TAG}.apk"
+          LATEST_APK="NFCitto-latest.apk"
 
           cp "$RAW_APK" "$VERSIONED_APK"
           cp "$RAW_APK" "$LATEST_APK"
@@ -70,10 +70,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.verify.outputs.tag }}
-          name: NFC Pulse ${{ steps.verify.outputs.tag }}
+          name: NFCitto ${{ steps.verify.outputs.tag }}
           generate_release_notes: true
           body: |
-            ## NFC Pulse ${{ steps.verify.outputs.tag }}
+            ## NFCitto ${{ steps.verify.outputs.tag }}
 
             APK de release assinado com a keystore permanente oficial (RSA-4096) para garantir atualizações contínuas sem perder dados.
 

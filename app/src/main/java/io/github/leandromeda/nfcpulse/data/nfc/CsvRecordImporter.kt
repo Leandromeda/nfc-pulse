@@ -9,10 +9,10 @@ import io.github.leandromeda.nfcpulse.domain.model.RecordKind
  * Supported formats (comma or semicolon separated, optional header row):
  *   tipo,valor1,valor2,valor3,valor4
  * Examples:
- *   TEXT,Olá NFC Pulse,pt
+ *   TEXT,Olá NFCitto,pt
  *   URL,https://github.com/Leandromeda
  *   WIFI,Casa5G,Senha123,WPA2
- *   CONTACT,Leandro,+5511999999999,leandro@exemplo.com,NFC Pulse
+ *   CONTACT,Leandro,+5511999999999,leandro@exemplo.com,NFCitto
  *   PHONE,+5511999999999
  *   ADDRESS,Av. Paulista 1578 São Paulo
  *   DESTINATION,Aeroporto de Guarulhos

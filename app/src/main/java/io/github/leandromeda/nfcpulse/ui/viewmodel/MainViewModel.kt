@@ -207,7 +207,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         name = "AID Personalizado (NFCitto)",
                         mode = "CUSTOM_AID",
                         recordKind = RecordKind.TEXT,
-                        primaryValue = "NFCPULSE-OK-2026",
+                        primaryValue = "NFCITTO-OK-2026",
                         customHexPayload = "4E464350554C5345",
                         isActive = false
                     )
