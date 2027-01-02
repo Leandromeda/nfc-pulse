@@ -446,4 +446,27 @@ class NfcPulseUnitTest {
         assertEquals("Shadow", summary.shadowModeLabel)
         assertEquals(7, summary.uidLengthBytes)
     }
+
+    @Test
+    fun shortcutHelper_skipsIntroSplashForNfcAndShortcutsOnly() {
+        val helper = io.github.leandromeda.nfcpulse.data.nfc.AutomationShortcutHelper
+
+        // All NFC discovery actions must skip splash
+        assertTrue(helper.shouldSkipIntroSplash("android.nfc.action.NDEF_DISCOVERED"))
+        assertTrue(helper.shouldSkipIntroSplash("android.nfc.action.TECH_DISCOVERED"))
+        assertTrue(helper.shouldSkipIntroSplash("android.nfc.action.TAG_DISCOVERED"))
+
+        // Pinned home-screen shortcuts & USB attach must skip splash
+        assertTrue(helper.shouldSkipIntroSplash(helper.ACTION_RUN_AUTOMATION))
+        assertTrue(helper.shouldSkipIntroSplash(helper.ACTION_EMULATE_HCE))
+        assertTrue(helper.shouldSkipIntroSplash("android.hardware.usb.action.USB_DEVICE_ATTACHED"))
+
+        // Extra-based fallback also skips splash
+        assertTrue(helper.shouldSkipIntroSplash(null, hasNfcTagExtra = true))
+        assertTrue(helper.shouldSkipIntroSplash(null, hasShortcutExtra = true))
+
+        // Normal launcher start keeps splash screen
+        assertTrue(!helper.shouldSkipIntroSplash("android.intent.action.MAIN"))
+        assertTrue(!helper.shouldSkipIntroSplash(null))
+    }
 }

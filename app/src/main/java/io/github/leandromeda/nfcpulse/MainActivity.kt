@@ -83,6 +83,7 @@ class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
     private val chameleonViewModel: ChameleonViewModel by viewModels()
     private var nfcAdapter: NfcAdapter? = null
+    private var showIntroSplash by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -91,14 +92,19 @@ class MainActivity : ComponentActivity() {
 
         nfcAdapter = NfcAdapter.getDefaultAdapter(this)
         refreshNfcState()
-        handleNfcIntent(intent)
 
-        val launchedFromShortcut = intent?.action == AutomationShortcutHelper.ACTION_EMULATE_HCE ||
-            intent?.action == AutomationShortcutHelper.ACTION_RUN_AUTOMATION
+        val isFreshLaunch = savedInstanceState == null
+        val launchedFromHistory = intent != null &&
+            (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+        val skipSplash = !isFreshLaunch || launchedFromHistory || shouldSkipIntroSplash(intent)
+        showIntroSplash = !skipSplash
+
+        if (isFreshLaunch && !launchedFromHistory) {
+            handleNfcIntent(intent)
+        }
 
         setContent {
             val prefs by viewModel.preferences.collectAsState()
-            var showIntroSplash by rememberSaveable { mutableStateOf(!launchedFromShortcut) }
 
             NfcPulseTheme(themeMode = prefs.themeMode) {
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -153,11 +159,25 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (shouldSkipIntroSplash(intent)) {
+            showIntroSplash = false
+        }
+        refreshNfcState()
         handleNfcIntent(intent)
     }
 
+    private fun shouldSkipIntroSplash(intent: Intent?): Boolean {
+        if (intent == null) return false
+        return AutomationShortcutHelper.shouldSkipIntroSplash(
+            action = intent.action,
+            hasNfcTagExtra = intent.hasExtra(NfcAdapter.EXTRA_TAG),
+            hasShortcutExtra = intent.hasExtra(AutomationShortcutHelper.EXTRA_RULE_ID) ||
+                intent.hasExtra(AutomationShortcutHelper.EXTRA_HCE_PROFILE_ID)
+        )
+    }
+
     private fun refreshNfcState() {
-        val adapter = nfcAdapter
+        val adapter = nfcAdapter ?: NfcAdapter.getDefaultAdapter(this).also { nfcAdapter = it }
         viewModel.updateNfcHardwareState(
             hasHardware = adapter != null,
             isEnabled = adapter?.isEnabled == true
@@ -165,15 +185,17 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun enableNfcForegroundDispatch() {
-        val adapter = nfcAdapter ?: return
+        val adapter = nfcAdapter ?: NfcAdapter.getDefaultAdapter(this).also { nfcAdapter = it } ?: return
         if (!adapter.isEnabled) return
-        val intent = Intent(this, javaClass).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val dispatchIntent = Intent(this, javaClass).addFlags(
+            Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        )
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            PendingIntent.FLAG_MUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
         } else {
-            0
+            PendingIntent.FLAG_UPDATE_CURRENT
         }
-        val pendingIntent = PendingIntent.getActivity(this, 0, intent, flags)
+        val pendingIntent = PendingIntent.getActivity(this, 0, dispatchIntent, flags)
         runCatching { adapter.enableForegroundDispatch(this, pendingIntent, null, null) }
     }
 

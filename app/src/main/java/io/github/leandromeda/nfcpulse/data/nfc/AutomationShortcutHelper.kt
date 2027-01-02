@@ -2,6 +2,8 @@ package io.github.leandromeda.nfcpulse.data.nfc
 
 import android.content.Context
 import android.content.Intent
+import android.hardware.usb.UsbManager
+import android.nfc.NfcAdapter
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
@@ -17,6 +19,28 @@ object AutomationShortcutHelper {
 
     const val ACTION_EMULATE_HCE = "io.github.leandromeda.nfcpulse.action.EMULATE_HCE"
     const val EXTRA_HCE_PROFILE_ID = "extra_hce_profile_id"
+
+    /**
+     * Returns true when the launch intent originates from an NFC tag tap, an app-generated
+     * home-screen shortcut (automation or HCE card), or a USB device attach — all of which
+     * must open NFCitto directly without showing the animated intro splash screen.
+     */
+    fun shouldSkipIntroSplash(
+        action: String?,
+        hasNfcTagExtra: Boolean = false,
+        hasShortcutExtra: Boolean = false
+    ): Boolean {
+        if (hasNfcTagExtra || hasShortcutExtra) return true
+        return when (action) {
+            ACTION_RUN_AUTOMATION,
+            ACTION_EMULATE_HCE,
+            NfcAdapter.ACTION_NDEF_DISCOVERED,
+            NfcAdapter.ACTION_TECH_DISCOVERED,
+            NfcAdapter.ACTION_TAG_DISCOVERED,
+            UsbManager.ACTION_USB_DEVICE_ATTACHED -> true
+            else -> false
+        }
+    }
 
     fun sanitizeShortcutLabel(customLabel: String, fallback: String): String {
         val cleaned = customLabel.trim().ifBlank { fallback.trim() }.ifBlank { "NFCitto" }
@@ -38,7 +62,11 @@ object AutomationShortcutHelper {
             val intent = Intent(context, MainActivity::class.java).apply {
                 action = ACTION_RUN_AUTOMATION
                 putExtra(EXTRA_RULE_ID, rule.id)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
             }
             val shortcutId = "auto_${rule.id}_${label.lowercase().hashCode().toUInt()}"
             val shortcut = ShortcutInfoCompat.Builder(context, shortcutId)
@@ -72,7 +100,11 @@ object AutomationShortcutHelper {
             val intent = Intent(context, MainActivity::class.java).apply {
                 action = ACTION_EMULATE_HCE
                 putExtra(EXTRA_HCE_PROFILE_ID, profile.id)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
             }
             val shortcutId = "hce_${profile.id}_${label.lowercase().hashCode().toUInt()}"
             val shortcut = ShortcutInfoCompat.Builder(context, shortcutId)
