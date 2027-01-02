@@ -5,6 +5,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.ContactsContract
+import android.provider.Settings
 import android.util.Base64
 import android.widget.Toast
 import androidx.compose.animation.core.RepeatMode
@@ -37,7 +40,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Create
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FileCopy
@@ -46,11 +51,14 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Nfc
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -122,6 +130,9 @@ fun ReadScreen(
     onDeleteHistory: (Long) -> Unit = {},
     onClearHistory: () -> Unit = {},
     onCompareTag: (ScannedTagInfo) -> Unit = {},
+    onToggleScannedTagFavorite: (ScannedTagInfo) -> Unit = {},
+    onSaveScannedTagNote: (ScannedTagInfo, String) -> Unit = { _, _ -> },
+    onOpenWriter: () -> Unit = {},
     onOpenHardwareDiagnostics: () -> Unit,
     onCloneFromCurrent: (ByteArray, String) -> Unit,
     onEditInWriter: (ScannedTagInfo) -> Unit,
@@ -136,6 +147,7 @@ fun ReadScreen(
     var onlyFavorites by remember { mutableStateOf(false) }
     var showClearHistoryConfirm by remember { mutableStateOf(false) }
     var editingNoteItem by remember { mutableStateOf<TagHistoryEntity?>(null) }
+    var editingScannedTagNote by remember { mutableStateOf(false) }
 
     // Automatically jump back to "Leitura" whenever a fresh physical tag is scanned
     LaunchedEffect(scannedTag?.scannedAtMillis, isViewingHistoryTag) {
@@ -386,6 +398,12 @@ fun ReadScreen(
 
                     // Tag Hero Summary Card
                     item {
+                        val matchedHistory = remember(historyItems, scannedTag.uidColonHex) {
+                            historyItems.firstOrNull { it.uidHex.equals(scannedTag.uidColonHex, ignoreCase = true) }
+                        }
+                        val savedNote = matchedHistory?.note.orEmpty()
+                        val isFav = matchedHistory?.isFavorite == true
+
                         Card(
                             shape = RoundedCornerShape(22.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
@@ -397,12 +415,12 @@ fun ReadScreen(
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 SingleLineText(
-                                    text = scannedTag.chipModel,
+                                    text = savedNote.ifBlank { scannedTag.chipModel },
                                     style = MaterialTheme.typography.titleLarge,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = scannedTag.manufacturer,
+                                    text = if (savedNote.isNotBlank()) "${scannedTag.chipModel} • ${scannedTag.manufacturer}" else scannedTag.manufacturer,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -419,6 +437,30 @@ fun ReadScreen(
                                     ) {
                                         Icon(Icons.Rounded.ContentCopy, contentDescription = "Copiar UID", modifier = Modifier.size(16.dp))
                                     }
+                                }
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                IconButton(
+                                    onClick = { onToggleScannedTagFavorite(scannedTag) },
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isFav) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                        contentDescription = if (isFav) "Remover favorito" else "Favoritar tag",
+                                        tint = if (isFav) PulseAmber else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { editingScannedTagNote = true },
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Edit,
+                                        contentDescription = "Apelidar tag",
+                                        tint = if (savedNote.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                 }
                             }
                         }
@@ -561,13 +603,21 @@ fun ReadScreen(
                                     Spacer(Modifier.height(6.dp))
                                     SingleLineText("Sem registros NDEF", style = MaterialTheme.typography.titleMedium)
                                     Text(
-                                        text = if (scannedTag.isNdefFormatable)
-                                            "Esta tag pode ser formatada e gravada na aba Gravar."
+                                        text = if (scannedTag.isWritable || scannedTag.isNdefFormatable)
+                                            "Esta tag está vazia e pronta para receber registros na aba Gravar."
                                         else
                                             "Use a aba Hex ou o Console APDU em Funções para inspecionar dados proprietários.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    if (scannedTag.isWritable || scannedTag.isNdefFormatable) {
+                                        Spacer(Modifier.height(12.dp))
+                                        Button(onClick = onOpenWriter) {
+                                            Icon(Icons.Rounded.Create, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(8.dp))
+                                            SingleLineText("Gravar nesta tag")
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -592,9 +642,45 @@ fun ReadScreen(
                                 Spacer(Modifier.height(8.dp))
                                 InfoKeyValueRow("Fabricante", scannedTag.manufacturer)
                                 InfoKeyValueRow("Modelo / Família", scannedTag.chipModel)
-                                InfoKeyValueRow("UID (Hex)", scannedTag.uidColonHex, monospace = true)
-                                InfoKeyValueRow("UID (Invertido)", scannedTag.uidReversedHex, monospace = true)
-                                InfoKeyValueRow("UID (Decimal)", scannedTag.uidDecimal, monospace = true)
+                                InfoKeyValueRow(
+                                    label = "UID (Hex)",
+                                    value = scannedTag.uidColonHex,
+                                    monospace = true,
+                                    trailing = {
+                                        IconButton(
+                                            onClick = { copyToClipboard(context, "UID Hex", scannedTag.uidColonHex) },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copiar UID Hex", modifier = Modifier.size(15.dp))
+                                        }
+                                    }
+                                )
+                                InfoKeyValueRow(
+                                    label = "UID (Invertido)",
+                                    value = scannedTag.uidReversedHex,
+                                    monospace = true,
+                                    trailing = {
+                                        IconButton(
+                                            onClick = { copyToClipboard(context, "UID Invertido", scannedTag.uidReversedHex) },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copiar UID Invertido", modifier = Modifier.size(15.dp))
+                                        }
+                                    }
+                                )
+                                InfoKeyValueRow(
+                                    label = "UID (Decimal)",
+                                    value = scannedTag.uidDecimal,
+                                    monospace = true,
+                                    trailing = {
+                                        IconButton(
+                                            onClick = { copyToClipboard(context, "UID Decimal", scannedTag.uidDecimal) },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copiar UID Decimal", modifier = Modifier.size(15.dp))
+                                        }
+                                    }
+                                )
                                 InfoKeyValueRow("ATQA / SAK", "${scannedTag.atqa.ifBlank { "—" }} / ${scannedTag.sak.ifBlank { "—" }}", monospace = true)
                                 if (scannedTag.historicalBytes.isNotBlank()) {
                                     InfoKeyValueRow("Historical / App", scannedTag.historicalBytes, monospace = true)
@@ -641,6 +727,35 @@ fun ReadScreen(
                             }
                         }
                     } else {
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                SingleLineText(
+                                    text = "${scannedTag.rawMemory.size} páginas/blocos lidos",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                OutlinedButton(
+                                    onClick = {
+                                        val dumpText = buildString {
+                                            appendLine("NFCitto Dump Hex — ${scannedTag.chipModel} (${scannedTag.uidColonHex})")
+                                            scannedTag.rawMemory.forEach { b ->
+                                                appendLine("${b.label}: ${b.hexData} | ${b.asciiData}")
+                                            }
+                                        }.trim()
+                                        copyToClipboard(context, "Dump Hex", dumpText)
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    SingleLineText("Copiar Dump Hex")
+                                }
+                            }
+                        }
                         items(scannedTag.rawMemory) { block ->
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
@@ -729,6 +844,45 @@ fun ReadScreen(
             },
             dismissButton = {
                 TextButton(onClick = { editingNoteItem = null }) { SingleLineText("Cancelar") }
+            }
+        )
+    }
+
+    if (editingScannedTagNote && scannedTag != null) {
+        val currentNote = historyItems
+            .firstOrNull { it.uidHex.equals(scannedTag.uidColonHex, ignoreCase = true) }
+            ?.note.orEmpty()
+        var noteDraft by remember(scannedTag.uidColonHex, currentNote) { mutableStateOf(currentNote) }
+        AlertDialog(
+            onDismissRequest = { editingScannedTagNote = false },
+            title = { SingleLineText("Apelido da Tag") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "${scannedTag.chipModel} • ${scannedTag.uidColonHex}",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    OutlinedTextField(
+                        value = noteDraft,
+                        onValueChange = { noteDraft = it.take(40) },
+                        label = { SingleLineText("Apelido (ex: Portão, Crachá)") },
+                        placeholder = { SingleLineText("Deixe vazio para usar o modelo") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onSaveScannedTagNote(scannedTag, noteDraft)
+                        editingScannedTagNote = false
+                    }
+                ) { SingleLineText("Salvar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingScannedTagNote = false }) { SingleLineText("Cancelar") }
             }
         )
     }
@@ -965,10 +1119,116 @@ private fun NdefRecordCard(
                         }
                     )
                 }
+
+                // Contextual 1-tap actions by record type
+                when (record.kind) {
+                    RecordKind.WIFI -> {
+                        val ssid = record.details["SSID"].orEmpty()
+                        val pass = record.details["Senha"].orEmpty()
+                        if (pass.isNotBlank()) {
+                            AssistChip(
+                                onClick = { copyToClipboard(context, "Senha Wi-Fi", pass) },
+                                label = { SingleLineText("Copiar Senha") },
+                                leadingIcon = { Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp)) }
+                            )
+                        }
+                        AssistChip(
+                            onClick = {
+                                if (pass.isNotBlank()) {
+                                    val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cb.setPrimaryClip(ClipData.newPlainText("Senha Wi-Fi", pass))
+                                    Toast.makeText(
+                                        context,
+                                        if (ssid.isNotBlank()) "Senha copiada! Conecte em \"$ssid\"." else "Senha Wi-Fi copiada!",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                                val wifiIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                    Intent(Settings.Panel.ACTION_WIFI)
+                                } else {
+                                    Intent(Settings.ACTION_WIFI_SETTINGS)
+                                }
+                                runCatching { context.startActivity(wifiIntent) }.onFailure {
+                                    runCatching { context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
+                                }
+                            },
+                            label = { SingleLineText("Conectar Wi-Fi") },
+                            leadingIcon = { Icon(Icons.Rounded.Wifi, null, modifier = Modifier.size(16.dp)) }
+                        )
+                    }
+
+                    RecordKind.CONTACT -> {
+                        AssistChip(
+                            onClick = {
+                                val intent = Intent(ContactsContract.Intents.Insert.ACTION).apply {
+                                    type = ContactsContract.RawContacts.CONTENT_TYPE
+                                    record.details["Nome"]?.takeIf { it.isNotBlank() }?.let {
+                                        putExtra(ContactsContract.Intents.Insert.NAME, it)
+                                    }
+                                    record.details["Telefone"]?.takeIf { it.isNotBlank() }?.let {
+                                        putExtra(ContactsContract.Intents.Insert.PHONE, it)
+                                    }
+                                    record.details["E-mail"]?.takeIf { it.isNotBlank() }?.let {
+                                        putExtra(ContactsContract.Intents.Insert.EMAIL, it)
+                                    }
+                                    record.details["Empresa"]?.takeIf { it.isNotBlank() }?.let {
+                                        putExtra(ContactsContract.Intents.Insert.COMPANY, it)
+                                    }
+                                }
+                                runCatching { context.startActivity(intent) }.onFailure {
+                                    Toast.makeText(context, "Não foi possível abrir o app de Contatos.", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            label = { SingleLineText("Salvar na Agenda") },
+                            leadingIcon = { Icon(Icons.Rounded.PersonAdd, null, modifier = Modifier.size(16.dp)) }
+                        )
+                    }
+
+                    RecordKind.APP_AAR -> {
+                        val pkg = record.content.trim()
+                        if (pkg.isNotBlank()) {
+                            AssistChip(
+                                onClick = {
+                                    val launch = context.packageManager.getLaunchIntentForPackage(pkg)
+                                    if (launch != null) {
+                                        runCatching { context.startActivity(launch) }.onFailure {
+                                            Toast.makeText(context, "Erro ao abrir $pkg.", Toast.LENGTH_SHORT).show()
+                                        }
+                                    } else {
+                                        Toast.makeText(context, "App \"$pkg\" não instalado neste aparelho.", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                label = { SingleLineText("Abrir App") },
+                                leadingIcon = { Icon(Icons.Rounded.Apps, null, modifier = Modifier.size(16.dp)) }
+                            )
+                        }
+                    }
+
+                    else -> Unit
+                }
+
+                val isPixCopyPaste = record.kind == RecordKind.CRYPTO_PIX &&
+                    !record.content.startsWith("http://", true) &&
+                    !record.content.startsWith("https://", true) &&
+                    !record.content.startsWith("bitcoin:", true) &&
+                    !record.content.startsWith("ethereum:", true)
+
                 AssistChip(
-                    onClick = { copyToClipboard(context, record.title, decryptedText ?: record.content) },
-                    label = { SingleLineText("Copiar") },
-                    leadingIcon = { Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp)) }
+                    onClick = {
+                        copyToClipboard(
+                            context,
+                            if (isPixCopyPaste) "Código PIX" else record.title,
+                            decryptedText ?: record.content
+                        )
+                    },
+                    label = { SingleLineText(if (isPixCopyPaste) "Copiar PIX" else "Copiar") },
+                    leadingIcon = {
+                        Icon(
+                            if (isPixCopyPaste) Icons.Rounded.Payments else Icons.Rounded.ContentCopy,
+                            null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 )
                 if (!isVault) {
                     AssistChip(

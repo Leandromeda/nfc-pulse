@@ -432,6 +432,13 @@ private fun NfcPulseMainScaffold(
                             currentTab = 3
                             toolsSubMode = 0
                         },
+                        onToggleScannedTagFavorite = { tag ->
+                            viewModel.saveOrUpdateScannedTagMeta(tag, toggleFavorite = true)
+                        },
+                        onSaveScannedTagNote = { tag, note ->
+                            viewModel.saveOrUpdateScannedTagMeta(tag, note = note)
+                        },
+                        onOpenWriter = { currentTab = 1 },
                         onOpenHardwareDiagnostics = { showHardwareDiagnostics = true },
                         onCloneFromCurrent = { bytes, uid ->
                             viewModel.setOperationMode(
@@ -463,6 +470,7 @@ private fun NfcPulseMainScaffold(
                         isEmulatingWriterDrafts = hceEnabled && hceActive?.id == "writer_live_emulation",
                         onAddDraft = { viewModel.addDraft(it) },
                         onUpdateDraft = { viewModel.updateDraft(it) },
+                        onDuplicateDraft = { viewModel.duplicateDraft(it) },
                         onRemoveDraft = { viewModel.removeDraft(it) },
                         onMoveDraft = { i, d -> viewModel.moveDraft(i, d) },
                         onClearDrafts = { viewModel.clearDrafts() },

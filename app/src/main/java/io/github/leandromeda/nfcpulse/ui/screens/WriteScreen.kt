@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Contactless
 import androidx.compose.material.icons.rounded.Contacts
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -54,6 +55,7 @@ import androidx.compose.material.icons.rounded.Nfc
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.Tune
@@ -67,6 +69,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -126,6 +129,7 @@ fun WriteScreen(
     isEmulatingWriterDrafts: Boolean,
     onAddDraft: (RecordDraft) -> Unit,
     onUpdateDraft: (RecordDraft) -> Unit,
+    onDuplicateDraft: (RecordDraft) -> Unit = {},
     onRemoveDraft: (String) -> Unit,
     onMoveDraft: (Int, Int) -> Unit,
     onClearDrafts: () -> Unit,
@@ -147,6 +151,7 @@ fun WriteScreen(
     val context = LocalContext.current
     var showPickerSheet by remember { mutableStateOf(false) }
     var showOptionsSheet by remember { mutableStateOf(false) }
+    var showClearDraftsConfirm by remember { mutableStateOf(false) }
     var editingKind by remember { mutableStateOf<RecordKind?>(null) }
     var editingDraft by remember { mutableStateOf<RecordDraft?>(null) }
     var qrPayloadDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -519,7 +524,7 @@ fun WriteScreen(
                                 Icon(Icons.Rounded.BookmarkAdd, contentDescription = "Salvar Perfil")
                             }
                             IconButton(
-                                onClick = onClearDrafts,
+                                onClick = { showClearDraftsConfirm = true },
                                 modifier = Modifier.size(38.dp)
                             ) {
                                 Icon(Icons.Rounded.Delete, contentDescription = "Limpar Tudo")
@@ -531,6 +536,7 @@ fun WriteScreen(
         }
 
         itemsIndexed(drafts, key = { _, d -> d.id }) { idx, draft ->
+            val recordBytes = remember(draft) { NdefCodec.estimateByteSize(listOf(draft)) }
             Card(
                 onClick = { editingDraft = draft },
                 shape = RoundedCornerShape(16.dp),
@@ -544,32 +550,52 @@ fun WriteScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        SingleLineText(
-                            "#${idx + 1} • ${draft.kind.titlePt}",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            SingleLineText(
+                                "#${idx + 1} • ${draft.kind.titlePt}",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.secondaryContainer
+                            ) {
+                                SingleLineText(
+                                    text = "~$recordBytes B",
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            }
+                        }
                         Text(
                             draft.summary(),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
-                    IconButton(onClick = { editingDraft = draft }, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Rounded.Edit, contentDescription = "Editar", modifier = Modifier.size(18.dp))
+                    IconButton(onClick = { editingDraft = draft }, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Rounded.Edit, contentDescription = "Editar", modifier = Modifier.size(17.dp))
+                    }
+                    IconButton(onClick = { onDuplicateDraft(draft) }, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = "Duplicar", modifier = Modifier.size(16.dp))
                     }
                     if (idx > 0) {
-                        IconButton(onClick = { onMoveDraft(idx, -1) }, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Rounded.ArrowUpward, contentDescription = "Subir", modifier = Modifier.size(18.dp))
+                        IconButton(onClick = { onMoveDraft(idx, -1) }, modifier = Modifier.size(30.dp)) {
+                            Icon(Icons.Rounded.ArrowUpward, contentDescription = "Subir", modifier = Modifier.size(17.dp))
                         }
                     }
                     if (idx < drafts.lastIndex) {
-                        IconButton(onClick = { onMoveDraft(idx, 1) }, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Rounded.ArrowDownward, contentDescription = "Descer", modifier = Modifier.size(18.dp))
+                        IconButton(onClick = { onMoveDraft(idx, 1) }, modifier = Modifier.size(30.dp)) {
+                            Icon(Icons.Rounded.ArrowDownward, contentDescription = "Descer", modifier = Modifier.size(17.dp))
                         }
                     }
-                    IconButton(onClick = { onRemoveDraft(draft.id) }, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Rounded.Delete, contentDescription = "Remover", modifier = Modifier.size(18.dp))
+                    IconButton(onClick = { onRemoveDraft(draft.id) }, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Rounded.Delete, contentDescription = "Remover", modifier = Modifier.size(17.dp))
                     }
                 }
             }
@@ -577,19 +603,25 @@ fun WriteScreen(
         }
 
         if (drafts.isNotEmpty()) {
-            val (fitLabel, fitColor) = when {
-                estimatedBytes <= 144 -> "Cabe em NTAG213+" to PulseEmerald
-                estimatedBytes <= 504 -> "Requer NTAG215+" to PulseSky
-                estimatedBytes <= 888 -> "Requer NTAG216" to PulseAmber
-                else -> "Acima de 888 B (DESFire / Type 4)" to PulseCoral
+            val (fitLabel, fitColor, tierMax) = when {
+                estimatedBytes <= 144 -> Triple("Cabe em NTAG213+ (144 B)", PulseEmerald, 144f)
+                estimatedBytes <= 504 -> Triple("Requer NTAG215+ (504 B)", PulseSky, 504f)
+                estimatedBytes <= 888 -> Triple("Requer NTAG216 (888 B)", PulseAmber, 888f)
+                else -> Triple("Acima de 888 B (DESFire / Type 4)", PulseCoral, estimatedBytes.toFloat())
             }
+            val capacityFrac = (estimatedBytes.toFloat() / tierMax).coerceIn(0.03f, 1f)
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 tonalElevation = 4.dp
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    androidx.compose.material3.HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                    LinearProgressIndicator(
+                        progress = { capacityFrac },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(3.5.dp),
+                        color = fitColor,
+                        trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
                     )
                     Row(
                         modifier = Modifier
@@ -649,7 +681,7 @@ fun WriteScreen(
                     subtitle = "Remove todos os registros atuais da fila (${drafts.size})"
                 ) {
                     showOptionsSheet = false
-                    onClearDrafts()
+                    if (drafts.isNotEmpty()) showClearDraftsConfirm = true
                 }
                 WriterOptionRow(
                     icon = Icons.Rounded.BookmarkAdd,
@@ -744,15 +776,22 @@ fun WriteScreen(
     // ==================== BOTTOM SHEET: PICK RECORD TYPE (ALL 28 TYPES) ====================
     if (showPickerSheet) {
         var selectedCategory by remember { mutableStateOf("Todos") }
+        var pickerQuery by remember { mutableStateOf("") }
         val creatableKinds = remember {
             RecordKind.entries.filter { it != RecordKind.UNKNOWN && it != RecordKind.AUTOMATION }
         }
         val categories = remember(creatableKinds) {
             listOf("Todos") + creatableKinds.map { it.category }.distinct()
         }
-        val filteredKinds = remember(selectedCategory, creatableKinds) {
-            if (selectedCategory == "Todos") creatableKinds
-            else creatableKinds.filter { it.category == selectedCategory }
+        val filteredKinds = remember(selectedCategory, pickerQuery, creatableKinds) {
+            val q = pickerQuery.trim()
+            creatableKinds.filter { kind ->
+                (selectedCategory == "Todos" || kind.category == selectedCategory) &&
+                    (q.isEmpty() ||
+                        kind.titlePt.contains(q, ignoreCase = true) ||
+                        kind.subtitlePt.contains(q, ignoreCase = true) ||
+                        kind.category.contains(q, ignoreCase = true))
+            }
         }
 
         ModalBottomSheet(onDismissRequest = { showPickerSheet = false }) {
@@ -764,10 +803,21 @@ fun WriteScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 SingleLineText("Adicionar Registro (${filteredKinds.size})", style = MaterialTheme.typography.headlineMedium)
-                Text(
-                    "Texto, URLs, Bio, Pagamentos, Mapas, GPS, Wi-Fi, Bluetooth, Filamento 3D, Cofre AES-256 e mais.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                OutlinedTextField(
+                    value = pickerQuery,
+                    onValueChange = { pickerQuery = it },
+                    label = { SingleLineText("Buscar tipo") },
+                    placeholder = { SingleLineText("Wi-Fi, PIX, vCard, GPS, AES...") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(19.dp)) },
+                    trailingIcon = {
+                        if (pickerQuery.isNotEmpty()) {
+                            IconButton(onClick = { pickerQuery = "" }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Limpar busca", modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
                 )
                 Row(
                     modifier = Modifier
@@ -782,6 +832,14 @@ fun WriteScreen(
                             label = { SingleLineText(cat) }
                         )
                     }
+                }
+                if (filteredKinds.isEmpty()) {
+                    Text(
+                        "Nenhum tipo de registro encontrado para \"$pickerQuery\".",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
                 }
                 filteredKinds.forEach { kind ->
                     Surface(
@@ -820,6 +878,31 @@ fun WriteScreen(
                 Spacer(Modifier.height(24.dp))
             }
         }
+    }
+
+    if (showClearDraftsConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearDraftsConfirm = false },
+            title = { SingleLineText("Limpar Lista?") },
+            text = {
+                Text(
+                    "Remover todos os ${drafts.size} registro(s) da fila atual de gravação? Perfis já salvos não serão afetados.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onClearDrafts()
+                        showClearDraftsConfirm = false
+                    }
+                ) { SingleLineText("Limpar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearDraftsConfirm = false }) { SingleLineText("Cancelar") }
+            }
+        )
     }
 
     // Record Form Dialog (Create new)

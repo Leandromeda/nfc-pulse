@@ -240,7 +240,12 @@ data class HceProfile(
 
 sealed interface NfcOperationMode {
     data object IdleRead : NfcOperationMode
-    data class Write(val drafts: List<RecordDraft>, val multiWrite: Boolean, val writtenCount: Int = 0) : NfcOperationMode
+    data class Write(
+        val drafts: List<RecordDraft>,
+        val multiWrite: Boolean,
+        val writtenCount: Int = 0,
+        val lastWrittenUid: String? = null
+    ) : NfcOperationMode
     data object ImportDraftsFromTag : NfcOperationMode
     data class CloneCapture(val multiTarget: Boolean) : NfcOperationMode
     data class CloneWrite(val rawNdefBytes: ByteArray, val sourceUid: String, val multiTarget: Boolean, val clonedCount: Int = 0) : NfcOperationMode

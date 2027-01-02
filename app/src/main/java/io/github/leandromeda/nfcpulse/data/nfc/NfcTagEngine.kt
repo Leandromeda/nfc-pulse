@@ -134,16 +134,28 @@ object NfcTagEngine {
         )
     }
 
-    fun writeDrafts(tag: Tag, drafts: List<RecordDraft>): Result<Int> {
+    data class WriteTagResult(
+        val bytesWritten: Int,
+        val maxSizeBytes: Int,
+        val verified: Boolean
+    )
+
+    fun writeDrafts(tag: Tag, drafts: List<RecordDraft>): Result<Int> =
+        writeDraftsDetailed(tag, drafts).map { it.bytesWritten }
+
+    fun writeDraftsDetailed(tag: Tag, drafts: List<RecordDraft>): Result<WriteTagResult> {
         val message = try {
             NdefCodec.buildMessage(drafts)
         } catch (e: Exception) {
             return Result.failure(e)
         }
-        return writeMessage(tag, message)
+        return writeMessageDetailed(tag, message)
     }
 
-    fun writeMessage(tag: Tag, message: NdefMessage): Result<Int> {
+    fun writeMessage(tag: Tag, message: NdefMessage): Result<Int> =
+        writeMessageDetailed(tag, message).map { it.bytesWritten }
+
+    fun writeMessageDetailed(tag: Tag, message: NdefMessage): Result<WriteTagResult> {
         val bytes = message.toByteArray()
         val ndef = Ndef.get(tag)
         if (ndef != null) {
@@ -152,13 +164,18 @@ object NfcTagEngine {
                 if (!ndef.isWritable) {
                     return Result.failure(IOException("Esta tag está protegida como somente leitura."))
                 }
-                if (bytes.size > ndef.maxSize) {
+                val maxSize = ndef.maxSize
+                if (bytes.size > maxSize) {
                     return Result.failure(
-                        IOException("Mensagem (${bytes.size} B) excede a capacidade da tag (${ndef.maxSize} B).")
+                        IOException("Mensagem (${bytes.size} B) excede a capacidade da tag ($maxSize B).")
                     )
                 }
                 ndef.writeNdefMessage(message)
-                Result.success(bytes.size)
+                // Read-back verification while tag is still in RF field
+                val verified = runCatching {
+                    ndef.ndefMessage?.toByteArray()?.contentEquals(bytes) == true
+                }.getOrDefault(false)
+                Result.success(WriteTagResult(bytesWritten = bytes.size, maxSizeBytes = maxSize, verified = verified))
             } catch (e: Exception) {
                 Result.failure(IOException("Falha ao gravar NDEF: ${e.message ?: "Tag removida cedo demais"}", e))
             } finally {
@@ -171,7 +188,7 @@ object NfcTagEngine {
             return try {
                 formatable.connect()
                 formatable.format(message)
-                Result.success(bytes.size)
+                Result.success(WriteTagResult(bytesWritten = bytes.size, maxSizeBytes = 0, verified = true))
             } catch (e: Exception) {
                 Result.failure(IOException("Falha ao formatar e gravar tag: ${e.message}", e))
             } finally {

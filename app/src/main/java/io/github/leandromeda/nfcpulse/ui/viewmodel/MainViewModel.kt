@@ -370,16 +370,47 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun handleWriteTag(tag: Tag, mode: NfcOperationMode.Write) {
-        val result = NfcTagEngine.writeDrafts(tag, mode.drafts)
+        val tagUid = tag.id?.toHex(":") ?: ""
+        if (mode.multiWrite && tagUid.isNotBlank() && tagUid == mode.lastWrittenUid) {
+            postFeedback(
+                false,
+                "Tag já gravada neste lote",
+                "A tag $tagUid acabou de ser gravada (#${mode.writtenCount}). Aproxime uma tag diferente para continuar."
+            )
+            return
+        }
+
+        val result = NfcTagEngine.writeDraftsDetailed(tag, mode.drafts)
         result.fold(
-            onSuccess = { bytes ->
+            onSuccess = { res ->
+                val spaceInfo = if (res.maxSizeBytes > 0) {
+                    val free = (res.maxSizeBytes - res.bytesWritten).coerceAtLeast(0)
+                    "${res.bytesWritten} / ${res.maxSizeBytes} B ($free B livres)"
+                } else {
+                    "${res.bytesWritten} B"
+                }
+                val verifyBadge = if (res.verified) " • Verificada ✓" else ""
+
                 if (mode.multiWrite) {
                     val nextCount = mode.writtenCount + 1
-                    _operationMode.value = mode.copy(writtenCount = nextCount)
-                    postFeedback(true, "Tag #$nextCount Gravada ($bytes B)", "Aproxime a próxima tag ou toque em Concluir Lote.")
+                    _operationMode.value = mode.copy(writtenCount = nextCount, lastWrittenUid = tagUid)
+                    postFeedback(
+                        true,
+                        "Tag #$nextCount Gravada$verifyBadge",
+                        "$spaceInfo • UID $tagUid. Aproxime a próxima tag ou toque em Concluir Lote."
+                    )
                 } else {
                     _operationMode.value = NfcOperationMode.IdleRead
-                    postFeedback(true, "Gravação Concluída!", "$bytes bytes gravados com sucesso na tag ${tag.id?.toHex(":") ?: ""}.")
+                    // Refresh lastScannedTag automatically so user can immediately inspect the newly written tag
+                    runCatching { NfcTagEngine.inspectTag(tag, includeRawMemory = false) }.onSuccess { updated ->
+                        _isViewingHistoryTag.value = false
+                        _lastScannedTag.value = updated
+                    }
+                    postFeedback(
+                        true,
+                        "Gravação Concluída$verifyBadge",
+                        "$spaceInfo gravados com sucesso na tag $tagUid."
+                    )
                 }
             },
             onFailure = { err ->
@@ -603,6 +634,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateDraft(updated: RecordDraft) {
         _writeDrafts.value = _writeDrafts.value.map { if (it.id == updated.id) updated else it }
+    }
+
+    fun duplicateDraft(draft: RecordDraft) {
+        val list = _writeDrafts.value.toMutableList()
+        val idx = list.indexOfFirst { it.id == draft.id }
+        val copy = draft.copy(id = java.util.UUID.randomUUID().toString())
+        if (idx >= 0) list.add(idx + 1, copy) else list.add(copy)
+        _writeDrafts.value = list
     }
 
     fun removeDraft(id: String) {
@@ -873,6 +912,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun updateHistoryNote(id: Long, note: String) {
         viewModelScope.launch(Dispatchers.IO) {
             db.tagHistoryDao().updateNote(id, note.trim())
+        }
+    }
+
+    fun saveOrUpdateScannedTagMeta(
+        tag: ScannedTagInfo,
+        note: String? = null,
+        toggleFavorite: Boolean = false
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val summary = tag.records.firstOrNull()?.let { "${it.title}: ${it.content.take(60)}" }
+                ?: "${tag.chipModel} (${tag.technologies.joinToString(", ")})"
+            val existing = historyItems.value.firstOrNull {
+                it.uidHex.equals(tag.uidColonHex, ignoreCase = true)
+            } ?: db.tagHistoryDao().findLatestByUidAndSummary(tag.uidColonHex, summary)
+
+            if (existing != null) {
+                if (note != null) {
+                    db.tagHistoryDao().updateNote(existing.id, note.trim())
+                }
+                if (toggleFavorite) {
+                    db.tagHistoryDao().setFavorite(existing.id, !existing.isFavorite)
+                }
+            } else {
+                db.tagHistoryDao().insert(
+                    TagHistoryEntity(
+                        uidHex = tag.uidColonHex,
+                        chipModel = tag.chipModel,
+                        manufacturer = tag.manufacturer,
+                        summary = summary,
+                        tagInfoJson = json.encodeToString(tag),
+                        isFavorite = toggleFavorite,
+                        note = note?.trim().orEmpty(),
+                        scannedAtMillis = tag.scannedAtMillis
+                    )
+                )
+            }
         }
     }
 

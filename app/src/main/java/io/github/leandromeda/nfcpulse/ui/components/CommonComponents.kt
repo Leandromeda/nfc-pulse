@@ -311,16 +311,67 @@ fun ActiveNfcOperationDialog(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (mode is NfcOperationMode.Write) {
+                    val totalBytes = androidx.compose.runtime.remember(mode.drafts) {
+                        io.github.leandromeda.nfcpulse.data.nfc.NdefCodec.estimateByteSize(mode.drafts)
+                    }
+                    val typesPreview = androidx.compose.runtime.remember(mode.drafts) {
+                        val names = mode.drafts.map { it.kind.titlePt }.distinct()
+                        val joined = names.take(3).joinToString(", ")
+                        if (names.size > 3) "$joined +${names.size - 3}" else joined
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            SingleLineText(
+                                text = "${mode.drafts.size} registro(s) • ~$totalBytes B",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            SingleLineText(
+                                text = typesPreview,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    if (mode.multiWrite && mode.writtenCount > 0 && !mode.lastWrittenUid.isNullOrBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = PulseEmerald.copy(alpha = 0.14f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            SingleLineText(
+                                text = "Última gravada (#${mode.writtenCount}): ${mode.lastWrittenUid}",
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                color = PulseEmerald
+                            )
+                        }
+                    }
+                }
                 Spacer(Modifier.height(18.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    if (mode is NfcOperationMode.Write && mode.multiWrite && mode.writtenCount > 0 ||
-                        mode is NfcOperationMode.CloneWrite && mode.multiTarget && mode.clonedCount > 0
-                    ) {
+                    if (mode is NfcOperationMode.Write && mode.multiWrite && mode.writtenCount > 0) {
                         Button(onClick = onCancel) {
-                            SingleLineText("Concluir Lote")
+                            SingleLineText("Concluir Lote (${mode.writtenCount})")
+                        }
+                    } else if (mode is NfcOperationMode.CloneWrite && mode.multiTarget && mode.clonedCount > 0) {
+                        Button(onClick = onCancel) {
+                            SingleLineText("Concluir Lote (${mode.clonedCount})")
                         }
                     } else {
                         OutlinedButton(onClick = onCancel) {
