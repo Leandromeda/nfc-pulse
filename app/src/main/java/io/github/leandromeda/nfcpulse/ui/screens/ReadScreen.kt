@@ -1266,6 +1266,15 @@ private fun NdefRecordCard(
                     else -> null
                 }
                 if (!openableUri.isNullOrBlank()) {
+                    val openLabel = when (record.kind) {
+                        RecordKind.DESTINATION -> "Iniciar Rota"
+                        RecordKind.ADDRESS,
+                        RecordKind.LOCATION,
+                        RecordKind.CUSTOM_LOCATION,
+                        RecordKind.NEARBY_SEARCH,
+                        RecordKind.STREET_VIEW -> "Abrir no Mapa"
+                        else -> "Abrir"
+                    }
                     AssistChip(
                         onClick = {
                             runCatching {
@@ -1274,7 +1283,7 @@ private fun NdefRecordCard(
                                 Toast.makeText(context, "Nenhum app encontrado para abrir este link.", Toast.LENGTH_SHORT).show()
                             }
                         },
-                        label = { SingleLineText("Abrir") },
+                        label = { SingleLineText(openLabel) },
                         leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, modifier = Modifier.size(16.dp)) }
                     )
                 }

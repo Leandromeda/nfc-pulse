@@ -487,4 +487,21 @@ class NfcPulseUnitTest {
         assertEquals(15 to "MIFARE Ultralight", engine.resolveUltralightUserMemoryRange(null, 1))
         assertEquals(39 to "Ultralight C", engine.resolveUltralightUserMemoryRange(null, 2))
     }
+
+    @Test
+    fun ndefCodec_classifiesUniversalGoogleMapsAndLegacyGeoUris() {
+        val codec = io.github.leandromeda.nfcpulse.data.nfc.NdefCodec
+
+        // New Universal Google Maps App Links
+        assertEquals(RecordKind.ADDRESS, codec.classifyUriRecord("https://www.google.com/maps/search/?api=1&query=R.%20Para%C3%ADso%20100").first)
+        assertEquals(RecordKind.LOCATION, codec.classifyUriRecord("https://www.google.com/maps/search/?api=1&query=-23.55052,-46.63331").first)
+        assertEquals(RecordKind.DESTINATION, codec.classifyUriRecord("https://www.google.com/maps/dir/?api=1&destination=Av.%20Paulista").first)
+        assertEquals(RecordKind.CUSTOM_LOCATION, codec.classifyUriRecord("https://www.google.com/maps/@?api=1&map_action=map&center=-23.55,-46.63&zoom=17").first)
+        assertEquals(RecordKind.STREET_VIEW, codec.classifyUriRecord("https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-23.55,-46.63").first)
+
+        // Legacy geo: and google.navigation: tags remain supported
+        assertEquals(RecordKind.ADDRESS, codec.classifyUriRecord("geo:0,0?q=R.%20Para%C3%ADso").first)
+        assertEquals(RecordKind.DESTINATION, codec.classifyUriRecord("google.navigation:q=R.%20Para%C3%ADso").first)
+        assertEquals(RecordKind.LOCATION, codec.classifyUriRecord("geo:-23.55,-46.63").first)
+    }
 }

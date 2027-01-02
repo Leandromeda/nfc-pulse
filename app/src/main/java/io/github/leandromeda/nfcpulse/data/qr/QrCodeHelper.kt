@@ -53,13 +53,13 @@ object QrCodeHelper {
             if (sub.isBlank() && body.isBlank()) "mailto:$to"
             else "mailto:$to?subject=${urlEnc(sub)}&body=${urlEnc(body)}"
         }
-        RecordKind.LOCATION -> "geo:${draft.primaryValue.trim()},${draft.secondaryValue.trim()}"
-        RecordKind.CUSTOM_LOCATION -> "geo:${draft.primaryValue.trim()},${draft.secondaryValue.trim()}?z=${draft.extraFields["zoom"] ?: "16"}"
-        RecordKind.ADDRESS -> "geo:0,0?q=${urlEnc(draft.primaryValue.trim())}"
+        RecordKind.LOCATION -> "https://www.google.com/maps/search/?api=1&query=${draft.primaryValue.trim()},${draft.secondaryValue.trim()}"
+        RecordKind.CUSTOM_LOCATION -> "https://www.google.com/maps/@?api=1&map_action=map&center=${draft.primaryValue.trim()},${draft.secondaryValue.trim()}&zoom=${draft.extraFields["zoom"] ?: "16"}"
+        RecordKind.ADDRESS -> "https://www.google.com/maps/search/?api=1&query=${urlEnc(draft.primaryValue.trim())}"
         RecordKind.DESTINATION -> {
             val dest = urlEnc(draft.primaryValue.trim())
             if (draft.extraFields["navApp"] == "Waze") "https://waze.com/ul?q=$dest&navigate=yes"
-            else "https://maps.google.com/?daddr=$dest"
+            else "https://www.google.com/maps/dir/?api=1&destination=$dest"
         }
         RecordKind.SOCIAL -> {
             val net = draft.extraFields["network"] ?: "GitHub"

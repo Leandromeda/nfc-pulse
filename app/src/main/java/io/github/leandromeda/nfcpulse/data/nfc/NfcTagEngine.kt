@@ -23,7 +23,11 @@ import java.io.IOException
 
 object NfcTagEngine {
 
-    fun inspectTag(tag: Tag, includeRawMemory: Boolean = false): ScannedTagInfo {
+    fun inspectTag(
+        tag: Tag,
+        includeRawMemory: Boolean = false,
+        fallbackNdefMessages: List<NdefMessage> = emptyList()
+    ): ScannedTagInfo {
         val startMs = SystemClock.elapsedRealtime()
         val uid = tag.id ?: ByteArray(0)
         val techs = tag.techList.map { it.substringAfterLast('.') }
@@ -35,27 +39,29 @@ object NfcTagEngine {
         var ultralightType: Int? = null
         var classicSize: Int? = null
 
-        NfcA.get(tag)?.let { nfcA ->
-            atqa = nfcA.atqa?.toHex() ?: ""
-            sakInt = nfcA.sak.toInt() and 0xFF
-        }
-        NfcB.get(tag)?.let { nfcB ->
-            historicalBytes = nfcB.applicationData?.toHex(" ") ?: ""
-        }
-        IsoDep.get(tag)?.let { iso ->
-            val hb = iso.historicalBytes ?: iso.hiLayerResponse
-            if (hb != null && hb.isNotEmpty()) {
-                historicalBytes = hb.toHex(" ")
+        runCatching {
+            NfcA.get(tag)?.let { nfcA ->
+                atqa = nfcA.atqa?.toHex() ?: ""
+                sakInt = nfcA.sak.toInt() and 0xFF
             }
-        }
-        NfcV.get(tag)?.let { nfcV ->
-            dsfId = "0x%02X".format(nfcV.dsfId.toInt() and 0xFF)
-        }
-        MifareUltralight.get(tag)?.let { ul ->
-            ultralightType = ul.type
-        }
-        MifareClassic.get(tag)?.let { mc ->
-            classicSize = mc.size
+            NfcB.get(tag)?.let { nfcB ->
+                historicalBytes = nfcB.applicationData?.toHex(" ") ?: ""
+            }
+            IsoDep.get(tag)?.let { iso ->
+                val hb = iso.historicalBytes ?: iso.hiLayerResponse
+                if (hb != null && hb.isNotEmpty()) {
+                    historicalBytes = hb.toHex(" ")
+                }
+            }
+            NfcV.get(tag)?.let { nfcV ->
+                dsfId = "0x%02X".format(nfcV.dsfId.toInt() and 0xFF)
+            }
+            MifareUltralight.get(tag)?.let { ul ->
+                ultralightType = ul.type
+            }
+            MifareClassic.get(tag)?.let { mc ->
+                classicSize = mc.size
+            }
         }
 
         var isNdefFormatted = false
@@ -67,28 +73,35 @@ object NfcTagEngine {
         var rawNdefBytes: ByteArray? = null
         var ndefMessage: NdefMessage? = null
 
-        val ndef = Ndef.get(tag)
+        val ndef = runCatching { Ndef.get(tag) }.getOrNull()
         if (ndef != null) {
             isNdefFormatted = true
-            isWritable = ndef.isWritable
-            canMakeReadOnly = ndef.canMakeReadOnly()
-            maxSize = ndef.maxSize
-            ndefType = ndef.type ?: ""
+            isWritable = runCatching { ndef.isWritable }.getOrDefault(false)
+            // canMakeReadOnly() performs an IPC call that throws TagLostException if the user
+            // moved the phone away while selecting NFCitto in the Android chooser!
+            canMakeReadOnly = runCatching { ndef.canMakeReadOnly() }.getOrDefault(false)
+            maxSize = runCatching { ndef.maxSize }.getOrDefault(0)
+            ndefType = runCatching { ndef.type ?: "" }.getOrDefault("")
             try {
                 ndef.connect()
                 ndefMessage = ndef.ndefMessage ?: ndef.cachedNdefMessage
             } catch (_: Exception) {
-                ndefMessage = ndef.cachedNdefMessage
+                ndefMessage = runCatching { ndef.cachedNdefMessage }.getOrNull()
             } finally {
                 runCatching { ndef.close() }
             }
-            if (ndefMessage != null) {
-                rawNdefBytes = ndefMessage.toByteArray()
-                usedSize = rawNdefBytes.size
-            }
         }
 
-        val isFormatable = NdefFormatable.get(tag) != null
+        if (ndefMessage == null && fallbackNdefMessages.isNotEmpty()) {
+            ndefMessage = fallbackNdefMessages.first()
+            isNdefFormatted = true
+        }
+        if (ndefMessage != null) {
+            rawNdefBytes = ndefMessage.toByteArray()
+            usedSize = rawNdefBytes.size
+        }
+
+        val isFormatable = runCatching { NdefFormatable.get(tag) != null }.getOrDefault(false)
         val manufacturer = NfcManufacturers.identifyManufacturer(uid, techs)
         val chipModel = NfcManufacturers.identifyChipModel(
             technologies = techs,
@@ -100,7 +113,7 @@ object NfcTagEngine {
         )
 
         val rawMemory = if (includeRawMemory) {
-            NfcRawMemoryEngine.readRawMemory(tag)
+            runCatching { NfcRawMemoryEngine.readRawMemory(tag) }.getOrDefault(emptyList())
         } else {
             emptyList()
         }

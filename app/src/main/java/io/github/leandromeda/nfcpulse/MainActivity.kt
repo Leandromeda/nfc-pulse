@@ -2,6 +2,7 @@ package io.github.leandromeda.nfcpulse
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.nfc.NdefMessage
 import android.nfc.NfcAdapter
 import android.nfc.Tag
 import android.os.Build
@@ -231,8 +232,18 @@ class MainActivity : ComponentActivity() {
                 @Suppress("DEPRECATION")
                 intent.getParcelableExtra(NfcAdapter.EXTRA_TAG)
             }
+            val intentMessages: List<NdefMessage> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableArrayExtra(NfcAdapter.EXTRA_NDEF_MESSAGES, NdefMessage::class.java)
+                    ?.filterNotNull()
+                    .orEmpty()
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableArrayExtra(NfcAdapter.EXTRA_NDEF_MESSAGES)
+                    ?.mapNotNull { it as? NdefMessage }
+                    .orEmpty()
+            }
             if (tag != null) {
-                viewModel.onTagDiscovered(tag)
+                viewModel.onTagDiscovered(tag, intentMessages)
             }
         }
     }
@@ -296,6 +307,7 @@ private fun NfcPulseMainScaffold(
     val hceActive by viewModel.hceActiveProfile.collectAsState()
     val hceLogs by viewModel.hceLogs.collectAsState()
     val openHceEvent by viewModel.openHceScreenEvent.collectAsState()
+    val openReadEvent by viewModel.openReadScreenEvent.collectAsState()
     val walletModeActive by viewModel.walletModeActive.collectAsState()
     val rules by viewModel.automationRules.collectAsState()
     val runningStep by viewModel.runningAutomationStep.collectAsState()
@@ -309,6 +321,14 @@ private fun NfcPulseMainScaffold(
             showMascotGallery = false
             currentTab = 3
             toolsSubMode = 1
+        }
+    }
+    LaunchedEffect(openReadEvent) {
+        if (openReadEvent > 0) {
+            showHardwareDiagnostics = false
+            showMascotGallery = false
+            viewModel.closeWalletMode()
+            currentTab = 0
         }
     }
     val chameleonConnected by chameleonViewModel.isConnected.collectAsState()

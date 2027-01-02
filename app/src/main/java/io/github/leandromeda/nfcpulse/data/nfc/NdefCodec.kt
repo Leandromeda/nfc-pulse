@@ -303,49 +303,10 @@ object NdefCodec {
         val rest = String(payload, 1, payload.size - 1, StandardCharsets.UTF_8)
         val fullUri = prefix + rest
 
-        val (kind, title) = when {
-            fullUri.startsWith("mailto:", ignoreCase = true) -> RecordKind.EMAIL to "E-mail"
-            fullUri.startsWith("tel:", ignoreCase = true) -> RecordKind.PHONE to "Telefone"
-            fullUri.startsWith("sms:", ignoreCase = true) || fullUri.startsWith("smsto:", ignoreCase = true) -> RecordKind.SMS to "SMS"
-            fullUri.startsWith("google.navigation:", ignoreCase = true) || fullUri.contains("waze.com/ul", true) -> RecordKind.DESTINATION to "Navegação GPS"
-            fullUri.startsWith("google.streetview:", ignoreCase = true) -> RecordKind.STREET_VIEW to "Vista da Rua (Street View)"
-            fullUri.startsWith("geo:0,0?q=", ignoreCase = true) -> RecordKind.ADDRESS to "Endereço / Mapa"
-            fullUri.startsWith("geo:", ignoreCase = true) && fullUri.contains("z=", true) -> RecordKind.CUSTOM_LOCATION to "Local Personalizado"
-            fullUri.startsWith("geo:", ignoreCase = true) -> RecordKind.LOCATION to "Localização GPS"
-            fullUri.startsWith("file://", ignoreCase = true) ||
-                fullUri.contains("drive.google.com/", true) ||
-                fullUri.contains("dropbox.com/", true) ||
-                fullUri.contains("1drv.ms/", true) -> RecordKind.FILE_LINK to "Arquivo / Nuvem"
-            fullUri.startsWith("bitcoin:", ignoreCase = true) ||
-                fullUri.startsWith("ethereum:", ignoreCase = true) ||
-                fullUri.contains("paypal.me/", true) ||
-                fullUri.contains("picpay.me/", true) ||
-                fullUri.contains("mpago.la/", true) ||
-                fullUri.contains("mercadopago", true) -> RecordKind.CRYPTO_PIX to "Link de Pagamento"
-            fullUri.contains("linktr.ee/", true) ||
-                fullUri.contains("unit.link/", true) ||
-                fullUri.contains("beacons.ai/", true) ||
-                fullUri.contains("bento.me/", true) -> RecordKind.LINK_IN_BIO to "Link Único (Bio)"
-            fullUri.contains("youtube.com/watch", true) ||
-                fullUri.contains("youtu.be/", true) ||
-                fullUri.contains("vimeo.com/", true) ||
-                fullUri.contains("twitch.tv/", true) -> RecordKind.VIDEO to "Vídeo"
-            fullUri.contains("google.com/search", true) ||
-                fullUri.contains("duckduckgo.com/?q=", true) ||
-                fullUri.contains("bing.com/search", true) ||
-                fullUri.contains("wikipedia.org/wiki/", true) -> RecordKind.SEARCH to "Pesquisa Web"
-            fullUri.contains("github.com/", true) ||
-                fullUri.contains("instagram.com/", true) ||
-                fullUri.contains("linkedin.com/", true) ||
-                fullUri.contains("wa.me/", true) ||
-                fullUri.contains("t.me/", true) ||
-                fullUri.contains("x.com/", true) ||
-                fullUri.contains("tiktok.com/", true) ||
-                fullUri.contains("facebook.com/", true) ||
-                fullUri.contains("discord.gg/", true) ||
-                fullUri.contains("youtube.com/@", true) -> RecordKind.SOCIAL to "Perfil Social"
-            !fullUri.startsWith("http://", true) && !fullUri.startsWith("https://", true) && fullUri.contains(":") -> RecordKind.CUSTOM_URI to "URI Personalizada"
-            else -> RecordKind.URL to "URL / Link"
+        val (kind, title) = classifyUriRecord(fullUri)
+        val details = buildMap {
+            put("Prefixo NFC", "0x%02X ($prefix)".format(prefixCode))
+            extractReadableMapDetail(kind, fullUri)?.let { (k, v) -> put(k, v) }
         }
         return ParsedNdefRecord(
             index = index,
@@ -355,10 +316,109 @@ object NdefCodec {
             idString = idStr,
             title = title,
             content = fullUri,
-            details = mapOf("Prefixo NFC" to "0x%02X ($prefix)".format(prefixCode)),
+            details = details,
             payloadSize = payload.size,
             payloadHex = hex
         )
+    }
+
+    internal fun classifyUriRecord(fullUri: String): Pair<RecordKind, String> = when {
+        fullUri.startsWith("mailto:", ignoreCase = true) -> RecordKind.EMAIL to "E-mail"
+        fullUri.startsWith("tel:", ignoreCase = true) -> RecordKind.PHONE to "Telefone"
+        fullUri.startsWith("sms:", ignoreCase = true) || fullUri.startsWith("smsto:", ignoreCase = true) -> RecordKind.SMS to "SMS"
+        fullUri.startsWith("google.navigation:", ignoreCase = true) ||
+            fullUri.contains("waze.com/ul", true) ||
+            fullUri.contains("google.com/maps/dir", true) ||
+            fullUri.contains("maps.google.com/?daddr=", true) -> RecordKind.DESTINATION to "Navegação GPS"
+        fullUri.startsWith("google.streetview:", ignoreCase = true) ||
+            (fullUri.contains("google.com/maps", true) && fullUri.contains("map_action=pano", true)) -> RecordKind.STREET_VIEW to "Vista da Rua (Street View)"
+        (fullUri.contains("google.com/maps", true) && fullUri.contains("map_action=map", true)) ||
+            (fullUri.startsWith("geo:", ignoreCase = true) && fullUri.contains("z=", true)) -> RecordKind.CUSTOM_LOCATION to "Local Personalizado"
+        fullUri.contains("google.com/maps/search", true) -> {
+            val q = extractQueryParam(fullUri, "query").orEmpty()
+            if (COORD_PAIR_REGEX.matches(q.trim())) {
+                RecordKind.LOCATION to "Localização GPS"
+            } else {
+                RecordKind.ADDRESS to "Endereço / Mapa"
+            }
+        }
+        fullUri.startsWith("geo:0,0?q=", ignoreCase = true) -> RecordKind.ADDRESS to "Endereço / Mapa"
+        fullUri.startsWith("geo:", ignoreCase = true) -> RecordKind.LOCATION to "Localização GPS"
+        fullUri.startsWith("file://", ignoreCase = true) ||
+            fullUri.contains("drive.google.com/", true) ||
+            fullUri.contains("dropbox.com/", true) ||
+            fullUri.contains("1drv.ms/", true) -> RecordKind.FILE_LINK to "Arquivo / Nuvem"
+        fullUri.startsWith("bitcoin:", ignoreCase = true) ||
+            fullUri.startsWith("ethereum:", ignoreCase = true) ||
+            fullUri.contains("paypal.me/", true) ||
+            fullUri.contains("picpay.me/", true) ||
+            fullUri.contains("mpago.la/", true) ||
+            fullUri.contains("mercadopago", true) -> RecordKind.CRYPTO_PIX to "Link de Pagamento"
+        fullUri.contains("linktr.ee/", true) ||
+            fullUri.contains("unit.link/", true) ||
+            fullUri.contains("beacons.ai/", true) ||
+            fullUri.contains("bento.me/", true) -> RecordKind.LINK_IN_BIO to "Link Único (Bio)"
+        fullUri.contains("youtube.com/watch", true) ||
+            fullUri.contains("youtu.be/", true) ||
+            fullUri.contains("vimeo.com/", true) ||
+            fullUri.contains("twitch.tv/", true) -> RecordKind.VIDEO to "Vídeo"
+        fullUri.contains("google.com/search", true) ||
+            fullUri.contains("duckduckgo.com/?q=", true) ||
+            fullUri.contains("bing.com/search", true) ||
+            fullUri.contains("wikipedia.org/wiki/", true) -> RecordKind.SEARCH to "Pesquisa Web"
+        fullUri.contains("github.com/", true) ||
+            fullUri.contains("instagram.com/", true) ||
+            fullUri.contains("linkedin.com/", true) ||
+            fullUri.contains("wa.me/", true) ||
+            fullUri.contains("t.me/", true) ||
+            fullUri.contains("x.com/", true) ||
+            fullUri.contains("tiktok.com/", true) ||
+            fullUri.contains("facebook.com/", true) ||
+            fullUri.contains("discord.gg/", true) ||
+            fullUri.contains("youtube.com/@", true) -> RecordKind.SOCIAL to "Perfil Social"
+        !fullUri.startsWith("http://", true) && !fullUri.startsWith("https://", true) && fullUri.contains(":") -> RecordKind.CUSTOM_URI to "URI Personalizada"
+        else -> RecordKind.URL to "URL / Link"
+    }
+
+    private val COORD_PAIR_REGEX = Regex("""^-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?$""")
+
+    private fun extractQueryParam(uri: String, key: String): String? {
+        val query = uri.substringAfter('?', "")
+        if (query.isEmpty()) return null
+        val pair = query.split('&').firstOrNull { it.startsWith("$key=", ignoreCase = true) } ?: return null
+        val raw = pair.substringAfter('=')
+        return runCatching { java.net.URLDecoder.decode(raw, "UTF-8") }.getOrDefault(raw)
+    }
+
+    private fun extractReadableMapDetail(kind: RecordKind, fullUri: String): Pair<String, String>? = when (kind) {
+        RecordKind.ADDRESS -> {
+            val addr = extractQueryParam(fullUri, "query") ?: extractQueryParam(fullUri, "q")
+            addr?.takeIf { it.isNotBlank() }?.let { "Endereço" to it }
+        }
+        RecordKind.DESTINATION -> {
+            val dest = extractQueryParam(fullUri, "destination")
+                ?: extractQueryParam(fullUri, "daddr")
+                ?: extractQueryParam(fullUri, "q")
+                ?: fullUri.substringAfter("google.navigation:q=", "").takeIf { it.isNotBlank() }
+                    ?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) }
+            dest?.takeIf { it.isNotBlank() }?.let { "Destino" to it }
+        }
+        RecordKind.LOCATION -> {
+            val coords = extractQueryParam(fullUri, "query")
+                ?: fullUri.removePrefix("geo:").substringBefore('?')
+            coords.takeIf { it.isNotBlank() }?.let { "Coordenadas" to it }
+        }
+        RecordKind.CUSTOM_LOCATION -> {
+            val center = extractQueryParam(fullUri, "center")
+                ?: fullUri.removePrefix("geo:").substringBefore('?')
+            center.takeIf { it.isNotBlank() }?.let { "Centro" to it }
+        }
+        RecordKind.STREET_VIEW -> {
+            val vp = extractQueryParam(fullUri, "viewpoint")
+                ?: fullUri.substringAfter("cbll=", "")
+            vp.takeIf { it.isNotBlank() }?.let { "Ponto" to it }
+        }
+        else -> null
     }
 
     private fun parseSmartPoster(
@@ -708,27 +768,19 @@ object NdefCodec {
         RecordKind.LOCATION -> {
             val lat = draft.primaryValue.trim().ifBlank { "0.0" }
             val lng = draft.secondaryValue.trim().ifBlank { "0.0" }
-            val label = draft.tertiaryValue.trim()
-            val uri = if (label.isNotBlank()) "geo:$lat,$lng?q=$lat,$lng(${encodeQueryParam(label)})" else "geo:$lat,$lng"
-            createUriRecord(uri)
+            createUriRecord("https://www.google.com/maps/search/?api=1&query=$lat,$lng")
         }
 
         RecordKind.CUSTOM_LOCATION -> {
             val lat = draft.primaryValue.trim().ifBlank { "0.0" }
             val lng = draft.secondaryValue.trim().ifBlank { "0.0" }
-            val label = draft.tertiaryValue.trim()
             val zoom = draft.extraFields["zoom"]?.filter(Char::isDigit).orEmpty().ifBlank { "16" }
-            val uri = if (label.isNotBlank()) {
-                "geo:$lat,$lng?z=$zoom&q=$lat,$lng(${encodeQueryParam(label)})"
-            } else {
-                "geo:$lat,$lng?z=$zoom"
-            }
-            createUriRecord(uri)
+            createUriRecord("https://www.google.com/maps/@?api=1&map_action=map&center=$lat,$lng&zoom=$zoom")
         }
 
         RecordKind.ADDRESS -> {
             val addr = encodeQueryParam(draft.primaryValue.trim())
-            createUriRecord("geo:0,0?q=$addr")
+            createUriRecord("https://www.google.com/maps/search/?api=1&query=$addr")
         }
 
         RecordKind.DESTINATION -> {
@@ -737,22 +789,24 @@ object NdefCodec {
             val uri = if (navApp == "Waze") {
                 "https://waze.com/ul?q=$dest&navigate=yes"
             } else {
-                "google.navigation:q=$dest"
+                "https://www.google.com/maps/dir/?api=1&destination=$dest"
             }
             createUriRecord(uri)
         }
 
         RecordKind.NEARBY_SEARCH -> {
             val poi = encodeQueryParam(draft.primaryValue.trim())
-            val lat = draft.secondaryValue.trim().ifBlank { "0" }
-            val lng = draft.tertiaryValue.trim().ifBlank { "0" }
-            createUriRecord("geo:$lat,$lng?q=$poi")
+            val lat = draft.secondaryValue.trim()
+            val lng = draft.tertiaryValue.trim()
+            val hasCoords = lat.isNotBlank() && lng.isNotBlank() && lat != "0" && lng != "0"
+            val query = if (hasCoords) "$poi%20$lat,$lng" else poi
+            createUriRecord("https://www.google.com/maps/search/?api=1&query=$query")
         }
 
         RecordKind.STREET_VIEW -> {
             val lat = draft.primaryValue.trim().ifBlank { "0.0" }
             val lng = draft.secondaryValue.trim().ifBlank { "0.0" }
-            createUriRecord("google.streetview:cbll=$lat,$lng")
+            createUriRecord("https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=$lat,$lng")
         }
 
         RecordKind.APP_AAR -> NdefRecord.createApplicationRecord(draft.primaryValue.trim())

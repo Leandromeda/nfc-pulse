@@ -138,6 +138,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val hceLogs = _hceLogs.asStateFlow()
     private val _openHceScreenEvent = MutableStateFlow(0)
     val openHceScreenEvent = _openHceScreenEvent.asStateFlow()
+    private val _openReadScreenEvent = MutableStateFlow(0)
+    val openReadScreenEvent = _openReadScreenEvent.asStateFlow()
     private val _walletModeActive = MutableStateFlow(false)
     val walletModeActive = _walletModeActive.asStateFlow()
 
@@ -272,43 +274,59 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /**
      * Central dispatcher invoked by MainActivity whenever Android detects an NFC Tag.
      */
-    fun onTagDiscovered(tag: Tag) {
+    fun onTagDiscovered(tag: Tag, intentNdefMessages: List<NdefMessage> = emptyList()) {
         val prefs = preferences.value
         if (prefs.vibrateOnScan) {
             AutomationEngine.vibratePulse(app)
         }
         val mode = _operationMode.value
         viewModelScope.launch(Dispatchers.IO) {
-            when (mode) {
-                NfcOperationMode.IdleRead -> handleReadTag(tag, prefs)
-                is NfcOperationMode.Write -> handleWriteTag(tag, mode)
-                NfcOperationMode.ImportDraftsFromTag -> handleImportDraftsFromTag(tag)
-                is NfcOperationMode.CloneCapture -> handleCloneCapture(tag, mode)
-                is NfcOperationMode.CloneWrite -> handleCloneWrite(tag, mode)
-                NfcOperationMode.Erase -> handleSimpleOp(NfcTagEngine.eraseTag(tag), "Tag Apagada / Formatada")
-                NfcOperationMode.WipeRawMemory -> handleSimpleOp(NfcRawMemoryEngine.wipeUltralightUserMemory(tag), "Memória Zerada")
-                NfcOperationMode.LockReadOnly -> handleSimpleOp(NfcTagEngine.lockTagReadOnly(tag), "Bloqueio Permanente")
-                is NfcOperationMode.SetNtagPassword -> handleSimpleOp(
-                    NfcRawMemoryEngine.setNtagPassword(tag, mode.passwordHex, mode.packHex, mode.protectRead),
-                    "Senha Configurada"
+            runCatching {
+                when (mode) {
+                    NfcOperationMode.IdleRead -> handleReadTag(tag, prefs, intentNdefMessages)
+                    is NfcOperationMode.Write -> handleWriteTag(tag, mode)
+                    NfcOperationMode.ImportDraftsFromTag -> handleImportDraftsFromTag(tag)
+                    is NfcOperationMode.CloneCapture -> handleCloneCapture(tag, mode)
+                    is NfcOperationMode.CloneWrite -> handleCloneWrite(tag, mode)
+                    NfcOperationMode.Erase -> handleSimpleOp(NfcTagEngine.eraseTag(tag), "Tag Apagada / Formatada")
+                    NfcOperationMode.WipeRawMemory -> handleSimpleOp(NfcRawMemoryEngine.wipeUltralightUserMemory(tag), "Memória Zerada")
+                    NfcOperationMode.LockReadOnly -> handleSimpleOp(NfcTagEngine.lockTagReadOnly(tag), "Bloqueio Permanente")
+                    is NfcOperationMode.SetNtagPassword -> handleSimpleOp(
+                        NfcRawMemoryEngine.setNtagPassword(tag, mode.passwordHex, mode.packHex, mode.protectRead),
+                        "Senha Configurada"
+                    )
+                    is NfcOperationMode.RemoveNtagPassword -> handleSimpleOp(
+                        NfcRawMemoryEngine.removeNtagPassword(tag, mode.currentPasswordHex),
+                        "Senha Removida"
+                    )
+                    is NfcOperationMode.RawMemoryRead -> handleRawMemoryDump(tag, mode.customMifareKeyHex)
+                    is NfcOperationMode.ApduTransceive -> handleApduCommand(tag, mode.commandHex)
+                    NfcOperationMode.SignalBenchmark -> handleSimpleOp(NfcTagEngine.runSignalBenchmark(tag), "Benchmark de Sinal RF")
+                    NfcOperationMode.VerifyNxpOriginality -> handleVerifyNxpOriginality(tag)
+                    NfcOperationMode.CompareCaptureA -> handleCompareCapture(tag, isSlotA = true)
+                    NfcOperationMode.CompareCaptureB -> handleCompareCapture(tag, isSlotA = false)
+                    is NfcOperationMode.BindAutomationUid -> handleBindAutomationUid(tag, mode.ruleId)
+                }
+            }.onFailure { err ->
+                postFeedback(
+                    success = false,
+                    title = "Falha na Leitura NFC",
+                    message = err.message ?: "A tag foi afastada antes de concluir a leitura. Aproxime novamente."
                 )
-                is NfcOperationMode.RemoveNtagPassword -> handleSimpleOp(
-                    NfcRawMemoryEngine.removeNtagPassword(tag, mode.currentPasswordHex),
-                    "Senha Removida"
-                )
-                is NfcOperationMode.RawMemoryRead -> handleRawMemoryDump(tag, mode.customMifareKeyHex)
-                is NfcOperationMode.ApduTransceive -> handleApduCommand(tag, mode.commandHex)
-                NfcOperationMode.SignalBenchmark -> handleSimpleOp(NfcTagEngine.runSignalBenchmark(tag), "Benchmark de Sinal RF")
-                NfcOperationMode.VerifyNxpOriginality -> handleVerifyNxpOriginality(tag)
-                NfcOperationMode.CompareCaptureA -> handleCompareCapture(tag, isSlotA = true)
-                NfcOperationMode.CompareCaptureB -> handleCompareCapture(tag, isSlotA = false)
-                is NfcOperationMode.BindAutomationUid -> handleBindAutomationUid(tag, mode.ruleId)
             }
         }
     }
 
-    private suspend fun handleReadTag(tag: Tag, prefs: AppPreferences) {
-        val info = NfcTagEngine.inspectTag(tag, includeRawMemory = prefs.deepMemoryScanOnRead)
+    private suspend fun handleReadTag(
+        tag: Tag,
+        prefs: AppPreferences,
+        fallbackNdefMessages: List<NdefMessage> = emptyList()
+    ) {
+        val info = NfcTagEngine.inspectTag(
+            tag = tag,
+            includeRawMemory = prefs.deepMemoryScanOnRead,
+            fallbackNdefMessages = fallbackNdefMessages
+        )
         _isViewingHistoryTag.value = false
         _lastScannedTag.value = info
         if (info.rawMemory.isNotEmpty()) {
@@ -361,6 +379,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
+        _openReadScreenEvent.value = _openReadScreenEvent.value + 1
         postFeedback(
             success = true,
             title = "Tag Lida (${info.scanLatencyMs} ms)",
