@@ -125,6 +125,8 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
     val emuCfg by viewModel.emulatorConfig.collectAsState()
     val hwSettings by viewModel.hardwareSettings.collectAsState()
     val lastScan by viewModel.lastScanResult.collectAsState()
+    val lastMf1Dump by viewModel.lastMf1Dump.collectAsState()
+    val mf1Progress by viewModel.mf1OperationProgress.collectAsState()
     val savedCards by viewModel.savedCards.collectAsState()
     val mfkeyEntries by viewModel.mfkey32Entries.collectAsState()
     val sniffLog by viewModel.sniffLog.collectAsState()
@@ -154,6 +156,8 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
     var vaultFilter by rememberSaveable { mutableIntStateOf(0) } // 0=Todos, 1=HF, 2=LF
     var expandSniffLog by remember { mutableStateOf(false) }
     var showSaveScanDialog by remember { mutableStateOf(false) }
+    var showSaveDumpDialog by remember { mutableStateOf(false) }
+    var magicWriteTarget by remember { mutableStateOf<Triple<String, ChameleonTagType, Map<Int, String>>?>(null) }
     var t5577WriteCard by remember { mutableStateOf<Pair<ChameleonTagType, String>?>(null) }
     var showFactoryResetDialog by remember { mutableStateOf(false) }
     var pendingFlashRelease by remember { mutableStateOf<ChameleonFirmwareRelease?>(null) }
@@ -714,6 +718,47 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                         SingleLineText("Chaves MF1")
                                     }
                                 }
+                                Spacer(Modifier.height(8.dp))
+                                Button(
+                                    onClick = { viewModel.dumpFullMifareClassic() },
+                                    enabled = !isBusy,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = PulseEmerald,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                    ),
+                                    contentPadding = CompactButtonPadding,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Rounded.Memory, null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    SingleLineText("Dump Completo MIFARE Classic (Todos Setores)")
+                                }
+                                mf1Progress?.let { statusMsg ->
+                                    Spacer(Modifier.height(8.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = PulseTeal.copy(alpha = 0.14f),
+                                        border = BorderStroke(1.dp, PulseTeal.copy(alpha = 0.35f)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(16.dp),
+                                                strokeWidth = 2.dp,
+                                                color = PulseTeal
+                                            )
+                                            Text(
+                                                statusMsg,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                }
 
                                 Spacer(Modifier.height(12.dp))
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -762,6 +807,91 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                         Icon(Icons.Rounded.Radar, null, modifier = Modifier.size(17.dp))
                                         Spacer(Modifier.width(6.dp))
                                         SingleLineText("Ler ${selectedLfProtocol.label.substringBefore(" ")}")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    lastMf1Dump?.let { dump ->
+                        item {
+                            Card(
+                                shape = RoundedCornerShape(20.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                                border = BorderStroke(1.dp, PulseEmerald.copy(alpha = 0.55f))
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Rounded.Memory, null, tint = PulseEmerald, modifier = Modifier.size(20.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        SingleLineText(
+                                            "Dump Completo • ${dump.tagType.label}",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = PulseEmerald,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = PulseEmerald.copy(alpha = 0.16f)
+                                        ) {
+                                            SingleLineText(
+                                                "${dump.unlockedSectors}/${dump.totalSectors} setores",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = PulseEmerald,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = "UID ${dump.uidHex} • ATQA ${dump.atqaHex} • SAK ${dump.sakHex}\n${dump.blocksHex.size}/${dump.totalBlocks} blocos lidos • ${dump.foundKeysA.size} Key A / ${dump.foundKeysB.size} Key B",
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Button(
+                                            onClick = { showSaveDumpDialog = true },
+                                            enabled = dump.blocksHex.isNotEmpty(),
+                                            contentPadding = CompactButtonPadding
+                                        ) {
+                                            Icon(Icons.Rounded.Save, null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            SingleLineText("Salvar no Cofre")
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                slotPickerCard = ChameleonSavedCard(
+                                                    name = "${dump.tagType.label} Dump",
+                                                    tagType = dump.tagType,
+                                                    uidHex = dump.uidHex,
+                                                    atqaHex = dump.atqaHex,
+                                                    sakHex = dump.sakHex,
+                                                    atsHex = dump.atsHex,
+                                                    mf1BlocksHex = dump.blocksHex
+                                                )
+                                            },
+                                            enabled = dump.blocksHex.isNotEmpty(),
+                                            contentPadding = CompactButtonPadding
+                                        ) {
+                                            SingleLineText("Emular no Slot…")
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                magicWriteTarget = Triple(
+                                                    "${dump.tagType.label} (${dump.uidHex})",
+                                                    dump.tagType,
+                                                    dump.blocksHex
+                                                )
+                                            },
+                                            enabled = dump.blocksHex.isNotEmpty() && !isBusy,
+                                            contentPadding = CompactButtonPadding
+                                        ) {
+                                            Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(5.dp))
+                                            SingleLineText("Gravar Tag Magic…")
+                                        }
                                     }
                                 }
                             }
@@ -959,7 +1089,22 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                     Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Column(modifier = Modifier.weight(1f)) {
-                                                SingleLineText(card.name, style = MaterialTheme.typography.titleMedium)
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    SingleLineText(card.name, style = MaterialTheme.typography.titleMedium)
+                                                    if (card.mf1BlocksHex.isNotEmpty()) {
+                                                        Surface(
+                                                            shape = RoundedCornerShape(50),
+                                                            color = PulseEmerald.copy(alpha = 0.16f)
+                                                        ) {
+                                                            SingleLineText(
+                                                                "${card.mf1BlocksHex.size} blocos",
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = PulseEmerald,
+                                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
                                                 Text(
                                                     "${card.tagType.label} • ${card.uidHex}",
                                                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
@@ -983,6 +1128,16 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
                                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                             ) {
                                                 SingleLineText("Emular no Slot…")
+                                            }
+                                            if (card.mf1BlocksHex.isNotEmpty()) {
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        magicWriteTarget = Triple(card.name, card.tagType, card.mf1BlocksHex)
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                                ) {
+                                                    SingleLineText("Gravar Magic…")
+                                                }
                                             }
                                             if (isLf) {
                                                 OutlinedButton(
@@ -1701,6 +1856,106 @@ fun ChameleonScreen(viewModel: ChameleonViewModel) {
             },
             dismissButton = {
                 TextButton(onClick = { confirmClearSlotFreq = null }) { SingleLineText("Cancelar") }
+            }
+        )
+    }
+
+    if (showSaveDumpDialog) {
+        val dump = lastMf1Dump
+        var cardName by remember(dump?.uidHex) { mutableStateOf("${dump?.tagType?.label ?: "MIFARE"} Dump") }
+        AlertDialog(
+            onDismissRequest = { showSaveDumpDialog = false },
+            title = { SingleLineText("Salvar Dump na Carteira") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Salva o UID + todos os ${dump?.blocksHex?.size ?: 0} blocos lidos na Carteira (também exportável em .nfc completo para CardPuter Adv / Flipper).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = cardName,
+                        onValueChange = { cardName = it },
+                        label = { SingleLineText("Nome do cartão / chave") },
+                        placeholder = { SingleLineText("Ex: Portaria Principal") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.saveLastMf1DumpToVault(cardName)
+                    showSaveDumpDialog = false
+                }) { SingleLineText("Salvar Dump") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSaveDumpDialog = false }) { SingleLineText("Cancelar") }
+            }
+        )
+    }
+
+    magicWriteTarget?.let { (label, tagType, blocksHex) ->
+        var selectedMode by remember { mutableStateOf(io.github.leandromeda.nfcpulse.data.chameleon.MagicWriteMode.GEN2_CUID) }
+        var keyOrPwd by remember(selectedMode) {
+            mutableStateOf(
+                if (selectedMode == io.github.leandromeda.nfcpulse.data.chameleon.MagicWriteMode.GEN4_MAGIC) "00000000"
+                else "FFFFFFFFFFFF"
+            )
+        }
+        AlertDialog(
+            onDismissRequest = { magicWriteTarget = null },
+            title = { SingleLineText("Gravar Dump em Tag Magic") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Origem: $label • ${blocksHex.size} blocos (${tagType.label}).\nEncoste uma tag Magic virgem ou regravável na antena HF do Chameleon Ultra antes de gravar.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        io.github.leandromeda.nfcpulse.data.chameleon.MagicWriteMode.entries.forEach { m ->
+                            FilterChip(
+                                selected = selectedMode == m,
+                                onClick = { selectedMode = m },
+                                label = { SingleLineText(m.labelPt) }
+                            )
+                        }
+                    }
+                    Text(
+                        selectedMode.descPt,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = keyOrPwd,
+                        onValueChange = {
+                            val maxLen = if (selectedMode == io.github.leandromeda.nfcpulse.data.chameleon.MagicWriteMode.GEN4_MAGIC) 8 else 12
+                            keyOrPwd = it.uppercase().filter { c -> c in '0'..'9' || c in 'A'..'F' }.take(maxLen)
+                        },
+                        label = {
+                            SingleLineText(
+                                if (selectedMode == io.github.leandromeda.nfcpulse.data.chameleon.MagicWriteMode.GEN4_MAGIC)
+                                    "Senha Gen4 (8 Hex)"
+                                else
+                                    "Chave atual da tag destino (12 Hex)"
+                            )
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.writeDumpToMagicTag(blocksHex, tagType, selectedMode, keyOrPwd)
+                        magicWriteTarget = null
+                    }
+                ) { SingleLineText("Gravar ${blocksHex.size} Blocos") }
+            },
+            dismissButton = {
+                TextButton(onClick = { magicWriteTarget = null }) { SingleLineText("Cancelar") }
             }
         )
     }

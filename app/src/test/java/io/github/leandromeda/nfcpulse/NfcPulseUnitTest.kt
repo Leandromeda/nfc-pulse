@@ -504,4 +504,53 @@ class NfcPulseUnitTest {
         assertEquals(RecordKind.DESTINATION, codec.classifyUriRecord("google.navigation:q=R.%20Para%C3%ADso").first)
         assertEquals(RecordKind.LOCATION, codec.classifyUriRecord("geo:-23.55,-46.63").first)
     }
+
+    @Test
+    fun mifareFullDump_reconstructsTrailersAndRoundTripsNfcBlocks() {
+        val helper = io.github.leandromeda.nfcpulse.data.chameleon.ChameleonToolsHelper
+        val bridge = io.github.leandromeda.nfcpulse.data.cardputer.CardPuterAdvBridge
+
+        // Sector geometry (Mini, 1K, 4K upper 16-block sectors)
+        assertEquals(5, helper.sectorCountFor(io.github.leandromeda.nfcpulse.data.chameleon.ChameleonTagType.MIFARE_MINI))
+        assertEquals(16, helper.sectorCountFor(io.github.leandromeda.nfcpulse.data.chameleon.ChameleonTagType.MIFARE_1K))
+        assertEquals(40, helper.sectorCountFor(io.github.leandromeda.nfcpulse.data.chameleon.ChameleonTagType.MIFARE_4K))
+        assertEquals(0..3, helper.sectorBlockRange(0))
+        assertEquals(60..63, helper.sectorBlockRange(15))
+        assertEquals(128..143, helper.sectorBlockRange(32))
+        assertEquals(240..255, helper.sectorBlockRange(39))
+
+        // Trailer reconstruction restores Key A + Key B while preserving real access bits (FF 07 80 69)
+        val rawTrailer = byteArrayOf(
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0xFF.toByte(), 0x07, 0x80.toByte(), 0x69,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+        )
+        val rebuilt = helper.reconstructTrailerBlock(rawTrailer, "A0A1A2A3A4A5", "B0B1B2B3B4B5")
+        assertEquals("A0A1A2A3A4A5FF078069B0B1B2B3B4B5", rebuilt.toHex())
+
+        // Gen4 block write framing: CF <4B_PWD> CD <block> <16B_DATA>
+        val gen4Cmd = helper.buildGen4WriteBlockCommand("00000000", 3, rebuilt)
+        assertEquals(23, gen4Cmd.size)
+        assertTrue(gen4Cmd.toHex().startsWith("CF00000000CD03A0A1A2A3A4A5"))
+
+        // .nfc export -> import round-trip preserves full block dump
+        val card = io.github.leandromeda.nfcpulse.data.chameleon.ChameleonSavedCard(
+            name = "Portaria 1K",
+            tagType = io.github.leandromeda.nfcpulse.data.chameleon.ChameleonTagType.MIFARE_1K,
+            uidHex = "DE:AD:BE:EF",
+            atqaHex = "0004",
+            sakHex = "08",
+            mf1BlocksHex = mapOf(
+                0 to "DEADBEEF220804006263646566676869",
+                3 to "A0A1A2A3A4A5FF078069B0B1B2B3B4B5"
+            )
+        )
+        val nfcText = bridge.exportToBruceFlipperNfc(card)
+        assertTrue(nfcText.contains("Block 0: DE AD BE EF 22 08 04 00 62 63 64 65 66 67 68 69"))
+        assertTrue(nfcText.contains("Block 3: A0 A1 A2 A3 A4 A5 FF 07 80 69 B0 B1 B2 B3 B4 B5"))
+        val parsed = bridge.parseBruceFlipperNfcFile(nfcText, "Portaria 1K").getOrThrow()
+        assertEquals("DEADBEEF220804006263646566676869", parsed.mf1BlocksHex[0])
+        assertEquals("A0A1A2A3A4A5FF078069B0B1B2B3B4B5", parsed.mf1BlocksHex[3])
+        assertEquals(2, parsed.mf1BlocksHex.size)
+    }
 }

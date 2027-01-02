@@ -221,6 +221,14 @@ class ChameleonClient {
             val ats = runCatching { HexUtils.hexToBytes(card.atsHex) }.getOrNull() ?: ByteArray(0)
             val payload = byteArrayOf(uidBytes.size.toByte()) + uidBytes + atqa.reversedArray() + byteArrayOf(sak, ats.size.toByte()) + ats
             sendCmd(ChameleonCommand.MF1_SET_ANTI_COLLISION, payload)
+
+            // Upload full MIFARE Classic block dump (if present) in contiguous chunks via MF1_LOAD_BLOCK_DATA (4000)
+            if (card.mf1BlocksHex.isNotEmpty()) {
+                loadMf1BlocksIntoActiveSlot(card.mf1BlocksHex)
+                if (card.mf1BlocksHex.containsKey(0)) {
+                    runCatching { setMf1Block0AntiColl(true) }
+                }
+            }
         } else {
             val cmd = when (card.tagType) {
                 ChameleonTagType.HID_PROX -> ChameleonCommand.SET_HID_PROX_EMULATOR_ID
@@ -234,6 +242,41 @@ class ChameleonClient {
             sendCmd(cmd, uidBytes)
         }
         setSlotNickname(slot, card.tagType.frequency, card.name)
+    }
+
+    /**
+     * Uploads MIFARE Classic 16-byte blocks into the active Chameleon Ultra/Lite emulator slot
+     * using official command MF1_LOAD_BLOCK_DATA (4000): [startBlock: u8, block0(16), block1(16), ...].
+     * Sends up to 16 contiguous blocks (256 bytes) per frame to stay well within BLE/USB MTU limits.
+     */
+    suspend fun loadMf1BlocksIntoActiveSlot(blocksHex: Map<Int, String>) {
+        val sorted = blocksHex.entries
+            .mapNotNull { (idx, hex) ->
+                val raw = runCatching { HexUtils.hexToBytes(hex) }.getOrNull()?.takeIf { it.size == 16 }
+                if (idx in 0..255 && raw != null) idx to raw else null
+            }
+            .sortedBy { it.first }
+        if (sorted.isEmpty()) return
+
+        var i = 0
+        while (i < sorted.size) {
+            val startBlock = sorted[i].first
+            val chunk = ArrayList<ByteArray>(16)
+            chunk.add(sorted[i].second)
+            var nextExpected = startBlock + 1
+            i++
+            while (i < sorted.size && chunk.size < 16 && sorted[i].first == nextExpected) {
+                chunk.add(sorted[i].second)
+                nextExpected++
+                i++
+            }
+            val payload = ByteArray(1 + chunk.size * 16)
+            payload[0] = (startBlock and 0xFF).toByte()
+            chunk.forEachIndexed { offset, blk ->
+                System.arraycopy(blk, 0, payload, 1 + offset * 16, 16)
+            }
+            sendCmd(ChameleonCommand.MF1_LOAD_BLOCK_DATA, payload, timeoutMs = 5_000L)
+        }
     }
 
     // ==================== EMULATOR CONFIG & MFKEY32 ====================
@@ -383,6 +426,210 @@ class ChameleonClient {
         require(data16.size == 16) { "Um bloco MIFARE tem exatamente 16 bytes." }
         val payload = byteArrayOf(keyType.toByte(), block.toByte()) + key + data16
         sendCmd(ChameleonCommand.MF1_WRITE_BLOCK, payload, timeoutMs = 5_000L)
+    }
+
+    /**
+     * Dumps all unlocked sectors of a MIFARE Classic (Mini / 1K / 2K / 4K) card using the active
+     * key dictionary (prioritizing already-discovered keys for speed) and reconstructs sector
+     * trailers with real Key A / Key B bytes for complete emulation and Magic cloning.
+     */
+    suspend fun dumpMifareClassicFull(
+        customKeys: List<String> = ChameleonToolsHelper.BUILT_IN_DEFAULT_KEYS,
+        onProgress: (sectorDone: Int, totalSectors: Int, unlockedCount: Int) -> Unit = { _, _, _ -> }
+    ): MifareClassicDumpReport {
+        setReaderMode(true)
+        val scan = scanHf14A()
+            ?: error("Nenhum cartão HF 13.56 MHz detectado na antena do Chameleon Ultra.")
+        val tagType = when (scan.tagType) {
+            ChameleonTagType.MIFARE_MINI,
+            ChameleonTagType.MIFARE_1K,
+            ChameleonTagType.MIFARE_2K,
+            ChameleonTagType.MIFARE_4K -> scan.tagType
+            else -> ChameleonTagType.MIFARE_1K
+        }
+        val totalSectors = ChameleonToolsHelper.sectorCountFor(tagType)
+        val totalBlocks = ChameleonToolsHelper.totalBlocksFor(tagType)
+        val baseDict = (customKeys.ifEmpty { ChameleonToolsHelper.BUILT_IN_DEFAULT_KEYS })
+            .map { it.uppercase().replace(":", "").replace(" ", "") }
+            .filter { it.length == 12 }
+            .distinct()
+
+        val blocksHex = linkedMapOf<Int, String>()
+        val foundKeysA = linkedMapOf<Int, String>()
+        val foundKeysB = linkedMapOf<Int, String>()
+        val hotKeys = LinkedHashSet<String>()
+        var unlockedSectors = 0
+
+        for (sector in 0 until totalSectors) {
+            val range = ChameleonToolsHelper.sectorBlockRange(sector)
+            val firstBlock = range.first
+            val trailerBlock = range.last
+
+            // Try recently discovered keys first (most cards reuse keys across sectors)
+            val orderedKeys = buildList {
+                addAll(hotKeys)
+                baseDict.forEach { if (it !in hotKeys) add(it) }
+            }
+
+            var keyA: String? = null
+            var keyB: String? = null
+            for (k in orderedKeys) {
+                val kb = runCatching { HexUtils.hexToBytes(k) }.getOrNull()?.takeIf { it.size == 6 } ?: continue
+                if (keyA == null && runCatching {
+                        sendCmd(ChameleonCommand.MF1_CHECK_KEY, byteArrayOf(0x60, firstBlock.toByte()) + kb, timeoutMs = 2_500L).status == 0
+                    }.getOrDefault(false)
+                ) {
+                    keyA = k
+                    hotKeys.add(k)
+                }
+                if (keyB == null && runCatching {
+                        sendCmd(ChameleonCommand.MF1_CHECK_KEY, byteArrayOf(0x61, firstBlock.toByte()) + kb, timeoutMs = 2_500L).status == 0
+                    }.getOrDefault(false)
+                ) {
+                    keyB = k
+                    hotKeys.add(k)
+                }
+                if (keyA != null && keyB != null) break
+            }
+
+            if (keyA != null) foundKeysA[sector] = keyA
+            if (keyB != null) foundKeysB[sector] = keyB
+
+            val authType = if (keyA != null) 0x60 else 0x61
+            val authKey = keyA ?: keyB
+            if (authKey != null) {
+                val authKeyBytes = HexUtils.hexToBytes(authKey)
+                var sectorReadOk = false
+                for (blk in range) {
+                    val data = runCatching {
+                        sendCmd(
+                            ChameleonCommand.MF1_READ_BLOCK,
+                            byteArrayOf(authType.toByte(), blk.toByte()) + authKeyBytes,
+                            timeoutMs = 3_000L
+                        ).data
+                    }.getOrNull()
+                    if (data != null && data.size == 16) {
+                        val finalBlock = if (blk == trailerBlock) {
+                            ChameleonToolsHelper.reconstructTrailerBlock(data, keyA, keyB)
+                        } else {
+                            data
+                        }
+                        blocksHex[blk] = finalBlock.toHex().uppercase()
+                        sectorReadOk = true
+                    }
+                }
+                if (sectorReadOk) unlockedSectors++
+            }
+            onProgress(sector + 1, totalSectors, unlockedSectors)
+        }
+
+        return MifareClassicDumpReport(
+            uidHex = scan.uidHex,
+            atqaHex = scan.atqaHex,
+            sakHex = scan.sakHex,
+            atsHex = scan.atsHex,
+            tagType = tagType,
+            totalSectors = totalSectors,
+            unlockedSectors = unlockedSectors,
+            totalBlocks = totalBlocks,
+            blocksHex = blocksHex,
+            foundKeysA = foundKeysA,
+            foundKeysB = foundKeysB
+        )
+    }
+
+    /**
+     * Writes a complete MIFARE Classic block dump onto a physical Magic tag (Gen2/CUID or Gen4 0xCF)
+     * placed on the Chameleon Ultra HF reader antenna. Writes data blocks before each sector's trailer
+     * so authentication keys don't change mid-sector.
+     */
+    suspend fun writeMifareDumpToMagicTag(
+        blocksHex: Map<Int, String>,
+        tagType: ChameleonTagType,
+        mode: MagicWriteMode,
+        targetKeyOrGen4PwdHex: String,
+        onProgress: (written: Int, total: Int) -> Unit = { _, _ -> }
+    ): Pair<Int, Int> {
+        setReaderMode(true)
+        val totalSectors = ChameleonToolsHelper.sectorCountFor(tagType)
+        val validBlocks = blocksHex.entries
+            .mapNotNull { (idx, hex) ->
+                val raw = runCatching { HexUtils.hexToBytes(hex) }.getOrNull()?.takeIf { it.size == 16 }
+                if (idx in 0..255 && raw != null) idx to raw else null
+            }
+            .toMap()
+        if (validBlocks.isEmpty()) error("Nenhum bloco válido de 16 bytes encontrado para gravar.")
+
+        var written = 0
+        var attempted = 0
+        val totalToWrite = validBlocks.size
+
+        if (mode == MagicWriteMode.GEN4_MAGIC) {
+            val pwd = targetKeyOrGen4PwdHex.trim().ifBlank { "00000000" }
+            for (sector in 0 until totalSectors) {
+                val range = ChameleonToolsHelper.sectorBlockRange(sector)
+                for (blk in range) {
+                    val data16 = validBlocks[blk] ?: continue
+                    attempted++
+                    val cmdBytes = ChameleonToolsHelper.buildGen4WriteBlockCommand(pwd, blk, data16)
+                    val ok = runCatching {
+                        sendRawHf14A(cmdBytes.toHex())
+                    }.isSuccess
+                    if (ok) written++
+                    onProgress(attempted, totalToWrite)
+                }
+            }
+        } else {
+            // Gen2 / CUID direct write: authenticate each sector with target's current key (tries user key + common defaults)
+            val candidateKeys = buildList {
+                val clean = targetKeyOrGen4PwdHex.uppercase().replace(":", "").replace(" ", "")
+                if (clean.length == 12) add(clean)
+                listOf("FFFFFFFFFFFF", "A0A1A2A3A4A5", "D3F7D3F7D3F7", "000000000000").forEach {
+                    if (it !in this) add(it)
+                }
+            }
+            for (sector in 0 until totalSectors) {
+                val range = ChameleonToolsHelper.sectorBlockRange(sector)
+                val sectorBlocks = range.filter { validBlocks.containsKey(it) }
+                if (sectorBlocks.isEmpty()) continue
+
+                // Find a working key on the destination Magic Gen2/CUID tag for this sector
+                var workingKey: String? = null
+                var workingKeyType = 0x60
+                for (k in candidateKeys) {
+                    val kb = runCatching { HexUtils.hexToBytes(k) }.getOrNull()?.takeIf { it.size == 6 } ?: continue
+                    if (runCatching {
+                            sendCmd(ChameleonCommand.MF1_CHECK_KEY, byteArrayOf(0x60, range.first.toByte()) + kb, timeoutMs = 2_500L).status == 0
+                        }.getOrDefault(false)
+                    ) {
+                        workingKey = k
+                        workingKeyType = 0x60
+                        break
+                    }
+                    if (runCatching {
+                            sendCmd(ChameleonCommand.MF1_CHECK_KEY, byteArrayOf(0x61, range.first.toByte()) + kb, timeoutMs = 2_500L).status == 0
+                        }.getOrDefault(false)
+                    ) {
+                        workingKey = k
+                        workingKeyType = 0x61
+                        break
+                    }
+                }
+                val keyHex = workingKey ?: candidateKeys.first()
+                // Write non-trailer blocks first, trailer last so keys don't lock out remaining writes in this sector
+                val orderedBlocks = sectorBlocks.filter { it != range.last } + sectorBlocks.filter { it == range.last }
+                for (blk in orderedBlocks) {
+                    val data16 = validBlocks[blk] ?: continue
+                    attempted++
+                    val ok = runCatching {
+                        writeMifareBlock(blk, workingKeyType, keyHex, data16)
+                    }.isSuccess
+                    if (ok) written++
+                    onProgress(attempted, totalToWrite)
+                }
+            }
+        }
+        return written to totalToWrite
     }
 
     suspend fun runActiveAuthTrace(block: Int, keyType: Int, keyHex: String): AuthTraceReport {

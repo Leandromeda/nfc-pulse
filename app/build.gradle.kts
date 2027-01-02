@@ -33,8 +33,8 @@ android {
         applicationId = "io.github.leandromeda.nfcpulse"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11901
-        versionName = "1.19.1"
+        versionCode = 12000
+        versionName = "1.20.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

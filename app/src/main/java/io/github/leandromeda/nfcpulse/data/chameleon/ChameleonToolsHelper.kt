@@ -173,6 +173,63 @@ object ChameleonToolsHelper {
         }
     }
 
+    fun sectorCountFor(tagType: ChameleonTagType): Int = when (tagType) {
+        ChameleonTagType.MIFARE_MINI -> 5
+        ChameleonTagType.MIFARE_2K -> 32
+        ChameleonTagType.MIFARE_4K -> 40
+        else -> 16 // MIFARE_1K default
+    }
+
+    fun totalBlocksFor(tagType: ChameleonTagType): Int = when (tagType) {
+        ChameleonTagType.MIFARE_MINI -> 20
+        ChameleonTagType.MIFARE_2K -> 128
+        ChameleonTagType.MIFARE_4K -> 256
+        else -> 64 // MIFARE_1K default
+    }
+
+    fun sectorBlockRange(sector: Int): IntRange = if (sector < 32) {
+        (sector * 4)..(sector * 4 + 3)
+    } else {
+        val base = 128 + (sector - 32) * 16
+        base..(base + 15)
+    }
+
+    /**
+     * Reconstructs a 16-byte MIFARE Classic sector trailer block by splicing the discovered
+     * Key A (bytes 0..5) and Key B (bytes 10..15) back into the raw read bytes, because real
+     * MIFARE cards always return 00..00 for Key A (and often Key B) on read.
+     */
+    fun reconstructTrailerBlock(
+        rawTrailer16: ByteArray,
+        keyAHex: String?,
+        keyBHex: String?
+    ): ByteArray {
+        val out = if (rawTrailer16.size == 16) rawTrailer16.copyOf() else ByteArray(16) {
+            if (it in 6..9) byteArrayOf(0xFF.toByte(), 0x07, 0x80.toByte(), 0x69)[it - 6] else 0xFF.toByte()
+        }
+        keyAHex?.let { k ->
+            runCatching { HexUtils.hexToBytes(k) }.getOrNull()?.takeIf { it.size == 6 }?.let { kb ->
+                System.arraycopy(kb, 0, out, 0, 6)
+            }
+        }
+        val keyBBytes = keyBHex?.let { k ->
+            runCatching { HexUtils.hexToBytes(k) }.getOrNull()?.takeIf { it.size == 6 }
+        }
+        if (keyBBytes != null) {
+            System.arraycopy(keyBBytes, 0, out, 10, 6)
+        }
+        return out
+    }
+
+    /**
+     * Builds a Gen4 Ultimate Magic direct block write command: CF <4B_PWD> CD <block> <16B_DATA>.
+     */
+    fun buildGen4WriteBlockCommand(passwordHex: String, block: Int, blockData16: ByteArray): ByteArray {
+        require(blockData16.size == 16) { "Um bloco MIFARE deve ter exatamente 16 bytes." }
+        val pwd = parse4BytePassword(passwordHex)
+        return byteArrayOf(0xCF.toByte()) + pwd + byteArrayOf(0xCD.toByte(), (block and 0xFF).toByte()) + blockData16
+    }
+
     // ==================== 2. KEY DICTIONARY PARSER & STORAGE ====================
 
     fun parseKeyDictionaryText(rawText: String): List<String> {

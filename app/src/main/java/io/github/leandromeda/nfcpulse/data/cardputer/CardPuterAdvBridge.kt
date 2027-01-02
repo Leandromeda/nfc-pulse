@@ -131,12 +131,21 @@ object CardPuterAdvBridge {
      */
     fun parseBruceFlipperNfcFile(content: String, fallbackName: String = "CardPuter Tag"): Result<ChameleonSavedCard> = runCatching {
         val map = mutableMapOf<String, String>()
+        val blocks = linkedMapOf<Int, String>()
         content.lines().forEach { line ->
             val idx = line.indexOf(':')
             if (idx > 0 && !line.trimStart().startsWith("#")) {
                 val key = line.substring(0, idx).trim()
                 val value = line.substring(idx + 1).trim()
-                map[key] = value
+                if (key.startsWith("Block ", ignoreCase = true)) {
+                    val blkIdx = key.substring(6).trim().toIntOrNull()
+                    val cleanHex = value.replace(Regex("[^0-9A-Fa-f]"), "").uppercase()
+                    if (blkIdx != null && blkIdx in 0..255 && cleanHex.length == 32 && !value.contains("?")) {
+                        blocks[blkIdx] = cleanHex
+                    }
+                } else {
+                    map[key] = value
+                }
             }
         }
         val uidRaw = map["UID"] ?: throw IllegalArgumentException("Campo 'UID:' não encontrado no arquivo .nfc.")
@@ -145,10 +154,11 @@ object CardPuterAdvBridge {
         val atqa = (map["ATQA"] ?: "00 04").replace(" ", "").uppercase()
         val sak = (map["SAK"] ?: "08").replace(" ", "").uppercase()
         val deviceType = map["Device type"] ?: map["Mifare Classic type"] ?: ""
+        val mfType = map["Mifare Classic type"] ?: ""
 
         val tagType = when {
-            deviceType.contains("4K", true) -> ChameleonTagType.MIFARE_4K
-            deviceType.contains("Mini", true) -> ChameleonTagType.MIFARE_MINI
+            deviceType.contains("4K", true) || mfType.contains("4K", true) -> ChameleonTagType.MIFARE_4K
+            deviceType.contains("Mini", true) || mfType.contains("Mini", true) -> ChameleonTagType.MIFARE_MINI
             deviceType.contains("NTAG213", true) -> ChameleonTagType.NTAG_213
             deviceType.contains("NTAG215", true) -> ChameleonTagType.NTAG_215
             deviceType.contains("NTAG216", true) -> ChameleonTagType.NTAG_216
@@ -157,13 +167,15 @@ object CardPuterAdvBridge {
             sak == "18" -> ChameleonTagType.MIFARE_4K
             else -> ChameleonTagType.MIFARE_1K
         }
+        val blockNote = if (blocks.isNotEmpty()) " • ${blocks.size} blocos MIFARE" else ""
         ChameleonSavedCard(
             name = fallbackName,
             tagType = tagType,
             uidHex = uidColon,
             atqaHex = atqa,
             sakHex = sak,
-            extraNotes = "Importado do CardPuter Adv / Bruce (.nfc) • $deviceType"
+            extraNotes = "Importado (.nfc) • ${deviceType.ifBlank { tagType.label }}$blockNote",
+            mf1BlocksHex = blocks
         )
     }
 
@@ -175,7 +187,7 @@ object CardPuterAdvBridge {
         val atqaSpaced = card.atqaHex.replace(":", "").chunked(2).joinToString(" ").ifBlank { "00 04" }
         val sakHex = card.sakHex.ifBlank { if (card.tagType.label.contains("NTAG")) "00" else "08" }
         val devType = when (card.tagType) {
-            ChameleonTagType.MIFARE_1K, ChameleonTagType.MIFARE_4K, ChameleonTagType.MIFARE_MINI -> "Mifare Classic"
+            ChameleonTagType.MIFARE_1K, ChameleonTagType.MIFARE_2K, ChameleonTagType.MIFARE_4K, ChameleonTagType.MIFARE_MINI -> "Mifare Classic"
             ChameleonTagType.NTAG_213 -> "NTAG213"
             ChameleonTagType.NTAG_215 -> "NTAG215"
             ChameleonTagType.NTAG_216 -> "NTAG216"
@@ -184,15 +196,31 @@ object CardPuterAdvBridge {
         return buildString {
             appendLine("Filetype: Flipper NFC device")
             appendLine("Version: 4")
-            appendLine("# Exportado pelo NFCitto para CardPuter Adv (Bruce / SD)")
+            appendLine("# Exportado pelo NFCitto para CardPuter Adv / Flipper (.nfc)")
             appendLine("Device type: $devType")
             appendLine("UID: $uidSpaced")
             appendLine("ATQA: $atqaSpaced")
             appendLine("SAK: $sakHex")
             if (devType == "Mifare Classic") {
-                val sizeLabel = if (card.tagType == ChameleonTagType.MIFARE_4K) "4K" else "1K"
+                val sizeLabel = when (card.tagType) {
+                    ChameleonTagType.MIFARE_4K -> "4K"
+                    ChameleonTagType.MIFARE_MINI -> "MINI"
+                    else -> "1K"
+                }
                 appendLine("Mifare Classic type: $sizeLabel")
                 appendLine("Data format version: 2")
+                if (card.mf1BlocksHex.isNotEmpty()) {
+                    val totalBlocks = io.github.leandromeda.nfcpulse.data.chameleon.ChameleonToolsHelper.totalBlocksFor(card.tagType)
+                    for (b in 0 until totalBlocks) {
+                        val hex32 = card.mf1BlocksHex[b]
+                        val formatted = if (hex32 != null && hex32.length == 32) {
+                            hex32.chunked(2).joinToString(" ").uppercase()
+                        } else {
+                            "?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ??"
+                        }
+                        appendLine("Block $b: $formatted")
+                    }
+                }
             }
         }
     }

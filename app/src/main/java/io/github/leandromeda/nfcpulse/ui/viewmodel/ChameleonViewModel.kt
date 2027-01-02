@@ -81,6 +81,12 @@ class ChameleonViewModel(application: Application) : AndroidViewModel(applicatio
     private val _lastScanResult = MutableStateFlow<ChameleonScanResult?>(null)
     val lastScanResult = _lastScanResult.asStateFlow()
 
+    private val _lastMf1Dump = MutableStateFlow<io.github.leandromeda.nfcpulse.data.chameleon.MifareClassicDumpReport?>(null)
+    val lastMf1Dump = _lastMf1Dump.asStateFlow()
+
+    private val _mf1OperationProgress = MutableStateFlow<String?>(null)
+    val mf1OperationProgress = _mf1OperationProgress.asStateFlow()
+
     private val _mfkey32Entries = MutableStateFlow<List<Mfkey32Entry>>(emptyList())
     val mfkey32Entries = _mfkey32Entries.asStateFlow()
 
@@ -561,6 +567,107 @@ class ChameleonViewModel(application: Application) : AndroidViewModel(applicatio
                 },
                 onFailure = { err -> notifyUser(false, "Erro ao Testar Chaves", err.message ?: "Falha.") }
             )
+            _isBusy.value = false
+        }
+    }
+
+    fun dumpFullMifareClassic() {
+        if (!client.isConnected) {
+            notifyUser(false, "Chameleon Desconectado", "Conecte o Chameleon Ultra ou use o Modo Demo primeiro.")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            _isBusy.value = true
+            _mf1OperationProgress.value = "Detectando cartão MIFARE Classic…"
+            val activeDict = _keyDictionaries.value.firstOrNull { it.id == _selectedDictionaryId.value }
+            val keys = activeDict?.keys ?: io.github.leandromeda.nfcpulse.data.chameleon.ChameleonToolsHelper.BUILT_IN_DEFAULT_KEYS
+            runCatching {
+                client.dumpMifareClassicFull(keys) { done, total, unlocked ->
+                    _mf1OperationProgress.value = "Lendo setor $done/$total • $unlocked desbloqueado(s)…"
+                }
+            }.fold(
+                onSuccess = { report ->
+                    _deviceInfo.value = _deviceInfo.value.copy(isReaderMode = true)
+                    _lastMf1Dump.value = report
+                    _lastScanResult.value = ChameleonScanResult(
+                        frequency = ChameleonFrequency.HF,
+                        tagType = report.tagType,
+                        uidHex = report.uidHex,
+                        atqaHex = report.atqaHex,
+                        sakHex = report.sakHex,
+                        atsHex = report.atsHex,
+                        extraSummary = "Dump: ${report.unlockedSectors}/${report.totalSectors} setores • ${report.blocksHex.size}/${report.totalBlocks} blocos"
+                    )
+                    val ok = report.blocksHex.isNotEmpty()
+                    notifyUser(
+                        ok,
+                        if (ok) "Dump MIFARE Concluído (${report.unlockedSectors}/${report.totalSectors} setores)" else "Nenhum Setor Desbloqueado",
+                        if (ok) "${report.tagType.label} • ${report.blocksHex.size} blocos lidos. Pronto para salvar, emular em Slot ou gravar em tag Magic!"
+                        else "As chaves do dicionário atual não abriram os setores. Use o MFKey32 no leitor ou importe um dicionário extra."
+                    )
+                },
+                onFailure = { err ->
+                    notifyUser(false, "Erro no Dump MIFARE", err.message ?: "Mantenha o cartão firme sobre a antena do Chameleon.")
+                }
+            )
+            _mf1OperationProgress.value = null
+            _isBusy.value = false
+        }
+    }
+
+    fun saveLastMf1DumpToVault(name: String) {
+        val dump = _lastMf1Dump.value ?: return
+        val card = ChameleonSavedCard(
+            name = name.ifBlank { "${dump.tagType.label} Dump" },
+            tagType = dump.tagType,
+            uidHex = dump.uidHex,
+            atqaHex = dump.atqaHex,
+            sakHex = dump.sakHex,
+            atsHex = dump.atsHex,
+            extraNotes = "Dump completo: ${dump.unlockedSectors}/${dump.totalSectors} setores (${dump.blocksHex.size} blocos)",
+            mf1BlocksHex = dump.blocksHex
+        )
+        saveCard(card)
+    }
+
+    fun writeDumpToMagicTag(
+        blocksHex: Map<Int, String>,
+        tagType: ChameleonTagType,
+        mode: io.github.leandromeda.nfcpulse.data.chameleon.MagicWriteMode,
+        targetKeyOrGen4PwdHex: String
+    ) {
+        if (!client.isConnected) {
+            notifyUser(false, "Chameleon Desconectado", "Conecte o Chameleon Ultra primeiro.")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            _isBusy.value = true
+            _mf1OperationProgress.value = "Gravando dump em ${mode.labelPt}…"
+            runCatching {
+                client.writeMifareDumpToMagicTag(
+                    blocksHex = blocksHex,
+                    tagType = tagType,
+                    mode = mode,
+                    targetKeyOrGen4PwdHex = targetKeyOrGen4PwdHex
+                ) { done, total ->
+                    _mf1OperationProgress.value = "Gravando bloco $done/$total (${mode.labelPt})…"
+                }
+            }.fold(
+                onSuccess = { (written, total) ->
+                    _deviceInfo.value = _deviceInfo.value.copy(isReaderMode = true)
+                    val ok = written > 0
+                    notifyUser(
+                        ok,
+                        if (written == total) "Tag Magic Clonada ($written/$total blocos)!" else "Gravação Parcial ($written/$total blocos)",
+                        if (written == total) "Todos os blocos (incluindo Bloco 0 / UID e chaves) foram gravados na ${mode.labelPt}."
+                        else "Verifique se a tag de destino é realmente ${mode.labelPt} e se a chave/senha atual está correta."
+                    )
+                },
+                onFailure = { err ->
+                    notifyUser(false, "Erro ao Gravar Tag Magic", err.message ?: "Falha na escrita dos blocos.")
+                }
+            )
+            _mf1OperationProgress.value = null
             _isBusy.value = false
         }
     }

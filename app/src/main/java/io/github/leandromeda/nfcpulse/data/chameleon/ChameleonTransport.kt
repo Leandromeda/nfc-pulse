@@ -535,10 +535,12 @@ class VirtualChameleonTransport : ChameleonTransport {
             ChameleonCommand.MF1_CHECK_KEY.code -> reply(frame.command, 0)
             ChameleonCommand.MF1_READ_BLOCK.code -> {
                 val blk = d.getOrNull(1)?.toInt()?.and(0xFF) ?: 0
-                val blockBytes = if (blk == 0) {
-                    byteArrayOf(0xDE.toByte(), 0xAD.toByte(), 0xBE.toByte(), 0xEF.toByte(), 0x22, 0x08, 0x04, 0x00, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69)
-                } else {
-                    demoBlocks[blk] ?: ChameleonToolsHelper.encodeMifareValueBlock(150, blk)
+                val blockBytes = when {
+                    blk == 0 -> byteArrayOf(0xDE.toByte(), 0xAD.toByte(), 0xBE.toByte(), 0xEF.toByte(), 0x22, 0x08, 0x04, 0x00, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69)
+                    demoBlocks.containsKey(blk) -> demoBlocks[blk]!!
+                    blk < 128 && blk % 4 == 3 -> byteArrayOf(0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF.toByte(), 0x07, 0x80.toByte(), 0x69, 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte())
+                    blk == 1 -> ChameleonToolsHelper.encodeMifareValueBlock(150, blk)
+                    else -> ByteArray(16) { idx -> if (idx == 0) (blk and 0xFF).toByte() else 0x00 }
                 }
                 reply(frame.command, 0, blockBytes)
             }
@@ -548,6 +550,26 @@ class VirtualChameleonTransport : ChameleonTransport {
                     demoBlocks[blk] = d.copyOfRange(8, 24)
                 }
                 reply(frame.command, 0)
+            }
+            ChameleonCommand.MF1_LOAD_BLOCK_DATA.code -> {
+                if (d.size >= 17) {
+                    val startBlk = d[0].toInt() and 0xFF
+                    val count = (d.size - 1) / 16
+                    for (i in 0 until count) {
+                        demoBlocks[startBlk + i] = d.copyOfRange(1 + i * 16, 1 + (i + 1) * 16)
+                    }
+                }
+                reply(frame.command, 0)
+            }
+            ChameleonCommand.MF1_GET_BLOCK_DATA.code -> {
+                val startBlk = d.getOrNull(0)?.toInt()?.and(0xFF) ?: 0
+                val count = (d.getOrNull(1)?.toInt()?.and(0xFF) ?: 1).coerceIn(1, 32)
+                val out = ByteArray(count * 16)
+                for (i in 0 until count) {
+                    val blk = demoBlocks[startBlk + i] ?: ByteArray(16)
+                    System.arraycopy(blk, 0, out, i * 16, 16)
+                }
+                reply(frame.command, 0, out)
             }
             ChameleonCommand.SCAN_EM410X_TAG.code -> reply(frame.command, 0, byteArrayOf(0x10, 0x00, 0x4A, 0x8F.toByte(), 0x2C))
             ChameleonCommand.SCAN_HID_PROX_TAG.code -> reply(frame.command, 0, byteArrayOf(0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x1A, 0x2B, 0x00, 0x00, 0x3C, 0x4D))
@@ -591,6 +613,13 @@ class VirtualChameleonTransport : ChameleonTransport {
                         0xC6.toByte() -> reply(frame.command, 0x00, demoGen4Config)
                         0xF0.toByte() -> {
                             if (raw.size > 6) demoGen4Config = raw.copyOfRange(6, raw.size)
+                            reply(frame.command, 0x00, byteArrayOf(0x90.toByte(), 0x00))
+                        }
+                        0xCD.toByte() -> {
+                            if (raw.size >= 23) {
+                                val blk = raw[6].toInt() and 0xFF
+                                demoBlocks[blk] = raw.copyOfRange(7, 23)
+                            }
                             reply(frame.command, 0x00, byteArrayOf(0x90.toByte(), 0x00))
                         }
                         else -> reply(frame.command, 0x00, byteArrayOf(0x90.toByte(), 0x00))

@@ -265,7 +265,27 @@ data class ChameleonSavedCard(
     val atsHex: String = "",
     val extraNotes: String = "",
     val colorHex: Long = 0xFF00D4C4L,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val mf1BlocksHex: Map<Int, String> = emptyMap()
+)
+
+enum class MagicWriteMode(val labelPt: String, val descPt: String) {
+    GEN2_CUID("Magic Gen2 / CUID", "Gravação direta em tags Gen2/CUID (bloco 0 + todos os setores usando chave atual)"),
+    GEN4_MAGIC("Magic Gen4 (0xCF)", "Gravação direta via backdoor Gen4 (sem autenticação Crypto-1, usando senha 4B)")
+}
+
+data class MifareClassicDumpReport(
+    val uidHex: String,
+    val atqaHex: String,
+    val sakHex: String,
+    val atsHex: String,
+    val tagType: ChameleonTagType,
+    val totalSectors: Int,
+    val unlockedSectors: Int,
+    val totalBlocks: Int,
+    val blocksHex: Map<Int, String>,
+    val foundKeysA: Map<Int, String>,
+    val foundKeysB: Map<Int, String>
 )
 
 data class ChameleonScanResult(
